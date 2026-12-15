@@ -7,7 +7,6 @@ import { createShopper, createTrolley } from "./scene/shopper.js";
 import { firstPersonControls } from "./scene/firstPerson.js";
 import { createAssetManager } from "./scene/assets.js";
 import { setupCinematicLighting } from "./scene/lighting.js";
-import { createNPCs } from "./scene/npcs.js";
 import { createStoreAudio } from "./scene/audio.js";
 
 export function createMarket(host, ui, catalog) {
@@ -68,8 +67,6 @@ export function createMarket(host, ui, catalog) {
     layout,
   });
   batch(set);
-
-  const npcs = createNPCs(scene, layout);
 
   const inventory = Object.create(null);
   set.traverse((item) => {
@@ -342,9 +339,6 @@ export function createMarket(host, ui, catalog) {
       doorsWereOpen = doorNear;
       if (doorNear) audio.playDoor();
     }
-
-    // NPC updates
-    if (!paused) npcs.update(dt);
 
     let reach = 0;
     const bend = input.crouched && !job ? 1 : 0;
