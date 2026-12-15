@@ -1098,110 +1098,160 @@ export async function loadBlenderStore({
       }
     }
 
-    // Load & populate dedicated Featured Products Display near the entrance when isFeatured === true products exist
-    const featuredEntries = preparedProducts.filter((e) => e.prod?.isFeatured);
-    if (featuredEntries.length > 0 && isExpressStore) {
-      const featUrl = "/models/fixtures/featured-display.glb";
-      const featGltf = await assets.tryLoadGLB(featUrl);
-      if (featGltf?.scene) {
-        const featInst = featGltf.scene.clone(true);
-        featInst.name = "FEATURED_DISPLAY_01";
-        featInst.userData.assetUrl = featUrl;
-        featInst.userData.assetCategory = "fixture";
-        featInst.position.set(2.6, 0, 5.4);
-        featInst.rotation.set(0, -0.45, 0);
-        featInst.traverse((o) => {
-          if (o.isMesh) {
-            o.castShadow = true;
-            o.receiveShadow = true;
-          }
-          if (o.name === "Featured_Header_Sign" && o.isMesh) {
-            const signTex = createTextSignTexture("FEATURED PRODUCTS", "CURATED PICKS", {
-              bg: "#14181e",
-              fg: "#faf8ef",
-              accent: "#d8ad48",
-              width: 512,
-              height: 112,
-            });
-            if (signTex) {
-              o.material = new T.MeshBasicMaterial({ map: signTex });
-            }
-          }
-        });
-        tuneSupermarketMaterials(featInst, bakedMaps);
-        set.add(featInst);
-        featInst.updateMatrixWorld(true);
-        contactShadow(set, 2.6, 0.012, 5.4, 1.85, 1.25);
-        solid(2.6, 5.4, 1.16, 0.56);
+    // Shared helper to load and dynamically populate promotional displays (Featured / Trending)
+    async function mountPromotionalDisplay({
+      flagKey,
+      glbUrl,
+      rackId,
+      position,
+      rotY,
+      collisionSize,
+      shadowSize,
+      signMeshName,
+      title,
+      subtitle,
+      accent,
+      slotPrefix,
+      shelfPrefix,
+      fixtureProfile,
+    }) {
+      const eligible = preparedProducts.filter((e) => e.prod?.[flagKey]);
+      if (!eligible.length || !isExpressStore) return;
 
-        const featForward = new T.Vector3(0, 0, 1).applyQuaternion(featInst.quaternion).setY(0).normalize();
-        const flipY180 = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), Math.PI);
-        const featSlots = [];
-        featInst.traverse((ch) => {
-          if (ch.name.startsWith("Slot_Feat_")) {
-            ch.visible = false;
-            const wPos = new T.Vector3();
-            const wQuat = new T.Quaternion();
-            ch.getWorldPosition(wPos);
-            ch.getWorldQuaternion(wQuat);
-            const sFwd = new T.Vector3(0, 0, 1).applyQuaternion(wQuat).setY(0);
-            if (sFwd.dot(featForward) < 0) wQuat.multiply(flipY180);
-            featSlots.push({
-              pos: wPos,
-              quat: wQuat,
-              rackId: "FEATURED_DISPLAY_01",
-              slotName: ch.name,
-              fixtureAssetUrl: featUrl,
-              departmentId: "FEATURED",
-            });
-          }
-        });
-        featSlots.sort((a, b) => a.slotName.localeCompare(b.slotName));
+      const gltf = await assets.tryLoadGLB(glbUrl);
+      if (!gltf?.scene) return;
 
-        // Arrange featured SKUs into closely grouped facings across the 4 display shelves
-        const slotsPerEntry = Math.max(1, Math.floor(featSlots.length / Math.min(featuredEntries.length, featSlots.length)));
-        let slotCursor = 0;
-        for (const entry of featuredEntries) {
-          if (slotCursor >= featSlots.length) break;
-          const count = Math.min(slotsPerEntry, featSlots.length - slotCursor);
-          const { prod, mDeptId } = entry;
-          const uvRect = textureAtlas.uvRectById.get(prod.id) || [0, 0, 1, 1];
-          const pageIndex = textureAtlas.pageIndexById.get(prod.id) ?? 0;
-          const sideColor = textureAtlas.sideColorById.get(prod.id) || toPackagingSideColor(prod.color);
-          const aspect = textureAtlas.aspectById.get(prod.id) ?? null;
-          const dims = computeAspectBoxDimensions(prod.dims, aspect);
-          const [tw, th, td] = dims;
-
-          for (let k = 0; k < count; k++) {
-            const slot = featSlots[slotCursor++];
-            const shelfLevel = slot.slotName.match(/S0\d/)?.[0] || "S01";
-            dummy.position.copy(slot.pos);
-            dummy.quaternion.copy(slot.quat);
-            dummy.scale.set(tw, th, td);
-            dummy.updateMatrix();
-            entry.fullCandidates.push({
-              prod,
-              mDeptId,
-              dims,
-              uvRect,
-              pageIndex,
-              sideColor,
-              slot,
-              shelfKey: `FEATURED_${shelfLevel}`,
-              fixtureProfile: "featured-display",
-              isFrontRow: true,
-              isPhysicalByProfile: true,
-              facingIndex: k,
-              depthIndex: 0,
-              pos: slot.pos.clone(),
-              quat: slot.quat.clone(),
-              matrix: dummy.matrix.clone(),
-              placementId: `${prod.id}|${slot.rackId}|${slot.slotName}|feat${k}`,
-            });
+      const inst = gltf.scene.clone(true);
+      inst.name = rackId;
+      inst.userData.assetUrl = glbUrl;
+      inst.userData.assetCategory = "fixture";
+      inst.position.set(position[0], position[1], position[2]);
+      inst.rotation.set(0, rotY, 0);
+      inst.traverse((o) => {
+        if (o.isMesh) {
+          o.castShadow = true;
+          o.receiveShadow = true;
+        }
+        if (o.name === signMeshName && o.isMesh) {
+          const signTex = createTextSignTexture(title, subtitle, {
+            bg: "#14181e",
+            fg: "#faf8ef",
+            accent,
+            width: 512,
+            height: 112,
+          });
+          if (signTex) {
+            o.material = new T.MeshBasicMaterial({ map: signTex });
           }
+        }
+      });
+
+      tuneSupermarketMaterials(inst, bakedMaps);
+      set.add(inst);
+      inst.updateMatrixWorld(true);
+      contactShadow(set, position[0], 0.012, position[2], shadowSize[0], shadowSize[1]);
+      solid(position[0], position[2], collisionSize[0], collisionSize[1]);
+
+      const forwardVec = new T.Vector3(0, 0, 1).applyQuaternion(inst.quaternion).setY(0).normalize();
+      const flipY180 = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), Math.PI);
+      const promoSlots = [];
+      inst.traverse((ch) => {
+        if (ch.name.startsWith(slotPrefix)) {
+          ch.visible = false;
+          const wPos = new T.Vector3();
+          const wQuat = new T.Quaternion();
+          ch.getWorldPosition(wPos);
+          ch.getWorldQuaternion(wQuat);
+          const sFwd = new T.Vector3(0, 0, 1).applyQuaternion(wQuat).setY(0);
+          if (sFwd.dot(forwardVec) < 0) wQuat.multiply(flipY180);
+          promoSlots.push({
+            pos: wPos,
+            quat: wQuat,
+            rackId,
+            slotName: ch.name,
+            fixtureAssetUrl: glbUrl,
+            departmentId: shelfPrefix,
+          });
+        }
+      });
+      promoSlots.sort((a, b) => a.slotName.localeCompare(b.slotName));
+
+      const slotsPerEntry = Math.max(1, Math.floor(promoSlots.length / Math.min(eligible.length, promoSlots.length)));
+      let slotCursor = 0;
+      for (const entry of eligible) {
+        if (slotCursor >= promoSlots.length) break;
+        const count = Math.min(slotsPerEntry, promoSlots.length - slotCursor);
+        const { prod, mDeptId } = entry;
+        const uvRect = textureAtlas.uvRectById.get(prod.id) || [0, 0, 1, 1];
+        const pageIndex = textureAtlas.pageIndexById.get(prod.id) ?? 0;
+        const sideColor = textureAtlas.sideColorById.get(prod.id) || toPackagingSideColor(prod.color);
+        const aspect = textureAtlas.aspectById.get(prod.id) ?? null;
+        const dims = computeAspectBoxDimensions(prod.dims, aspect);
+        const [tw, th, td] = dims;
+
+        for (let k = 0; k < count; k++) {
+          const slot = promoSlots[slotCursor++];
+          const shelfLevel = slot.slotName.match(/S0\d/)?.[0] || "S01";
+          dummy.position.copy(slot.pos);
+          dummy.quaternion.copy(slot.quat);
+          dummy.scale.set(tw, th, td);
+          dummy.updateMatrix();
+          entry.fullCandidates.push({
+            prod,
+            mDeptId,
+            dims,
+            uvRect,
+            pageIndex,
+            sideColor,
+            slot,
+            shelfKey: `${shelfPrefix}_${shelfLevel}`,
+            fixtureProfile,
+            isFrontRow: true,
+            isPhysicalByProfile: true,
+            facingIndex: k,
+            depthIndex: 0,
+            pos: slot.pos.clone(),
+            quat: slot.quat.clone(),
+            matrix: dummy.matrix.clone(),
+            placementId: `${prod.id}|${slot.rackId}|${slot.slotName}|${shelfPrefix.toLowerCase()}${k}`,
+          });
         }
       }
     }
+
+    await mountPromotionalDisplay({
+      flagKey: "isFeatured",
+      glbUrl: "/models/fixtures/featured-display.glb",
+      rackId: "FEATURED_DISPLAY_01",
+      position: [2.6, 0, 5.4],
+      rotY: -0.45,
+      collisionSize: [1.16, 0.56],
+      shadowSize: [1.85, 1.25],
+      signMeshName: "Featured_Header_Sign",
+      title: "FEATURED PRODUCTS",
+      subtitle: "CURATED PICKS",
+      accent: "#d8ad48",
+      slotPrefix: "Slot_Feat_",
+      shelfPrefix: "FEATURED",
+      fixtureProfile: "featured-display",
+    });
+
+    await mountPromotionalDisplay({
+      flagKey: "isTrending",
+      glbUrl: "/models/fixtures/trending-endcap.glb",
+      rackId: "TRENDING_ENDCAP_01",
+      position: [-1.7, 0, 1.02],
+      rotY: 0,
+      collisionSize: [0.88, 0.44],
+      shadowSize: [1.55, 1.1],
+      signMeshName: "Trending_Header_Sign",
+      title: "TRENDING NOW",
+      subtitle: "POPULAR PICKS",
+      accent: "#f0c419",
+      slotPrefix: "Slot_Trend_",
+      shelfPrefix: "TRENDING",
+      fixtureProfile: "trending-endcap",
+    });
 
     function sampleEvenly(arr, count) {
       if (count >= arr.length) return arr;
