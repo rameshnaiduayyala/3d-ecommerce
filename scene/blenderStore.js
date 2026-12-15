@@ -291,21 +291,38 @@ export async function loadBlenderStore({
     warnings.push("Missing /models/products/product-asset-manifest.json");
   }
 
-  // 4. Load Interactive Shopping Trolley
+  // 4. Load Interactive Shopping Trolley & Populate Trolley_Station with Parked Trolleys
   report(94, "Loading interactive shopping trolley...");
   const trolleyUrl = layoutData.interactiveAssets?.trolley || assets.manifest.architecture.trolley.url;
   const trolleyGltf = await assets.cloneCachedGLB(trolleyUrl);
   if (trolleyGltf) {
     tuneSupermarketMaterials(trolleyGltf);
     const trolleyWheels = [];
+    const trolleySteerPivots = [];
     trolleyGltf.traverse((obj) => {
       if (obj.name.startsWith("Trolley_Wheel_") && obj.isMesh) {
         trolleyWheels.push(obj);
+      } else if (obj.name.startsWith("Trolley_Steer_")) {
+        trolleySteerPivots.push(obj);
       }
     });
     trolleyGltf.rotation.y = Math.PI;
     trolleyGltf.position.set(0, 0, 0.42);
-    onTrolleyLoaded?.(trolleyGltf, trolleyWheels);
+    onTrolleyLoaded?.(trolleyGltf, trolleyWheels, trolleySteerPivots);
+
+    // Populate Trolley_Station corral with 4 nested parked trolleys
+    const stationGroup = new T.Group();
+    stationGroup.name = "Parked_Trolleys";
+    set.add(stationGroup);
+    for (let i = 0; i < 4; i++) {
+      const parked = await assets.cloneCachedGLB(trolleyUrl);
+      if (!parked) break;
+      tuneSupermarketMaterials(parked);
+      parked.name = `Parked_Trolley_${String(i + 1).padStart(2, "0")}`;
+      parked.position.set(6.9, 0, 26.0 + i * 0.46);
+      stationGroup.add(parked);
+    }
+    solid(6.9, 26.75, 1.2, 2.2);
   } else {
     warnings.push(`Missing or invalid trolley GLB: ${trolleyUrl}`);
   }

@@ -4,6 +4,7 @@ import { v, pi, group, stock, batch } from "./scene/models.js";
 import { createNavigation } from "./scene/navigation.js";
 import { loadBlenderStore } from "./scene/blenderStore.js";
 import { createShopper, createTrolley } from "./scene/shopper.js";
+import { createCharacterController } from "./scene/characterController.js";
 import { firstPersonControls } from "./scene/firstPerson.js";
 import { createAssetManager } from "./scene/assets.js";
 import { setupCinematicLighting } from "./scene/lighting.js";
@@ -135,6 +136,24 @@ export function createMarket(host, ui, catalog) {
   const shopper = createShopper(rig);
   const { arms } = shopper;
   const { cart, wheels } = createTrolley(rig);
+  let riggedCharacter = null;
+  let trolleyHandleL = null;
+  let trolleyHandleR = null;
+  let trolleySteerPivots = [];
+  let frontSteerAngle = 0;
+
+  createCharacterController({
+    rig,
+    assets,
+    onMissingAsset: (info) => {
+      console.warn("Market Lane rigged character asset required:", info);
+    },
+  }).then((ctrl) => {
+    if (ctrl) {
+      riggedCharacter = ctrl;
+      shopper.setCameraMode("fpp"); // keep legacy procedural body hidden in TPP when rigged GLB is active
+    }
+  });
 
   const deptParam =
     typeof window !== "undefined"
@@ -162,10 +181,15 @@ export function createMarket(host, ui, catalog) {
       ez = shellInfo.ez;
       updateDoors = shellInfo.updateDoors;
     },
-    onTrolleyLoaded: (trolleyGltf, trolleyWheels) => {
+    onTrolleyLoaded: (trolleyGltf, trolleyWheels, steerPivots = []) => {
       for (const ch of [...cart.children]) ch.visible = false;
       cart.add(trolleyGltf);
       wheels.splice(0, wheels.length, ...trolleyWheels);
+      trolleySteerPivots = steerPivots;
+      trolleyGltf.traverse((o) => {
+        if (o.name === "Trolley_Handle_Anchor_L") trolleyHandleL = o;
+        if (o.name === "Trolley_Handle_Anchor_R") trolleyHandleR = o;
+      });
     },
   })
     .then((res) => {
@@ -308,7 +332,25 @@ export function createMarket(host, ui, catalog) {
     canMove: () => !paused && !job,
     interact: () => {
       audio.unlock();
-      if (!paused && focused && !job) collect(focused);
+      if (!paused && !job) {
+        if (focused) collect(focused);
+        else {
+          const hw = cart.localToWorld(v(0, 0, -0.43));
+          if (!trolleyAttached && rig.position.distanceTo(hw) <= 1.9) {
+            rig.attach(cart);
+            cart.position.set(0, 0, 0.43);
+            cart.rotation.set(0, 0, 0);
+            trolleyAttached = true;
+            shopper.setPushing(true);
+            ui.say("Trolley attached");
+          } else if (trolleyAttached) {
+            scene.attach(cart);
+            trolleyAttached = false;
+            shopper.setPushing(false);
+            ui.say("Trolley parked");
+          }
+        }
+      }
     },
     inspect: () => {
       if (!paused && focused && !job) ui.onOpenInspector?.(focused);
@@ -498,8 +540,22 @@ export function createMarket(host, ui, catalog) {
       velZ = stepVelocity(velZ, desiredWorld.z, dt);
       speedMag = Math.hypot(velX, velZ);
 
-      // Keep shopper & attached trolley aligned with camera direction
-      steerToward(input.yaw, dt, trolleyAttached ? 14 : 16);
+      // Keep camera look direction independent from trolley steering when pushing
+      if (trolleyAttached) {
+        const steerTarget = Math.atan2(
+          Math.sin(input.yaw - rig.rotation.y),
+          Math.cos(input.yaw - rig.rotation.y),
+        );
+        const targetSwivel = Math.max(-0.42, Math.min(0.42, steerTarget * 0.65 - lat * 0.35));
+        frontSteerAngle += (targetSwivel - frontSteerAngle) * Math.min(1, dt * 10);
+        for (const sp of trolleySteerPivots) sp.rotation.y = frontSteerAngle;
+        if (speedMag > 0.05) {
+          const moveYaw = forwardInput >= -0.1 ? input.yaw : rig.rotation.y;
+          steerToward(moveYaw, dt, 4.2);
+        }
+      } else {
+        steerToward(input.yaw, dt, 16);
+      }
 
       if (speedMag > 0.005) {
         const prevX = rig.position.x,
@@ -528,7 +584,7 @@ export function createMarket(host, ui, catalog) {
       walkTime += dt * (4.5 + speedMag * 2.4);
       updateLocation();
       if (trolleyAttached) {
-        const wheelSpin = (speedMag * dt) / 0.0925;
+        const wheelSpin = (speedMag * dt) / 0.06;
         for (const w of wheels) w.rotation.x += wheelSpin;
       }
     }
@@ -568,9 +624,9 @@ export function createMarket(host, ui, catalog) {
         if (f === 1) {
           cart.attach(job.mesh);
           job.mesh.rotation.set(0, 0.48 * physical.length, 0);
-          job.mesh.position.x = ((physical.length % 2) - 0.5) * 0.23;
+          job.mesh.position.x = ((physical.length % 2) - 0.5) * 0.22;
           job.mesh.position.z =
-            ((Math.floor(physical.length / 2) % 3) - 1) * 0.17;
+            0.42 + ((Math.floor(physical.length / 2) % 3) - 1) * 0.13;
           job.vy = 0;
           job.stage = "drop";
           job.elapsed = 0;
@@ -579,7 +635,7 @@ export function createMarket(host, ui, catalog) {
         job.vy -= 9.81 * dt;
         job.mesh.position.y += job.vy * dt;
         const base =
-          0.61 + Math.min(0.29, Math.floor(physical.length / 6) * 0.13);
+          0.48 + Math.min(0.32, Math.floor(physical.length / 6) * 0.12);
         if (job.mesh.position.y <= base) {
           job.mesh.position.y = base;
           job.vy *= -0.21;
@@ -597,15 +653,47 @@ export function createMarket(host, ui, catalog) {
       Math.sin(input.yaw - rig.rotation.y),
       Math.cos(input.yaw - rig.rotation.y),
     );
-    shopper.updatePose({
-      moving,
-      walkTime,
-      pitch: input.pitch,
-      yawOffset: headYawOffset,
-      reach,
-      bend,
-      pushing: trolleyAttached,
-    });
+    if (riggedCharacter) {
+      let reachStage = null;
+      let reachTargetWorld = null;
+      if (job?.stage === "walk") {
+        const pt = targets[job.id]?.point;
+        reachStage = pt && pt.y > 1.35 ? "high" : "middle";
+        reachTargetWorld = pt || null;
+      } else if (job?.stage === "carry" || job?.stage === "drop") {
+        reachStage = "place";
+        reachTargetWorld = cart.localToWorld(v(0, 0.95, 0));
+      }
+      riggedCharacter.update({
+        dt,
+        speedMag,
+        walkSpeed: MOVEMENT_CONFIG.walkSpeed,
+        yawDelta: headYawOffset,
+        pushing: trolleyAttached,
+        reachStage,
+        reachTargetWorld,
+        bend,
+        inspecting: paused && !!focused,
+        cameraMode,
+        trolleyHandles:
+          trolleyHandleL && trolleyHandleR
+            ? {
+                left: trolleyHandleL.getWorldPosition(new T.Vector3()),
+                right: trolleyHandleR.getWorldPosition(new T.Vector3()),
+              }
+            : null,
+      });
+    } else {
+      shopper.updatePose({
+        moving,
+        walkTime,
+        pitch: input.pitch,
+        yawOffset: headYawOffset,
+        reach,
+        bend,
+        pushing: trolleyAttached,
+      });
+    }
 
     if (!paused) {
       const targetHeight =

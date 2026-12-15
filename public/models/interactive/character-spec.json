@@ -9,11 +9,12 @@
     "idle",
     "walk",
     "turn",
-    "push_trolley",
-    "reach",
-    "bend",
-    "pickup",
-    "place"
+    "trolley_push",
+    "reach_high",
+    "reach_middle",
+    "bend_down",
+    "product_inspect",
+    "product_place"
   ],
   "trolleyHandAttachments": {
     "leftTarget": "Trolley_Handle_Anchor_L",
