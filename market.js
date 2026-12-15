@@ -432,16 +432,8 @@ export function createMarket(host, ui, catalog) {
       velZ = stepVelocity(velZ, desiredWorld.z, dt);
       speedMag = Math.hypot(velX, velZ);
 
-      // Smooth trolley & body steering: only steer when moving or if camera diverges > 65 deg
-      const yawDiff = Math.atan2(
-        Math.sin(input.yaw - rig.rotation.y),
-        Math.cos(input.yaw - rig.rotation.y),
-      );
-      if (speedMag > 0.08) {
-        steerToward(input.yaw, dt, trolleyAttached ? 3.8 : 7.5);
-      } else if (Math.abs(yawDiff) > 1.15) {
-        steerToward(input.yaw, dt, 2.8);
-      }
+      // Keep shopper & attached trolley aligned with camera direction
+      steerToward(input.yaw, dt, trolleyAttached ? 14 : 16);
 
       if (speedMag > 0.005) {
         const prevX = rig.position.x,
