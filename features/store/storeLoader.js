@@ -1253,6 +1253,23 @@ export async function loadBlenderStore({
       fixtureProfile: "trending-endcap",
     });
 
+    await mountPromotionalDisplay({
+      flagKey: "isBestSeller",
+      glbUrl: "/models/fixtures/bestsellers-endcap.glb",
+      rackId: "BESTSELLERS_ENDCAP_01",
+      position: [1.7, 0, 1.02],
+      rotY: 0,
+      collisionSize: [0.88, 0.44],
+      shadowSize: [1.55, 1.1],
+      signMeshName: "BestSellers_Header_Sign",
+      title: "BEST SELLERS",
+      subtitle: "CUSTOMER FAVORITES",
+      accent: "#d8ad48",
+      slotPrefix: "Slot_Best_",
+      shelfPrefix: "BESTSELLERS",
+      fixtureProfile: "bestsellers-endcap",
+    });
+
     function sampleEvenly(arr, count) {
       if (count >= arr.length) return arr;
       if (count <= 0) return [];

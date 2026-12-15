@@ -37,6 +37,7 @@ export const ASSET_MANIFEST = {
     refrigeratedUnit: { url: "/models/fixtures/refrigerated-unit.glb", type: "glb" },
     featuredDisplay: { url: "/models/fixtures/featured-display.glb", type: "glb" },
     trendingEndcap: { url: "/models/fixtures/trending-endcap.glb", type: "glb" },
+    bestSellersEndcap: { url: "/models/fixtures/bestsellers-endcap.glb", type: "glb" },
     checkoutCounter: { url: "/models/fixtures/checkout-counter.glb", type: "glb" },
   },
   architecture: {
