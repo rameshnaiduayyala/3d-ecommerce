@@ -57,6 +57,7 @@ function ShoppingSession({ catalog, storeSettings = null, categoryTree = [] }) {
   const [sfxVolume, setSfxVolume] = useState(0.7);
   const [musicVolume, setMusicVolume] = useState(0.25);
   const [notice, setNotice] = useState("");
+  const [navState, setNavState] = useState(null);
   const [full, setFull] = useState(false);
   const [error, setError] = useState("");
   const [loadState, setLoadState] = useState({
@@ -124,6 +125,7 @@ function ShoppingSession({ catalog, storeSettings = null, categoryTree = [] }) {
           setBusy,
           onInspect: setFocus,
           onOpenInspector: inspectProduct,
+          onNavigationChange: setNavState,
           onCollect: cart.handle3DCollect,
           onLoadProgress: (info) =>
             setLoadState({
@@ -286,6 +288,7 @@ function ShoppingSession({ catalog, storeSettings = null, categoryTree = [] }) {
             : shell.current.requestFullscreen?.().catch(() => {})
         }
         location={location}
+        navState={navState}
         captured={captured}
         product={product}
         notice={notice}

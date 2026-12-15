@@ -17,6 +17,7 @@ export function StoreHUD({
   panel,
   world,
   location,
+  navState = null,
   onToggleCamera,
   onInspectProduct,
   storeSettings = null,
@@ -91,6 +92,47 @@ export function StoreHUD({
           className={"crosshair " + (product ? "target" : "")}
           aria-hidden="true"
         />
+      )}
+      {navState?.active && !panel && (
+        <div
+          className="navBanner"
+          style={{
+            position: "absolute",
+            top: "clamp(64px, 9vh, 84px)",
+            left: "50%",
+            transform: "translateX(-50%)",
+            display: "flex",
+            alignItems: "center",
+            gap: 10,
+            padding: "7px 12px",
+            borderRadius: 999,
+            background: "rgba(15, 19, 24, 0.82)",
+            border: "1px solid rgba(245, 158, 11, 0.45)",
+            color: "#f8fafc",
+            fontSize: 12,
+            backdropFilter: "blur(10px)",
+            zIndex: 12,
+          }}
+        >
+          <span>
+            Navigating to <strong>{navState.label}</strong> · {navState.distance}m
+            {navState.queueRemaining > 0 ? ` (+${navState.queueRemaining} more)` : ""}
+          </span>
+          <button
+            type="button"
+            onClick={() => world.current?.cancelNavigation?.()}
+            style={{
+              padding: "3px 9px",
+              borderRadius: 999,
+              background: "rgba(255,255,255,0.14)",
+              color: "#faf8ef",
+              fontSize: 11,
+              fontWeight: 600,
+            }}
+          >
+            Cancel
+          </button>
+        </div>
       )}
       {error && <p className="context">{error}</p>}
       {notice && (

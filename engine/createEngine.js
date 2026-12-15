@@ -9,6 +9,7 @@ import { firstPersonControls } from "./controlsManager.js";
 import { createCollisionManager } from "./collisionManager.js";
 import { createNavigationManager } from "./navigationManager.js";
 import { createPerformanceMonitor } from "./performanceMonitor.js";
+import { computeRemainingDistance, createRouteVisuals, orderShoppingList } from "./routeVisuals.js";
 import { contactShadow } from "./surfaceFinish.js";
 import { createDoorController } from "./doorController.js";
 import { disposeObject3D } from "./disposal.js";
@@ -257,6 +258,7 @@ export function createEngine(host, ui, catalog) {
         }
       }
       updateSpatialChunks(cam, focusedPlacementId);
+    routeVisuals.animate(now, cam);
       ui.setLocation?.(currentLoc);
       for (const id of ui.initialBasket || []) addTrolleyUnits(id, 1);
     })
@@ -272,12 +274,81 @@ export function createEngine(host, ui, catalog) {
   let velZ = 0;
   let path = [];
   let job = null;
+  let shoppingListQueue = [];
+  let activeNavTarget = null;
+  let activeNavLabel = "";
+  let lastReportedDist = -1;
+  let autoWalkActive = false;
   let focused = null;
   let focusedPlacementId = null;
   let focusedDoor = null;
   let frame = 0;
   let last = performance.now();
   let tabHidden = typeof document !== "undefined" ? document.hidden : false;
+
+  const routeVisuals = createRouteVisuals(scene);
+
+  function notifyNavState(force = false) {
+    if (!path.length) {
+      if (force || lastReportedDist !== 0) {
+        lastReportedDist = 0;
+        ui.onNavigationChange?.(null);
+      }
+      return;
+    }
+    const dist = computeRemainingDistance(rig.position, path);
+    if (force || Math.abs(dist - lastReportedDist) >= 0.2) {
+      lastReportedDist = dist;
+      ui.onNavigationChange?.({
+        active: true,
+        label: activeNavLabel || "Destination",
+        distance: dist,
+        queueRemaining: shoppingListQueue.length,
+      });
+    }
+  }
+
+  function startRouteTo(goalPos, targetInfo, label, autoWalk = true) {
+    const p = navigation.findPath(rig.position, goalPos, trolleyAttached, doorsHaveClearance);
+    if (!p || !p.length) {
+      ui.say?.("Destination is currently unreachable");
+      return false;
+    }
+    path = p;
+    autoWalkActive = autoWalk;
+    activeNavTarget = targetInfo || { point: goalPos };
+    activeNavLabel = label || "Destination";
+    routeVisuals.updateRoute(path, activeNavTarget, activeNavLabel);
+    notifyNavState(true);
+    return true;
+  }
+
+  function cancelNavigation() {
+    path = [];
+    job = null;
+    autoWalkActive = false;
+    shoppingListQueue = [];
+    activeNavTarget = null;
+    activeNavLabel = "";
+    routeVisuals.clear();
+    ui.setBusy?.(false);
+    notifyNavState(true);
+  }
+
+  function advanceShoppingList() {
+    if (!shoppingListQueue.length) return false;
+    const next = shoppingListQueue.shift();
+    const ok = startRouteTo(
+      next.approach,
+      { point: next.point || next.approach },
+      next.name,
+      true,
+    );
+    if (ok) {
+      ui.say?.(`Next stop: ${next.name} (${shoppingListQueue.length} remaining)`);
+    }
+    return ok;
+  }
 
   const onVisibilityChange = () => {
     tabHidden = typeof document !== "undefined" ? document.hidden : false;
@@ -307,6 +378,15 @@ export function createEngine(host, ui, catalog) {
       addTrolleyUnits(id, 1, t.point);
       audio.playPick?.();
       ui.onCollect?.(id);
+      if (shoppingListQueue.length && shoppingListQueue[0]?.id === id) {
+        shoppingListQueue.shift();
+      }
+      if (activeNavTarget?.productId === id) {
+        path = [];
+        routeVisuals.clear();
+        notifyNavState(true);
+        advanceShoppingList();
+      }
       return;
     }
     const p = navigation.findPath(rig.position, t.approach, trolleyAttached, doorsHaveClearance);
@@ -337,7 +417,7 @@ export function createEngine(host, ui, catalog) {
       }
     },
     cancelRoute: () => {
-      path = [];
+      autoWalkActive = false;
       job = null;
       ui.setBusy?.(false);
     },
@@ -418,20 +498,28 @@ export function createEngine(host, ui, catalog) {
 
     if (!paused) {
       input.update(dt);
-      if (path.length) {
+      if (path.length && autoWalkActive) {
         const nextPt = path[0];
         const dx = nextPt.x - rig.position.x;
         const dz = nextPt.z - rig.position.z;
         const dist = Math.hypot(dx, dz);
         if (dist < 0.25) {
           path.shift();
-          if (!path.length && job) {
-            const doneId = job.id;
-            job = null;
-            ui.setBusy?.(false);
-            addTrolleyUnits(doneId, 1);
-            audio.playPick?.();
-            ui.onCollect?.(doneId);
+          routeVisuals.updateRoute(path, activeNavTarget, activeNavLabel);
+          notifyNavState(true);
+          if (!path.length) {
+            autoWalkActive = false;
+            if (job) {
+              const doneId = job.id;
+              job = null;
+              ui.setBusy?.(false);
+              addTrolleyUnits(doneId, 1);
+              audio.playPick?.();
+              ui.onCollect?.(doneId);
+            }
+            if (shoppingListQueue.length) {
+              advanceShoppingList();
+            }
           }
         } else {
           const autoSpeed = trolleyAttached ? MOVEMENT_CONFIG.trolleySpeed : MOVEMENT_CONFIG.walkSpeed;
@@ -441,6 +529,7 @@ export function createEngine(host, ui, catalog) {
           navigation.moveWithSlide(rig, (dx / dist) * step, (dz / dist) * step, trolleyAttached, doorsHaveClearance);
           moving = true;
           speedNorm = autoSpeed / MOVEMENT_CONFIG.fastSpeed;
+          notifyNavState(false);
         }
       } else {
         rig.rotation.y = input.yaw;
@@ -477,6 +566,17 @@ export function createEngine(host, ui, catalog) {
           } else {
             velX *= 0.25;
             velZ *= 0.25;
+          }
+        }
+        // Trim passed floor-guide waypoints when walking manually
+        if (path.length) {
+          while (path.length && Math.hypot(path[0].x - rig.position.x, path[0].z - rig.position.z) < 0.65) {
+            path.shift();
+            routeVisuals.updateRoute(path, activeNavTarget, activeNavLabel);
+          }
+          notifyNavState(!path.length);
+          if (!path.length && shoppingListQueue.length) {
+            advanceShoppingList();
           }
         }
         const yawDelta = (rig.rotation.y - prevYaw) / Math.max(dt, 0.001);
@@ -563,6 +663,7 @@ export function createEngine(host, ui, catalog) {
     const tRay1 = performance.now();
 
     updateSpatialChunks(cam, focusedPlacementId);
+    routeVisuals.animate(now, cam);
 
     const tSim1 = performance.now();
     const tRen0 = performance.now();
@@ -629,21 +730,42 @@ export function createEngine(host, ui, catalog) {
       }
     },
     visit(d) {
+      shoppingListQueue = [];
       if (!job && destinations.has(d)) {
-        path = navigation.findPath(rig.position, destinations.get(d), trolleyAttached, doorsHaveClearance) || [];
+        const pt = destinations.get(d);
+        startRouteTo(pt, { point: pt }, "Department", true);
       }
     },
     visitProduct(id) {
+      shoppingListQueue = [];
       const t = targets[id];
+      const prod = catalog.byId?.get(id);
       if (!job && t) {
-        path = navigation.findPath(rig.position, t.approach, trolleyAttached, doorsHaveClearance) || [];
+        startRouteTo(t.approach, { point: t.point, productId: id }, prod?.name || "Product", true);
       }
     },
     visitList(ids) {
-      if (!job && ids?.length) this.visitProduct(ids[0]);
+      if (job || !ids?.length) return;
+      const stops = ids
+        .map((id) => ({
+          id,
+          name: catalog.byId?.get(id)?.name || id,
+          approach: targets[id]?.approach,
+          point: targets[id]?.point,
+        }))
+        .filter((s) => !!s.approach);
+      if (!stops.length) return;
+      const ordered = orderShoppingList(rig.position, stops);
+      const first = ordered.shift();
+      shoppingListQueue = ordered;
+      startRouteTo(first.approach, { point: first.point, productId: first.id }, first.name, true);
+      ui.say?.(`Shopping list: ${ordered.length + 1} stop(s)`);
     },
+    cancelNavigation,
     visitPoint(x, z) {
-      path = navigation.findPath(rig.position, new T.Vector3(x, 0, z), trolleyAttached, doorsHaveClearance) || [];
+      shoppingListQueue = [];
+      const pt = new T.Vector3(x, 0, z);
+      startRouteTo(pt, { point: pt }, "Waypoint", true);
     },
     getProductLocations() {
       const out = Object.create(null);
@@ -684,6 +806,7 @@ export function createEngine(host, ui, catalog) {
       audio.dispose();
       lighting?.dispose?.();
       assets.dispose();
+      routeVisuals.dispose();
       sharedBoxGeo.dispose();
       sceneMgr.dispose();
       rendererMgr.dispose();
