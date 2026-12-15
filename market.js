@@ -49,12 +49,17 @@ export function createMarket(host, ui, catalog) {
     onPlayDoorSound: () => audio.playDoor(),
   });
   let lighting = null;
-  setupCinematicLighting({ renderer, scene, assets, quality: "auto" }).then(
+  setupCinematicLighting({ renderer, scene, assets, quality: ui.initialQuality || "auto" }).then(
     (l) => {
       lighting = l;
-      ui.onQuality?.(l.activeTier);
+      ui.onQuality?.(ui.initialQuality === "auto" || !ui.initialQuality ? l.activeTier : ui.initialQuality);
     },
   );
+
+  let productManifestCache = null;
+  assets.loadJSON("/models/products/product-asset-manifest.json").then((m) => {
+    productManifestCache = m;
+  });
 
   // Asynchronous, cached offscreen thumbnail pipeline using actual textured product GLBs
   const imgs = Object.create(null);
@@ -160,10 +165,6 @@ export function createMarket(host, ui, catalog) {
 
   let basketCleared=false;
   const takenStack = Object.create(null);
-  let productManifestCache = null;
-  assets.loadJSON("/models/products/product-asset-manifest.json").then((m) => {
-    productManifestCache = m;
-  });
 
   function spawnPickupMesh(id, pos) {
     const meta = productManifestCache?.products?.[id];

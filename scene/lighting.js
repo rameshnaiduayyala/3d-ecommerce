@@ -117,7 +117,7 @@ export function applyGraphicsQuality(renderer, sun, quality = "auto", extras = {
   } else if (tier === "medium") {
     renderer.setPixelRatio(Math.min(dpr, 1.5));
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = T.PCFSoftShadowMap;
+    renderer.shadowMap.type = T.PCFShadowMap;
     
     for (const l of zoneLights) l.visible = true;
     if (sun) {
@@ -128,7 +128,7 @@ export function applyGraphicsQuality(renderer, sun, quality = "auto", extras = {
   } else if (tier === "ultra") {
     renderer.setPixelRatio(Math.min(dpr, 2.5));
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = T.PCFSoftShadowMap;
+    renderer.shadowMap.type = T.PCFShadowMap;
     
     for (const l of zoneLights) l.visible = true;
     if (sun) {
@@ -141,7 +141,7 @@ export function applyGraphicsQuality(renderer, sun, quality = "auto", extras = {
     // high
     renderer.setPixelRatio(Math.min(dpr, 2));
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = T.PCFSoftShadowMap;
+    renderer.shadowMap.type = T.PCFShadowMap;
     
     for (const l of zoneLights) l.visible = true;
     if (sun) {
@@ -250,19 +250,124 @@ export async function setupCinematicLighting({ renderer, scene, assets, quality 
     }
   }
 
+  let selectedMode = quality;
   let activeTier=applyGraphicsQuality(renderer,sun,quality,{zoneLights,scene});
+
+  let composer = null;
+  let renderPass = null;
+  let gtaoPass = null;
+  let bloomPass = null;
+  let smaaPass = null;
+  let outputPass = null;
+  let postFailed = false;
+  let postFallbackReason = "";
+  let slowFrames = 0;
+  let lastRenderTime = performance.now();
+  let avgFrameMs = 16.7;
+  const sizeVec = new T.Vector2();
+
+  function ensureComposer(cam) {
+    if (composer || postFailed) return composer;
+    try {
+      renderer.getSize(sizeVec);
+      const w = Math.max(1, sizeVec.x);
+      const h = Math.max(1, sizeVec.y);
+      const rt = new T.WebGLRenderTarget(w, h, {
+        type: T.HalfFloatType,
+        samples: renderer.capabilities.isWebGL2 ? 4 : 0,
+      });
+      composer = new EffectComposer(renderer, rt);
+      composer.setPixelRatio(renderer.getPixelRatio());
+      composer.setSize(w, h);
+
+      renderPass = new RenderPass(scene, cam);
+      composer.addPass(renderPass);
+
+      gtaoPass = new GTAOPass(scene, cam, w, h);
+      gtaoPass.output = GTAOPass.OUTPUT.Default;
+      gtaoPass.blendIntensity = 0.42;
+      gtaoPass.updateGtaoMaterial({ radius: 0.35, distanceExponent: 1.5, thickness: 1.0, scale: 1.0, samples: 12 });
+      composer.addPass(gtaoPass);
+
+      bloomPass = new UnrealBloomPass(new T.Vector2(w, h), 0.15, 0.3, 1.08);
+      composer.addPass(bloomPass);
+
+      smaaPass = new SMAAPass(w * renderer.getPixelRatio(), h * renderer.getPixelRatio());
+      smaaPass.enabled = activeTier === "ultra";
+      composer.addPass(smaaPass);
+
+      outputPass = new OutputPass();
+      composer.addPass(outputPass);
+      return composer;
+    } catch (err) {
+      postFailed = true;
+      postFallbackReason = `EffectComposer init failed: ${err?.message || err}`;
+      console.warn(postFallbackReason);
+      composer = null;
+      return null;
+    }
+  }
+
+  function syncComposerQuality(tier) {
+    if (!composer) return;
+    const usePost = (tier === "high" || tier === "ultra") && !postFailed;
+    if (gtaoPass) gtaoPass.enabled = usePost;
+    if (bloomPass) {
+      bloomPass.enabled = usePost;
+      bloomPass.strength = tier === "ultra" ? 0.18 : 0.14;
+    }
+    if (smaaPass) smaaPass.enabled = tier === "ultra";
+  }
+
+  function getActivePostPasses() {
+    if ((activeTier !== "high" && activeTier !== "ultra") || postFailed || !composer) {
+      return ["DirectRender"];
+    }
+    const passes = ["RenderPass"];
+    if (gtaoPass?.enabled) passes.push("GTAOPass");
+    if (bloomPass?.enabled) passes.push("UnrealBloomPass");
+    if (smaaPass?.enabled) passes.push("SMAAPass");
+    if (outputPass) passes.push("OutputPass");
+    return passes;
+  }
+
   return {
     sun,
     hemi,
     zoneLights,
     get activeTier(){return activeTier},
-    setQuality(next){activeTier=applyGraphicsQuality(renderer,sun,next,{zoneLights,scene});return activeTier},
+    get selectedMode(){return selectedMode},
+    setQuality(next){
+      selectedMode = next;
+      activeTier=applyGraphicsQuality(renderer,sun,next,{zoneLights,scene});
+      slowFrames = 0;
+      if (next === "high" || next === "ultra") {
+        if (postFallbackReason.startsWith("AUTO")) {
+          postFailed = false;
+          postFallbackReason = "";
+        }
+      }
+      if (composer) {
+        composer.setPixelRatio(renderer.getPixelRatio());
+        syncComposerQuality(activeTier);
+      }
+      return activeTier;
+    },
     getDebugParams(){
+      const activeLights = (hemi.visible ? 1 : 0) + (sun.visible ? 1 : 0) + zoneLights.filter((l) => l.visible).length;
       return {
+        selectedMode,
+        activeTier,
         exposure: renderer.toneMappingExposure,
         envIntensity: scene.environmentIntensity,
         ambientIntensity: hemi.intensity,
         shadows: renderer.shadowMap.enabled,
+        shadowMapSize: sun?.shadow?.mapSize ? `${sun.shadow.mapSize.x}x${sun.shadow.mapSize.y}` : "off",
+        activeLights,
+        postPasses: getActivePostPasses(),
+        postFallbackReason,
+        frameMs: +avgFrameMs.toFixed(1),
+        fps: Math.round(1000 / Math.max(1, avgFrameMs)),
       };
     },
     setDebugParams({ exposure, envIntensity, ambientIntensity, shadows } = {}){
@@ -271,8 +376,45 @@ export async function setupCinematicLighting({ renderer, scene, assets, quality 
       if (typeof ambientIntensity === "number") hemi.intensity = ambientIntensity;
       if (typeof shadows === "boolean") renderer.shadowMap.enabled = shadows;
     },
-    resize(){},
-    render(sc,cam){renderer.render(sc,cam)},
-    dispose(){envTarget.dispose();outdoorEnvTarget?.dispose();bakedMaps?.floorAO?.dispose();bakedMaps?.floorLightmap?.dispose();},
+    resize(w, h){
+      if (!composer || !w || !h) return;
+      composer.setPixelRatio(renderer.getPixelRatio());
+      composer.setSize(w, h);
+    },
+    render(sc,cam){
+      const now = performance.now();
+      const frameMs = now - lastRenderTime;
+      lastRenderTime = now;
+      if (frameMs > 0 && frameMs < 500) {
+        avgFrameMs = avgFrameMs * 0.9 + frameMs * 0.1;
+      }
+
+      const usePost = (activeTier === "high" || activeTier === "ultra") && !postFailed;
+      if (usePost && selectedMode === "auto") {
+        if (frameMs > 55 && frameMs < 500) {
+          slowFrames++;
+          if (slowFrames > 60) {
+            postFailed = true;
+            postFallbackReason = `AUTO fallback: frame time ${frameMs.toFixed(0)}ms > 55ms`;
+            console.warn(postFallbackReason);
+          }
+        } else {
+          slowFrames = Math.max(0, slowFrames - 1);
+        }
+      }
+
+      if (usePost && !postFailed) {
+        const comp = ensureComposer(cam);
+        if (comp) {
+          if (renderPass) renderPass.camera = cam;
+          if (gtaoPass) gtaoPass.camera = cam;
+          syncComposerQuality(activeTier);
+          comp.render();
+          return;
+        }
+      }
+      renderer.render(sc,cam);
+    },
+    dispose(){composer?.dispose();envTarget.dispose();outdoorEnvTarget?.dispose();bakedMaps?.floorAO?.dispose();bakedMaps?.floorLightmap?.dispose();},
   };
 }

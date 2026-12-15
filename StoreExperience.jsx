@@ -41,7 +41,14 @@ function ShoppingSession({ catalog }) {
     [trolleyAttached, setTrolleyAttached] = useState(true),
     [headBob, setHeadBob] = useState(true),
     [sensitivity, setSensitivity] = useState(0.0022),
-    [quality, setQuality] = useState("auto"),
+    [quality, setQuality] = useState(() => {
+      try {
+        const saved = localStorage.getItem("market.quality");
+        return QUALITY_CYCLE.includes(saved) ? saved : "auto";
+      } catch {
+        return "auto";
+      }
+    }),
     [muted, setMuted] = useState(false),
     [notice, setNotice] = useState(""),
     [full, setFull] = useState(false),
@@ -74,11 +81,13 @@ function ShoppingSession({ catalog }) {
     open("inspect");
   }
 
+  useEffect(()=>{try{localStorage.setItem("market.quality", quality)}catch{}},[quality]);
   useEffect(() => {
     try {
       world.current = createMarket(
         host.current,
         {
+          initialQuality: quality,
           initialBasket:basket,
           onCapture: setCaptured,
           onQuality: (tier) => setQuality(tier),
@@ -312,8 +321,15 @@ function ShoppingSession({ catalog }) {
               </label>
               {renderDebug.calls !== undefined && (
                 <div style={{ borderTop: "1px solid rgba(255,255,255,0.15)", paddingTop: 6, fontSize: 11, opacity: 0.9 }}>
+                  <div>Mode: {String(renderDebug.selectedMode || quality).toUpperCase()} → {String(renderDebug.activeTier || "").toUpperCase()}</div>
+                  <div>FPS: {renderDebug.fps} ({renderDebug.frameMs}ms)</div>
                   <div>Draw calls: {renderDebug.calls} | Tris: {renderDebug.triangles}</div>
+                  <div>Lights: {renderDebug.activeLights} | Shadow: {renderDebug.shadows ? renderDebug.shadowMapSize : "off"}</div>
                   <div>Textures: {renderDebug.textures} | Geos: {renderDebug.geometries}</div>
+                  <div>Passes: {renderDebug.postPasses?.join(", ")}</div>
+                  {renderDebug.postFallbackReason && (
+                    <div style={{ color: "#ff7b72", marginTop: 2 }}>Post fallback: {renderDebug.postFallbackReason}</div>
+                  )}
                   <div>Fallbacks: {renderDebug.fallbacks?.length || 0}</div>
                   {renderDebug.fallbacks?.map((f) => (
                     <div key={f.key} style={{ color: "#ffb86c", marginTop: 2 }}>• {f.key}</div>
