@@ -266,30 +266,89 @@ export function buildDynamicStoreSignage({ storeSettings = null, rackAssignments
   return group;
 }
 
+function createDigitalPriceLabelTexture(rec) {
+  if (typeof document === "undefined" || !document.createElement) return null;
+  const price = Number(rec.price ?? 0);
+  const oldPrice = rec.oldPrice != null ? Number(rec.oldPrice) : null;
+  const hasDiscount = Number.isFinite(oldPrice) && oldPrice > price && price > 0;
+  const pctOff = hasDiscount ? Math.round(((oldPrice - price) / oldPrice) * 100) : 0;
+  const badge = hasDiscount && pctOff >= 1
+    ? `SAVE ${pctOff}%`
+    : rec.isBestSeller
+      ? "BEST SELLER"
+      : rec.isNew
+        ? "NEW"
+        : "";
+  const badgeColor = hasDiscount ? "#b93822" : rec.isBestSeller ? "#b87c18" : "#1d6f42";
+  const key = `esl|${rec.productId ?? rec.id ?? ""}|${price}|${oldPrice ?? ""}|${rec.currency || ""}|${badge}|${rec.name || ""}`;
+  if (textureCache.has(key)) return { key, tex: textureCache.get(key) };
+
+  const width = 256;
+  const height = 88;
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+
+  // Digital ESL frame + matte e-paper face
+  ctx.fillStyle = "#1b2027";
+  ctx.fillRect(0, 0, width, height);
+  ctx.fillStyle = "#f7f6f1";
+  ctx.fillRect(4, 4, width - 8, height - 8);
+
+  if (badge) {
+    ctx.fillStyle = badgeColor;
+    ctx.fillRect(4, 4, 96, 22);
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "700 12px system-ui, -apple-system, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    if (typeof ctx.fillText === "function") ctx.fillText(badge, 52, 15, 88);
+  }
+
+  ctx.textAlign = "right";
+  ctx.textBaseline = "middle";
+  if (hasDiscount) {
+    ctx.fillStyle = "#6c757d";
+    ctx.font = "600 13px system-ui, -apple-system, sans-serif";
+    const oldStr = money(oldPrice, rec.currency);
+    if (typeof ctx.fillText === "function") ctx.fillText(oldStr, width - 12, 16, 90);
+  }
+
+  ctx.fillStyle = "#14181f";
+  ctx.font = "800 28px system-ui, -apple-system, sans-serif";
+  if (typeof ctx.fillText === "function") {
+    ctx.fillText(money(price, rec.currency), width - 12, 42, width - 24);
+  }
+
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#3a4048";
+  drawFittedText(ctx, String(rec.name || ""), 12, 70, width - 24, 15, 11, 600);
+
+  const tex = new T.CanvasTexture(canvas);
+  tex.colorSpace = T.SRGBColorSpace;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  textureCache.set(key, tex);
+  return { key, tex };
+}
+
 /**
- * Generates lightweight cached shelf-edge price label plaques for stocked shelf levels.
+ * Generates lightweight cached digital shelf-edge price label plaques for stocked shelf levels.
  */
 export function buildShelfPriceLabels(priceLabelRecords = []) {
   const group = new T.Group();
   group.name = "MarketLane_DynamicPriceLabels";
   if (!priceLabelRecords.length || typeof document === "undefined") return group;
 
-  const geo = new T.PlaneGeometry(0.115, 0.034);
+  const geo = new T.PlaneGeometry(0.12, 0.04);
   const fwd = new T.Vector3();
 
   for (const rec of priceLabelRecords) {
-    const prodKey = rec.productId ?? rec.id ?? "";
-    const key = `price|${prodKey}|${rec.price}|${rec.currency || ""}|${rec.name || ""}`;
-    const priceText = money(rec.price ?? 0, rec.currency);
-    const tex = createTextSignTexture(priceText, rec.name || "", {
-      bg: "#f8f6ef",
-      fg: "#14181f",
-      accent: "#b93822",
-      width: 256,
-      height: 80,
-    });
-    if (!tex) continue;
-    const mat = getCachedSignMaterial(key, tex, { emissive: false, doubleSide: false });
+    const built = createDigitalPriceLabelTexture(rec);
+    if (!built?.tex) continue;
+    const mat = getCachedSignMaterial(built.key, built.tex, { emissive: false, doubleSide: false });
     const label = new T.Mesh(geo, mat);
     fwd.set(0, 0, 1).applyQuaternion(rec.quat).normalize();
     label.position.copy(rec.pos).addScaledVector(fwd, 0.065);
