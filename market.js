@@ -230,7 +230,7 @@ export function createMarket(host, ui, catalog) {
   ro.observe(host);
   resize();
 
-  const { canStand, moveWithSlide, findPath } = createNavigation({
+  const { canStand, moveWithSlide, findPath, nearestWalkable } = createNavigation({
     layout,
     ex,
     blocks,
@@ -238,7 +238,8 @@ export function createMarket(host, ui, catalog) {
   });
 
   function route(goal) {
-    const next = findPath(rig.position, goal);
+    const safeGoal = nearestWalkable(goal.x, goal.z);
+    const next = findPath(rig.position, safeGoal);
     path = next || [];
     return next !== null;
   }
@@ -688,14 +689,16 @@ export function createMarket(host, ui, catalog) {
         x: rig.position.x,
         z: rig.position.z,
         yaw: rig.rotation.y,
-        back: layout.back,
-        bays: layout.bays.map((b) => ({
-          x: b.x,
-          z: b.z,
-          w: b.width,
-          name: b.department.name,
-          id: b.department.id,
-        })),
+        back: -25.0,
+        bounds: storeBounds,
+        bays: blocks
+          .filter((b) => b.w < 10 && b.d < 10)
+          .map((b) => ({
+            x: b.x,
+            z: b.z,
+            w: b.w,
+            d: b.d,
+          })),
         checkouts: checkouts.map((c) => ({ x: c.point.x, z: c.point.z })),
       };
     },

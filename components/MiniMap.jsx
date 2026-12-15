@@ -16,10 +16,10 @@ export function MiniMap({ world }) {
         H = c.height;
       ctx.clearRect(0, 0, W, H);
 
-      const minX = -7.6,
-        maxX = 7.6;
-      const minZ = snap.back - 0.5,
-        maxZ = 7.0;
+      const minX = snap.bounds?.minX ?? -7.6,
+        maxX = snap.bounds?.maxX ?? 7.6;
+      const minZ = snap.bounds?.minZ ?? snap.back - 0.5,
+        maxZ = snap.bounds?.maxZ ?? 7.0;
       const mapX = (x) => ((x - minX) / (maxX - minX)) * W;
       const mapY = (z) => ((z - minZ) / (maxZ - minZ)) * H;
 
@@ -27,14 +27,15 @@ export function MiniMap({ world }) {
       ctx.fillStyle = "rgba(21, 43, 35, 0.85)";
       ctx.fillRect(0, 0, W, H);
 
-      // Bays
+      // Bays / Fixtures
       for (const b of snap.bays) {
+        const bd = b.d ?? 0.85;
         const bx = mapX(b.x - b.w / 2);
-        const bz = mapY(b.z - 0.4);
+        const bz = mapY(b.z - bd / 2);
         const bw = (b.w / (maxX - minX)) * W;
-        const bh = (0.85 / (maxZ - minZ)) * H;
+        const bh = (bd / (maxZ - minZ)) * H;
         ctx.fillStyle = "#5c8570";
-        ctx.fillRect(bx, bz, bw, Math.max(3, bh));
+        ctx.fillRect(bx, bz, Math.max(2, bw), Math.max(2, bh));
       }
 
       // Checkouts

@@ -99,25 +99,42 @@ export function createNavigation({ layout, ex, blocks, bounds }) {
     return moved;
   }
 
-  // Grid search keeps the shopper and trolley within walkable aisles.
+  // A* grid search keeps the shopper and trolley within walkable aisles.
   function findPath(start, goal) {
-    const step = 0.23,
+    const step = bounds ? 0.45 : 0.23,
       cell = (n) => Math.round(n / step),
       key = (x, z) => x + "," + z;
     const sx = cell(start.x),
       sz = cell(start.z),
-      queue = [[sx, sz]],
-      parents = new Map([[key(sx, sz), null]]);
-    let best = queue[0],
-      bestD = Infinity;
-    for (let n = 0; n < queue.length; n++) {
-      const [x, z] = queue[n],
-        dist = Math.hypot(x * step - goal.x, z * step - goal.z);
+      gx = cell(goal.x),
+      gz = cell(goal.z);
+
+    const open = [[sx, sz, 0, Math.hypot(goal.x - sx * step, goal.z - sz * step)]];
+    const gScore = new Map([[key(sx, sz), 0]]);
+    const parents = new Map([[key(sx, sz), null]]);
+    const closed = new Set();
+
+    let best = [sx, sz],
+      bestD = Math.hypot(sx * step - goal.x, sz * step - goal.z);
+    let iters = 0;
+
+    while (open.length && iters++ < 10000) {
+      let bestIdx = 0;
+      for (let i = 1; i < open.length; i++) {
+        if (open[i][3] < open[bestIdx][3]) bestIdx = i;
+      }
+      const [x, z, g] = open.splice(bestIdx, 1)[0];
+      const ck = key(x, z);
+      if (closed.has(ck)) continue;
+      closed.add(ck);
+
+      const dist = Math.hypot(x * step - goal.x, z * step - goal.z);
       if (dist < bestD) {
         best = [x, z];
         bestD = dist;
       }
-      if (dist < 0.17) break;
+      if (dist < step * 0.9 || (x === gx && z === gz)) break;
+
       for (const [i, j] of [
         [1, 0],
         [-1, 0],
@@ -132,15 +149,20 @@ export function createNavigation({ layout, ex, blocks, bounds }) {
           b = z + j,
           k = key(a, b);
         if (
-          parents.has(k) ||
+          closed.has(k) ||
           !walkable(a * step, b * step) ||
           (i &&
             j &&
             (!walkable(x * step, b * step) || !walkable(a * step, z * step)))
         )
           continue;
-        parents.set(k, [x, z]);
-        queue.push([a, b]);
+        const ng = g + (i && j ? 1.414 : 1);
+        if (ng < (gScore.get(k) ?? Infinity)) {
+          gScore.set(k, ng);
+          parents.set(k, [x, z]);
+          const h = Math.hypot(a * step - goal.x, b * step - goal.z) / step;
+          open.push([a, b, ng, ng + h]);
+        }
       }
     }
     const points = [];
@@ -151,7 +173,20 @@ export function createNavigation({ layout, ex, blocks, bounds }) {
     }
     points.reverse();
     points.shift();
-    return bestD < 0.52 ? points : null;
+    return bestD < Math.max(0.75, step * 1.6) ? points : null;
+  }
+
+  function nearestWalkable(x, z) {
+    if (walkable(x, z)) return v(x, 0, z);
+    for (let r = 0.4; r <= 3.2; r += 0.4) {
+      for (let a = 0; a < 12; a++) {
+        const ang = (a / 12) * Math.PI * 2;
+        const nx = x + Math.cos(ang) * r;
+        const nz = z + Math.sin(ang) * r;
+        if (walkable(nx, nz)) return v(nx, 0, nz);
+      }
+    }
+    return v(x, 0, z);
   }
 
   return {
@@ -161,5 +196,6 @@ export function createNavigation({ layout, ex, blocks, bounds }) {
     canStand,
     moveWithSlide,
     findPath,
+    nearestWalkable,
   };
 }
