@@ -56,27 +56,73 @@ export function createMarket(host, ui, catalog) {
     },
   );
 
-  // Render crisp 100x100 product thumbnails for UI panels
+  // Asynchronous, cached offscreen thumbnail pipeline using actual textured product GLBs
   const imgs = Object.create(null);
-  renderer.setSize(100, 100, false);
-  for (const p of goods) {
+  const texLoader = new T.TextureLoader();
+  async function generateProductThumbnails() {
+    const manifest =
+      productManifestCache ||
+      (await assets.loadJSON("/models/products/product-asset-manifest.json"));
+    if (!manifest?.products) return;
+
     const mini = new T.Scene();
     mini.add(new T.HemisphereLight(0xfff9ee, 0x9aa694, 2.2));
     const key = new T.DirectionalLight(0xfff0d6, 2.0);
     key.position.set(1.5, 2.5, 2.2);
     mini.add(key);
-    const thumb = stock(mini, p, 0, 0, 0);
-    if (["orange", "tomato", "roll"].includes(p.model)) {
-      thumb.position.x = -0.08;
-      stock(mini, p, 0.16, 0, 0.09, 0.84);
+    const tc = new T.OrthographicCamera(-0.28, 0.28, 0.28, -0.28, 0.01, 10);
+    const box = new T.Box3();
+    const size = new T.Vector3();
+    const center = new T.Vector3();
+
+    const prevW = renderer.domElement.width;
+    const prevH = renderer.domElement.height;
+
+    for (const p of goods) {
+      if (p.image) {
+        imgs[p.id] = p.image;
+        continue;
+      }
+      const meta = manifest.products[p.id];
+      if (!meta?.asset) continue;
+      const gltf = await assets.cloneCachedGLB(meta.asset);
+      if (!gltf) continue;
+
+      if (meta.packagingTexture) {
+        const tex = texLoader.load(meta.packagingTexture);
+        tex.colorSpace = T.SRGBColorSpace;
+        tex.flipY = false;
+        gltf.traverse((m) => {
+          if (m.isMesh && m.material) {
+            m.material = m.material.clone();
+            m.material.map = tex;
+            m.material.color.setHex(0xffffff);
+            m.material.needsUpdate = true;
+          }
+        });
+      }
+      if (meta.scale) gltf.scale.set(...meta.scale);
+      mini.add(gltf);
+      box.setFromObject(gltf);
+      box.getSize(size);
+      box.getCenter(center);
+      const maxDim = Math.max(size.x, size.y, size.z, 0.12);
+      const half = maxDim * 0.72;
+      tc.left = -half; tc.right = half; tc.top = half; tc.bottom = -half;
+      tc.updateProjectionMatrix();
+      tc.position.set(center.x + maxDim * 1.4, center.y + maxDim * 0.9, center.z + maxDim * 1.8);
+      tc.lookAt(center);
+
+      renderer.setSize(100, 100, false);
+      renderer.render(mini, tc);
+      imgs[p.id] = renderer.domElement.toDataURL();
+      mini.remove(gltf);
+      await new Promise((r) => setTimeout(r, 0));
     }
-    const tc = new T.OrthographicCamera(-0.39, 0.39, 0.39, -0.39, 0.01, 10);
-    tc.position.set(0.7, 0.7, 1.2);
-    tc.lookAt(0.02, p.model === "milk" ? 0.3 : 0.15, 0);
-    renderer.render(mini, tc);
-    imgs[p.id] = renderer.domElement.toDataURL();
+    if (prevW && prevH) renderer.setSize(prevW, prevH, false);
+    ui.setImages({ ...imgs });
   }
-  ui.setImages(imgs);
+  generateProductThumbnails();
 
   const blocks = [],
     targets = Object.create(null),

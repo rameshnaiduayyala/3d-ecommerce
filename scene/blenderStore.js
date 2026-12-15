@@ -276,6 +276,25 @@ export async function loadBlenderStore({
       const slots = deptSlots[mDeptId] || [];
       if (!slots.length || !dept.products.length) continue;
 
+      // Group slots by rackId + shelf level so each shelf level stocks coherent products
+      const shelfGroups = new Map();
+      for (const s of slots) {
+        const key = `${s.rackId}_${Math.round(s.pos.y * 8)}`;
+        if (!shelfGroups.has(key)) shelfGroups.set(key, []);
+        shelfGroups.get(key).push(s);
+      }
+      const groupKeys = [...shelfGroups.keys()];
+      const prodSlots = Array.from({ length: dept.products.length }, () => []);
+      groupKeys.forEach((key, gIdx) => {
+        const pIdx = gIdx % dept.products.length;
+        prodSlots[pIdx].push(...shelfGroups.get(key));
+      });
+
+      const rightVec = new T.Vector3();
+      const fwdVec = new T.Vector3();
+      const jitterQuat = new T.Quaternion();
+      const upAxis = new T.Vector3(0, 1, 0);
+
       for (let pIdx = 0; pIdx < dept.products.length; pIdx++) {
         const prod = dept.products[pIdx];
         const meta = productManifest.products[prod.id];
@@ -289,8 +308,37 @@ export async function loadBlenderStore({
         });
         if (!subMeshes.length) continue;
 
-        const assigned = slots.filter((_, idx) => idx % dept.products.length === pIdx);
+        const assigned = prodSlots[pIdx];
         if (!assigned.length) assigned.push(slots[pIdx % slots.length]);
+
+        const [tw, th, td] = meta.targetDimensions;
+        const facingStep = Math.max(tw + 0.025, 0.12);
+        const depthStep = Math.max(td + 0.025, 0.12);
+        const facings = tw < 0.16 ? 2 : 1;
+        const depthRows = td < 0.18 ? 2 : 1;
+        const placements = [];
+
+        for (let sIdx = 0; sIdx < assigned.length; sIdx++) {
+          const slot = assigned[sIdx];
+          rightVec.set(1, 0, 0).applyQuaternion(slot.quat);
+          fwdVec.set(0, 0, 1).applyQuaternion(slot.quat);
+          for (let f = 0; f < facings; f++) {
+            const xOff = (f - (facings - 1) * 0.5) * facingStep;
+            for (let d = 0; d < depthRows; d++) {
+              const zOff = -d * depthStep;
+              const seed = (sIdx * 31 + f * 7 + d * 13) % 17;
+              const jx = ((seed % 5) - 2) * 0.003;
+              const jz = (((seed >> 2) % 5) - 2) * 0.003;
+              const jYaw = ((seed % 7) - 3) * 0.015;
+              const pos = slot.pos.clone()
+                .addScaledVector(rightVec, xOff + jx)
+                .addScaledVector(fwdVec, zOff + jz);
+              jitterQuat.setFromAxisAngle(upAxis, jYaw);
+              const quat = slot.quat.clone().multiply(jitterQuat);
+              placements.push({ slot, pos, quat });
+            }
+          }
+        }
 
         const pkgTex = getPackagingTex(meta.packagingTexture);
         const instancedMeshes = subMeshes.map((sm) => {
@@ -302,26 +350,25 @@ export async function loadBlenderStore({
           } else if (mat.color && meta.tintColor) {
             mat.color.lerp(new T.Color(meta.tintColor), 0.55);
           }
-          const im = new T.InstancedMesh(sm.geometry, mat, assigned.length);
+          const im = new T.InstancedMesh(sm.geometry, mat, placements.length);
           im.castShadow = true;
           im.receiveShadow = true;
           set.add(im);
           return im;
         });
 
-        for (let i = 0; i < assigned.length; i++) {
-          const slot = assigned[i];
-          dummy.position.copy(slot.pos);
-          dummy.quaternion.copy(slot.quat);
+        for (let i = 0; i < placements.length; i++) {
+          const { slot, pos, quat } = placements[i];
+          dummy.position.copy(pos);
+          dummy.quaternion.copy(quat);
           dummy.scale.set(meta.scale[0], meta.scale[1], meta.scale[2]);
           dummy.updateMatrix();
           for (const im of instancedMeshes) {
             im.setMatrixAt(i, dummy.matrix);
           }
 
-          const [tw, th, td] = meta.targetDimensions;
           const proxy = new T.Mesh(hitGeo, hitMat);
-          proxy.position.set(slot.pos.x, slot.pos.y + th * 0.5, slot.pos.z);
+          proxy.position.set(pos.x, pos.y + th * 0.5, pos.z);
           proxy.scale.set(Math.max(tw, 0.14), Math.max(th, 0.14), Math.max(td, 0.14));
           proxy.userData.id = prod.id;
           proxy.userData.stockId = prod.id;
@@ -334,11 +381,11 @@ export async function loadBlenderStore({
           if (!targets[prod.id]) {
             const approachDir = new T.Vector3(0, 0, 1).applyQuaternion(slot.quat);
             targets[prod.id] = {
-              point: new T.Vector3(slot.pos.x, slot.pos.y + th * 0.5, slot.pos.z),
+              point: new T.Vector3(pos.x, pos.y + th * 0.5, pos.z),
               approach: new T.Vector3(
-                slot.pos.x + approachDir.x * 1.15,
+                pos.x + approachDir.x * 1.15,
                 0,
-                slot.pos.z + approachDir.z * 1.15,
+                pos.z + approachDir.z * 1.15,
               ),
               rackId: slot.rackId,
               slotName: slot.slotName,
