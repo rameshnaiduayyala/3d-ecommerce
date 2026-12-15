@@ -2,7 +2,7 @@ import React from "react";
 import { Icon } from "./Icon.jsx";
 import { TouchPad } from "./TouchPad.jsx";
 import { MiniMap } from "./MiniMap.jsx";
-import { money } from "../catalog.js";
+import { money } from "../utils/currency.js";
 
 export function StoreHUD({
   count,

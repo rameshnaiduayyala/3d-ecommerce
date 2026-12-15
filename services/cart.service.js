@@ -1,6 +1,6 @@
 import { resolveCountryOffer } from "../mappers/product.mapper.js";
-import { checkoutRequest } from "../scene/checkoutApi.js";
-import { getProductImageUrl } from "../scene/productBox.js";
+import { checkoutRequest } from "../api/checkoutApi.js";
+import { getProductImageUrl } from "../features/products/productBox.js";
 
 export function getActiveVariants(product) {
   if (!product || !Array.isArray(product.variants)) return [];

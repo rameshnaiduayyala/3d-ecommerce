@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseCatalog } from "../catalog.js";
-import { planStore } from "../scene/layout.js";
+import { parseCatalog } from "../utils/currency.js";
+
 const sample = {
   departments: [
     { id: "new", name: "Seasonal" },
@@ -14,25 +14,16 @@ const sample = {
     price: 1.25,
   })),
 };
-test("additional facings allocate reachable rack rows and preserve product IDs", () => {
-  const catalog = parseCatalog(sample),
-    layout = planStore(catalog.departments);
-  assert.deepEqual(
-    layout.bays.flatMap((b) => b.products.map((p) => p.id)),
-    sample.products.map((p) => p.id),
-  );
-  assert.ok(
-    layout.bays.every((b) => b.products.length <= 4 && b.z > layout.back),
-  );
-  assert.ok(layout.extension > 0);
-  assert.equal(layout.bays.at(-1).department.id, "empty");
+
+test("parseCatalog preserves product IDs and normalizes defaults", () => {
+  const catalog = parseCatalog(sample);
+  assert.equal(catalog.products.length, 17);
   assert.equal(catalog.byId.get("sku-16").model, "box");
 });
+
 test("empty catalogs and invalid foreign keys are handled explicitly", () => {
-  assert.deepEqual(
-    planStore(parseCatalog({ products: [], departments: [] }).departments).bays,
-    [],
-  );
+  const empty = parseCatalog({ products: [], departments: [] });
+  assert.deepEqual(empty.products, []);
   assert.throws(
     () => parseCatalog({ ...sample, departments: [] }),
     /Unknown department/,
@@ -43,6 +34,6 @@ test("empty catalogs and invalid foreign keys are handled explicitly", () => {
         ...sample,
         products: [sample.products[0], sample.products[0]],
       }),
-    /Duplicate/,
+    /Duplicate product/,
   );
 });

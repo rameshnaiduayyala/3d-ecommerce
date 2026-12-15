@@ -1,10 +1,16 @@
-import React, { useState, useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { loadCatalog, setDefaultCurrency } from "./catalog.js";
-import { createCatalogStore } from "./store/catalogStore.js";
-import { StoreExperience } from "./StoreExperience.jsx";
+import { setDefaultCurrency } from "./utils/currency.js";
+import { createCatalogStore } from "./stores/catalogStore.js";
+import { StoreExperience } from "./features/store/StoreExperience.jsx";
 
 const sharedCatalogStore = createCatalogStore();
+
+const EMPTY_CATALOG = {
+  products: [],
+  departments: [],
+  byId: new Map(),
+};
 
 function collectFetchableCategoryIds(tree = []) {
   const ids = [];
@@ -29,7 +35,10 @@ function buildApiCatalog(categoryTree = [], productsByCat = new Map(), fallbackC
 
   for (const root of activeRoots) {
     const deptProducts = [];
-    const catIds = [root.id, ...(root.children || []).filter((c) => c && c.isActive !== false).map((c) => c.id)];
+    const catIds = [
+      root.id,
+      ...(root.children || []).filter((c) => c && c.isActive !== false).map((c) => c.id),
+    ];
     for (const cid of catIds) {
       const entry = productsByCat.get(cid);
       for (const p of entry?.items || []) {
@@ -80,22 +89,21 @@ function buildApiCatalog(categoryTree = [], productsByCat = new Map(), fallbackC
   };
 }
 
-function CatalogStore({ url }) {
-  const [catalog, setCatalog] = useState(null),
-    [storeSettings, setStoreSettings] = useState(null),
-    [categoryTree, setCategoryTree] = useState([]),
-    [error, setError] = useState(""),
-    [attempt, setAttempt] = useState(0);
+function App() {
+  const [catalog, setCatalog] = useState(null);
+  const [storeSettings, setStoreSettings] = useState(null);
+  const [categoryTree, setCategoryTree] = useState([]);
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
     setError("");
     Promise.all([
-      loadCatalog(url, controller.signal),
       sharedCatalogStore.loadStore({ signal: controller.signal }).catch(() => null),
       sharedCatalogStore.loadCategories({ signal: controller.signal }).catch(() => []),
     ])
-      .then(async ([localCatalog, settings, tree]) => {
+      .then(async ([settings, tree]) => {
         if (controller.signal.aborted) return;
         if (settings?.defaultCurrency) setDefaultCurrency(settings.defaultCurrency);
         if (settings?.storeName && typeof document !== "undefined") {
@@ -105,13 +113,14 @@ function CatalogStore({ url }) {
         const safeTree = Array.isArray(tree) ? tree : [];
         setCategoryTree(safeTree);
 
-        // Load real VanomShop products by categoryId when category tree is available
-        let finalCatalog = localCatalog;
+        let finalCatalog = EMPTY_CATALOG;
         if (safeTree.length > 0 && !settings?.isMaintenanceMode) {
           const catIds = collectFetchableCategoryIds(safeTree);
           await Promise.all(
             catIds.map((categoryId) =>
-              sharedCatalogStore.loadCategoryProducts({ categoryId, limit: 20, signal: controller.signal }).catch(() => null),
+              sharedCatalogStore
+                .loadCategoryProducts({ categoryId, limit: 20, signal: controller.signal })
+                .catch(() => null),
             ),
           );
           if (controller.signal.aborted) return;
@@ -130,7 +139,7 @@ function CatalogStore({ url }) {
         if (!controller.signal.aborted) setError(e.message);
       });
     return () => controller.abort();
-  }, [url, attempt]);
+  }, [attempt]);
 
   if (storeSettings?.isMaintenanceMode) {
     return (
@@ -145,7 +154,8 @@ function CatalogStore({ url }) {
           )}
           <h1>{storeSettings.storeName || "Store"}</h1>
           <p role="status">
-            {storeSettings.maintenanceMessage || "We are currently performing scheduled maintenance. Please check back soon."}
+            {storeSettings.maintenanceMessage ||
+              "We are currently performing scheduled maintenance. Please check back soon."}
           </p>
         </section>
       </main>
@@ -161,6 +171,7 @@ function CatalogStore({ url }) {
       />
     );
   }
+
   return (
     <main className="catalogStatus">
       <section>
@@ -179,8 +190,5 @@ function CatalogStore({ url }) {
     </main>
   );
 }
-const url =
-  import.meta.env.VITE_CATALOG_URL || import.meta.env.BASE_URL + "catalog.json";
-createRoot(document.getElementById("root")).render(
-  <CatalogStore key={url} url={url} />,
-);
+
+createRoot(document.getElementById("root")).render(<App />);

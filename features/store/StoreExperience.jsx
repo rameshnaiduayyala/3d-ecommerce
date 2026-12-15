@@ -1,0 +1,442 @@
+import React, { useEffect, useRef, useState } from "react";
+import { QUALITY_CYCLE } from "../../config/movement.js";
+import { createEngine } from "../../engine/createEngine.js";
+import { readPending } from "../../api/checkoutApi.js";
+import {
+  loadSavedInspectedId,
+  loadSavedQuality,
+  persistInspectedId,
+  persistQuality,
+} from "../../stores/appStore.js";
+import { useCart } from "../../hooks/useCart.js";
+import { useKeyboardShortcuts } from "../../hooks/useKeyboardShortcuts.js";
+import { StoreHUD } from "../../components/StoreHUD.jsx";
+import { Dialog } from "../../components/Dialog.jsx";
+import { Checkout } from "../checkout/Checkout.jsx";
+import { Trolley } from "../trolley/Trolley.jsx";
+import { Directory } from "../departments/Directory.jsx";
+import { ProductInspector } from "../products/ProductInspector.jsx";
+import "../../style.css";
+
+export function StoreExperience({ catalog, storeSettings = null, categoryTree = [] }) {
+  const [session, setSession] = useState({ catalog, version: 0 });
+  if (session.catalog !== catalog) {
+    setSession({ catalog, version: session.version + 1 });
+  }
+  return (
+    <ShoppingSession
+      key={session.version}
+      catalog={catalog}
+      storeSettings={storeSettings}
+      categoryTree={categoryTree}
+    />
+  );
+}
+
+function ShoppingSession({ catalog, storeSettings = null, categoryTree = [] }) {
+  const goods = catalog.products || [];
+  const host = useRef(null);
+  const world = useRef(null);
+  const shell = useRef(null);
+  const timer = useRef(null);
+
+  const defaultCurrency = storeSettings?.defaultCurrency || "USD";
+
+  const [location, setLocation] = useState("Store entrance plaza");
+  const [focused, setFocus] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [captured, setCaptured] = useState(false);
+  const [images, setImages] = useState({});
+  const [panel, setPanel] = useState("");
+  const [inspectedId, setInspectedId] = useState(() => loadSavedInspectedId(catalog.byId));
+  const [checkoutMode, setCheckoutMode] = useState(readPending() ? "quick" : "");
+  const [cameraMode, setCameraMode] = useState("fpp");
+  const [trolleyAttached, setTrolleyAttached] = useState(true);
+  const [headBob, setHeadBob] = useState(true);
+  const [sensitivity, setSensitivity] = useState(0.0022);
+  const [quality, setQuality] = useState(loadSavedQuality);
+  const [muted, setMuted] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [full, setFull] = useState(false);
+  const [error, setError] = useState("");
+  const [loadState, setLoadState] = useState({
+    active: true,
+    progress: 0,
+    stage: "Initializing 3D foundation...",
+    warnings: [],
+    error: "",
+  });
+
+  const [debugOpen, setDebugOpen] = useState(false);
+  const [renderDebug, setRenderDebug] = useState({
+    exposure: 1.0,
+    envIntensity: 0.48,
+    ambientIntensity: 0.91,
+    shadows: true,
+  });
+
+  function say(s) {
+    setNotice(s);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setNotice(""), 2100);
+  }
+
+  function open(p) {
+    if (checkoutMode) return;
+    world.current?.pause(!!p);
+    setPanel(p);
+  }
+
+  function inspectProduct(id) {
+    if (!id) return;
+    setInspectedId(id);
+    open("inspect");
+  }
+
+  const cart = useCart({
+    catalogById: catalog.byId,
+    defaultCurrency,
+    worldRef: world,
+    say,
+    onInspectVariable: inspectProduct,
+  });
+
+  useEffect(() => {
+    persistInspectedId(inspectedId);
+  }, [inspectedId]);
+
+  useEffect(() => {
+    persistQuality(quality);
+  }, [quality]);
+
+  useEffect(() => {
+    try {
+      world.current = createEngine(
+        host.current,
+        {
+          initialQuality: quality,
+          initialBasket: cart.initialBasketIds,
+          storeSettings,
+          categoryTree,
+          onCapture: setCaptured,
+          onQuality: (tier) => setQuality(tier),
+          setImages,
+          setLocation,
+          setBusy,
+          onInspect: setFocus,
+          onOpenInspector: inspectProduct,
+          onCollect: cart.handle3DCollect,
+          onLoadProgress: (info) =>
+            setLoadState({
+              active: info.progress < 100 && !info.error,
+              progress: info.progress,
+              stage: info.stage,
+              warnings: info.warnings || [],
+              error: info.error || "",
+            }),
+          onLoadError: (msg) => {
+            setError(msg);
+            setLoadState((prev) => ({ ...prev, active: false, error: msg }));
+          },
+          say,
+        },
+        catalog,
+      );
+    } catch (e) {
+      setError("Enable WebGL in your browser to enter the 3D scene.");
+      console.error(e);
+    }
+    if (readPending()) world.current?.pause(true);
+    const onFs = () => setFull(!!document.fullscreenElement);
+    document.addEventListener("fullscreenchange", onFs);
+    return () => {
+      world.current?.dispose();
+      clearTimeout(timer.current);
+      document.removeEventListener("fullscreenchange", onFs);
+    };
+  }, []);
+
+  function toggleCamera() {
+    setCameraMode((prev) => {
+      const next = prev === "fpp" ? "tpp" : "fpp";
+      world.current?.setCameraMode(next);
+      say(next === "tpp" ? "Third-person view" : "First-person view");
+      return next;
+    });
+  }
+
+  function toggleTrolley() {
+    const next = world.current?.toggleTrolley();
+    if (typeof next === "boolean") setTrolleyAttached(next);
+  }
+
+  function cycleQuality() {
+    setQuality((prev) => {
+      const idx = QUALITY_CYCLE.indexOf(prev);
+      const next = QUALITY_CYCLE[(idx + 1) % QUALITY_CYCLE.length];
+      world.current?.setQuality(next);
+      say(`Graphics: ${next.toUpperCase()}`);
+      return next;
+    });
+  }
+
+  function toggleMute() {
+    setMuted((prev) => {
+      const next = !prev;
+      world.current?.setAudioMuted(next);
+      say(next ? "Audio muted" : "Audio enabled");
+      return next;
+    });
+  }
+
+  function beginCheckout(mode) {
+    setPanel("");
+    world.current?.pause(true);
+    setCheckoutMode(mode);
+  }
+
+  useKeyboardShortcuts({
+    disabled: !!checkoutMode,
+    panel,
+    open,
+    worldRef: world,
+    onToggleCamera: toggleCamera,
+    onToggleTrolley: toggleTrolley,
+    onToggleDebug: () => setDebugOpen((v) => !v),
+  });
+
+  useEffect(() => {
+    if (!debugOpen) return;
+    const refresh = () => {
+      if (world.current?.getRenderDebug) setRenderDebug(world.current.getRenderDebug());
+    };
+    refresh();
+    const id = setInterval(refresh, 400);
+    return () => clearInterval(id);
+  }, [debugOpen]);
+
+  function updateRenderDebug(patch) {
+    setRenderDebug((prev) => {
+      const next = { ...prev, ...patch };
+      world.current?.setRenderDebug?.(patch);
+      return next;
+    });
+  }
+
+  const product = goods.find((p) => p.id === focused);
+  const inspectedProduct = goods.find((p) => p.id === inspectedId);
+  const inspectedDept = inspectedProduct
+    ? catalog.departments.find((d) => d.id === inspectedProduct.departmentId)
+    : null;
+
+  return (
+    <main className="experience" ref={shell}>
+      <div className={"world" + (product ? " target" : "")} ref={host} />
+      {loadState.active && !error && (
+        <div className="loadingScreen" role="status" aria-live="polite">
+          <div className="loadingCard">
+            <h1>{storeSettings?.storeName || "3D Store Foundation"}</h1>
+            <p className="loadingStage">{loadState.stage}</p>
+            <div className="loadingTrack">
+              <div className="loadingFill" style={{ width: `${Math.max(4, loadState.progress)}%` }} />
+            </div>
+            <small>{Math.round(loadState.progress)}%</small>
+          </div>
+        </div>
+      )}
+      {error && (
+        <div className="error">
+          <p>{error}</p>
+        </div>
+      )}
+      {debugOpen && (
+        <aside className="renderDebug" style={{ position: "fixed", top: 70, right: 16, zIndex: 40, background: "rgba(18,22,26,0.92)", color: "#faf8ef", padding: "12px 14px", borderRadius: 10, width: 250, fontSize: 12, boxShadow: "0 10px 28px rgba(0,0,0,0.35)" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+            <strong>Render Debug (F3)</strong>
+            <button onClick={() => setDebugOpen(false)} style={{ background: "none", border: "none", color: "#faf8ef", cursor: "pointer", fontSize: 15 }}>×</button>
+          </div>
+          <div style={{ display: "grid", gap: 8 }}>
+            <label>
+              <span>Exposure: {Number(renderDebug.exposure || 1).toFixed(2)}</span>
+              <input type="range" min="0.6" max="1.6" step="0.05" value={renderDebug.exposure ?? 1.0} onChange={(e) => updateRenderDebug({ exposure: parseFloat(e.target.value) })} />
+            </label>
+            <label>
+              <span>Env IBL: {Number(renderDebug.envIntensity || 0.48).toFixed(2)}</span>
+              <input type="range" min="0" max="1.2" step="0.04" value={renderDebug.envIntensity ?? 0.48} onChange={(e) => updateRenderDebug({ envIntensity: parseFloat(e.target.value) })} />
+            </label>
+            <label style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <input type="checkbox" checked={!!renderDebug.shadows} onChange={(e) => updateRenderDebug({ shadows: e.target.checked })} />
+              <span>Shadows</span>
+            </label>
+            {renderDebug.calls !== undefined && (
+              <div style={{ borderTop: "1px solid rgba(255,255,255,0.15)", paddingTop: 6, fontSize: 11, opacity: 0.9 }}>
+                <div>FPS: {renderDebug.fps ?? "—"} ({renderDebug.frameMs ?? "—"}ms)</div>
+                <div>Main: {renderDebug.calls} calls | {renderDebug.triangles?.toLocaleString?.() ?? renderDebug.triangles} tris</div>
+                <div>Textures: {renderDebug.textures} | Geos: {renderDebug.geometries}</div>
+              </div>
+            )}
+          </div>
+        </aside>
+      )}
+      {!checkoutMode && (
+        <StoreHUD
+          count={cart.totalCount}
+          total={cart.total}
+          open={open}
+          full={full}
+          fullscreen={() =>
+            document.fullscreenElement
+              ? document.exitFullscreen()
+              : shell.current.requestFullscreen?.().catch(() => {})
+          }
+          location={location}
+          captured={captured}
+          product={product}
+          notice={notice}
+          busy={busy}
+          world={world}
+          cameraMode={cameraMode}
+          onToggleCamera={toggleCamera}
+          quality={quality}
+          onCycleQuality={cycleQuality}
+          muted={muted}
+          onToggleMute={toggleMute}
+          trolleyAttached={trolleyAttached}
+          onToggleTrolley={toggleTrolley}
+          onInspectProduct={inspectProduct}
+          storeSettings={storeSettings}
+        />
+      )}
+      {checkoutMode && (
+        <Checkout
+          mode={checkoutMode}
+          basket={cart.basket}
+          world={world}
+          onSuccess={cart.clearCart}
+          onClose={() => {
+            setCheckoutMode("");
+            world.current?.pause(false);
+          }}
+        />
+      )}
+      {panel && (
+        <Dialog
+          title={
+            {
+              controls: "Controls & settings",
+              directory: "Search & aisle guide",
+              trolley: "Your trolley",
+              inspect: "Inspect product",
+            }[panel] || "Store"
+          }
+          onClose={() => open("")}
+        >
+          {panel === "controls" && (
+            <div className="instructions">
+              <div className="settingsGroup">
+                <label className="settingRow">
+                  <span>Mouse sensitivity</span>
+                  <input
+                    type="range"
+                    min="0.0008"
+                    max="0.005"
+                    step="0.0002"
+                    value={sensitivity}
+                    onChange={(e) => {
+                      const val = parseFloat(e.target.value);
+                      setSensitivity(val);
+                      world.current?.setSensitivity(val);
+                    }}
+                  />
+                </label>
+                <label className="settingRow">
+                  <span>Walking camera bob</span>
+                  <input
+                    type="checkbox"
+                    checked={headBob}
+                    onChange={(e) => {
+                      setHeadBob(e.target.checked);
+                      world.current?.setHeadBob(e.target.checked);
+                    }}
+                  />
+                </label>
+              </div>
+              {[
+                ["W / ↑, S / ↓", "Walk forward / backward"],
+                ["A / D", "Strafe left / right"],
+                ["← / →", "Rotate camera left / right"],
+                ["Click viewport / Right-drag", "Lock mouse / orbit look"],
+                ["Shift", "Fast walk"],
+                ["C", "Toggle crouch"],
+                ["V", "Switch 1st / 3rd person camera"],
+                ["G", "Attach / park trolley"],
+                ["B / M", "Toggle trolley / store guide"],
+                ["Esc", "Release mouse"],
+              ].map(([a, b]) => (
+                <div key={a}>
+                  <kbd>{a}</kbd>
+                  <span>{b}</span>
+                </div>
+              ))}
+            </div>
+          )}
+          {panel === "trolley" && (
+            <Trolley
+              catalogById={catalog.byId}
+              basket={cart.basket}
+              images={images}
+              busy={busy}
+              defaultCurrency={defaultCurrency}
+              remove={cart.removeItem}
+              updateQuantity={cart.setItemQuantity}
+              checkout={() => beginCheckout("quick")}
+              counterCheckout={() => beginCheckout("counter")}
+            />
+          )}
+          {panel === "inspect" && (
+            <ProductInspector
+              product={inspectedProduct}
+              department={inspectedDept}
+              cartItems={cart.basket}
+              storeSettings={storeSettings}
+              busy={busy}
+              onAdd={(selection) => {
+                if (cart.addItem(selection)) open("");
+              }}
+              onReturn={(selection) => {
+                cart.removeItem({ ...selection, quantity: 1 });
+                say("Returned to shelf");
+                open("");
+              }}
+            />
+          )}
+          {panel === "directory" && (
+            <Directory
+              departments={catalog.departments}
+              images={images}
+              busy={busy}
+              productLocations={world.current?.getProductLocations?.() || {}}
+              visit={(d) => {
+                open("");
+                world.current?.visit?.(d);
+              }}
+              visitProduct={(id) => {
+                open("");
+                world.current?.visitProduct?.(id);
+              }}
+              visitList={(ids) => {
+                open("");
+                world.current?.visitList?.(ids);
+              }}
+              inspect={(id) => inspectProduct(id)}
+              collect={(id) => {
+                open("");
+                world.current?.collect?.(id);
+              }}
+            />
+          )}
+        </Dialog>
+      )}
+    </main>
+  );
+}

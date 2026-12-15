@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mapStoreSettings } from "../mappers/store.mapper.js";
 import { mapCategoryTree } from "../mappers/category.mapper.js";
 import { mapProduct } from "../mappers/product.mapper.js";
-import { createCatalogStore } from "../store/catalogStore.js";
+import { createCatalogStore } from "../stores/catalogStore.js";
 
 test("mapStoreSettings extracts public store fields", () => {
   const mapped = mapStoreSettings({

@@ -1,0 +1,606 @@
+import * as T from "three";
+import { MOVEMENT_CONFIG } from "../config/movement.js";
+import { createSceneManager } from "./sceneManager.js";
+import { createRendererManager } from "./rendererManager.js";
+import { createCameraManager } from "./cameraManager.js";
+import { setupCinematicLighting, tuneSupermarketMaterials } from "./lightingManager.js";
+import { createAssetManager } from "./assetManager.js";
+import { firstPersonControls } from "./controlsManager.js";
+import { createCollisionManager } from "./collisionManager.js";
+import { createNavigationManager } from "./navigationManager.js";
+import { createPerformanceMonitor } from "./performanceMonitor.js";
+import { contactShadow } from "./surfaceFinish.js";
+import { createDoorController } from "./doorController.js";
+import { disposeObject3D } from "./disposal.js";
+import { loadBlenderStore } from "../features/store/storeLoader.js";
+import { createShopper, createTrolley } from "../features/trolley/trolleyModel.js";
+import { createStoreAudio } from "../features/store/storeAudio.js";
+import {
+  computeAspectBoxDimensions,
+  createSharedProductBoxGeometry,
+  createSingleProductBoxMesh,
+  getProductImageUrl,
+} from "../features/products/productBox.js";
+
+export function createEngine(host, ui, catalog) {
+  const goods = catalog.products || [];
+  const assets = createAssetManager();
+  const sceneMgr = createSceneManager();
+  const { scene, root: set } = sceneMgr;
+  const cameraMgr = createCameraManager();
+  const { cam } = cameraMgr;
+  const perfMonitor = createPerformanceMonitor();
+
+  let lighting = null;
+  const rendererMgr = createRendererManager(host, {
+    onResize: (w, h) => {
+      lighting?.resize(w, h);
+      cameraMgr.setAspect(w, h);
+    },
+  });
+  const { renderer, canvas } = rendererMgr;
+
+  const audio = createStoreAudio(cam);
+  const doorController = createDoorController({ onPlayDoorSound: () => audio.playDoor() });
+
+  setupCinematicLighting({ renderer, scene, assets, quality: ui.initialQuality || "auto" }).then(
+    (l) => {
+      lighting = l;
+      ui.onQuality?.(ui.initialQuality === "auto" || !ui.initialQuality ? l.activeTier : ui.initialQuality);
+    },
+  );
+
+  const imgs = Object.create(null);
+  for (const p of goods) imgs[p.id] = getProductImageUrl(p);
+  ui.setImages?.({ ...imgs });
+
+  const blocks = [];
+  const targets = Object.create(null);
+  const hits = [];
+  const physical = [];
+  const checkouts = [];
+  const inventory = Object.create(null);
+  const takenStack = Object.create(null);
+
+  let ex = 0;
+  let ez = 8.0;
+  let updateDoors = () => false;
+  let updateSpatialChunks = () => {};
+  let pickProduct = () => null;
+  let setProductInstanceTaken = () => {};
+  let consumeReserve = () => false;
+  let returnReserve = () => {};
+  let getStockSummary = () => null;
+  let getChunkStats = () => null;
+  let doorsWereOpen = false;
+  let doorsHaveClearance = false;
+
+  const storeBounds = {
+    minX: -5.85,
+    maxX: 5.85,
+    minZ: -7.85,
+    maxZ: 12.8,
+    doorZMin: 7.7,
+    doorZMax: 8.3,
+    doorHalfWidth: 1.15,
+  };
+  let trolleyStationPos = { x: 3.8, z: 9.2 };
+
+  const collision = createCollisionManager({ bounds: storeBounds, blocks, ex });
+  const navigation = createNavigationManager({ collision });
+
+  const outlineBox = new T.LineSegments(
+    new T.EdgesGeometry(new T.BoxGeometry(1, 1, 1)),
+    new T.LineBasicMaterial({ color: "#ffb86c", transparent: true, opacity: 0.9 }),
+  );
+  outlineBox.visible = false;
+  scene.add(outlineBox);
+
+  const rig = new T.Group();
+  rig.position.set(0, 0, 10.5);
+  rig.rotation.y = Math.PI;
+  scene.add(rig);
+
+  const shopper = createShopper(rig);
+  const { arms } = shopper;
+  const { cart, wheels } = createTrolley(rig);
+  let trolleyHandleL = null;
+  let trolleyHandleR = null;
+  let trolleySteerPivots = [];
+  let frontSteerAngle = 0;
+
+  const sharedBoxGeo = createSharedProductBoxGeometry();
+
+  function spawnPickupMesh(id, pos) {
+    const product = catalog.byId?.get(id);
+    const holder = new T.Group();
+    if (pos) holder.position.copy(pos);
+    scene.add(holder);
+    const tex = assets.loadTexture(getProductImageUrl(product || id), { colorSpace: T.SRGBColorSpace, flipY: true });
+    const mesh = createSingleProductBoxMesh(product, sharedBoxGeo, tex);
+    if (tex?.image?.width && tex?.image?.height) {
+      const [w, h, d] = computeAspectBoxDimensions(product?.dims, tex.image.width / tex.image.height);
+      mesh.scale.set(w, h, d);
+    }
+    holder.add(mesh);
+    return holder;
+  }
+
+  function takeStock(id) {
+    const available = inventory[id];
+    if (!available?.length) return false;
+    const hand = arms[0].getWorldPosition(new T.Vector3());
+    available.sort((a, b) => b.position.distanceToSquared(hand) - a.position.distanceToSquared(hand));
+    const item = available.pop();
+    let replenished = false;
+    if (item.batch || item.userData?.batch) {
+      setProductInstanceTaken(item, true);
+      replenished = !!consumeReserve(id);
+      if (replenished) {
+        setProductInstanceTaken(item, false);
+        available.push(item);
+      }
+    }
+    (takenStack[id] ??= []).push({ item, replenished });
+    return true;
+  }
+
+  function restoreStock(id) {
+    const stack = takenStack[id];
+    const entry = stack?.length ? stack.pop() : null;
+    if (!entry) return;
+    const { item, replenished } = entry;
+    if (item.batch || item.userData?.batch) {
+      if (replenished) returnReserve(id);
+      else {
+        setProductInstanceTaken(item, false);
+        (inventory[id] ??= []).push(item);
+      }
+    }
+  }
+
+  function addTrolleyUnits(id, count = 1) {
+    for (let n = 0; n < count; n++) {
+      if (inventory[id]?.length) takeStock(id);
+      const mesh = spawnPickupMesh(id, new T.Vector3(0, 0, 0));
+      cart.add(mesh);
+      mesh.position.set(
+        ((physical.length % 2) - 0.5) * 0.22,
+        0.48 + Math.floor(physical.length / 6) * 0.12,
+        0.42 + ((Math.floor(physical.length / 2) % 3) - 1) * 0.13,
+      );
+      physical.push({ id, mesh });
+    }
+  }
+
+  const destinations = new Map();
+
+  loadBlenderStore({
+    scene,
+    set,
+    assets,
+    catalog,
+    solid: collision.addBlock,
+    targets,
+    hits,
+    inventory,
+    checkouts,
+    rig,
+    doorController,
+    productDensity: "MEDIUM",
+    layoutUrl: "/models/layout-express.json",
+    storeSettings: ui.storeSettings || null,
+    categoryTree: ui.categoryTree || null,
+    onProgress: (info) => ui.onLoadProgress?.(info),
+    onShellReady: (shellInfo) => {
+      ex = shellInfo.ex;
+      ez = shellInfo.ez;
+      updateDoors = shellInfo.updateDoors;
+      if (shellInfo.trolleyStation) trolleyStationPos = shellInfo.trolleyStation;
+      Object.assign(storeBounds, {
+        minX: -5.85,
+        maxX: 5.85,
+        minZ: -7.85,
+        maxZ: 12.8,
+        doorZMin: ez - 0.3,
+        doorZMax: ez + 0.3,
+        doorHalfWidth: 1.15,
+      });
+    },
+    onTrolleyLoaded: (trolleyGltf, trolleyWheels, steerPivots = []) => {
+      for (const ch of [...cart.children]) ch.visible = false;
+      cart.add(trolleyGltf);
+      contactShadow(cart, 0, 0.012, 0.4, 0.99, 1.55);
+      wheels.splice(0, wheels.length, ...trolleyWheels);
+      trolleySteerPivots = steerPivots;
+      trolleyGltf.traverse((o) => {
+        if (o.name === "Trolley_Handle_Anchor_L") trolleyHandleL = o;
+        if (o.name === "Trolley_Handle_Anchor_R") trolleyHandleR = o;
+      });
+    },
+  })
+    .then((res) => {
+      if (res?.error) {
+        ui.onLoadError?.(res.error);
+        return;
+      }
+      if (res?.updateSpatialChunks) updateSpatialChunks = res.updateSpatialChunks;
+      if (res?.pickProduct) pickProduct = res.pickProduct;
+      if (res?.setProductInstanceTaken) setProductInstanceTaken = res.setProductInstanceTaken;
+      if (res?.consumeReserve) consumeReserve = res.consumeReserve;
+      if (res?.returnReserve) returnReserve = res.returnReserve;
+      if (res?.getStockSummary) getStockSummary = res.getStockSummary;
+      if (res?.getChunkStats) getChunkStats = res.getChunkStats;
+      if (res?.deptCenters) {
+        for (const [deptId, vec] of res.deptCenters.entries()) {
+          destinations.set(deptId, vec);
+        }
+      }
+      updateSpatialChunks(cam, focusedPlacementId);
+      ui.setLocation?.(currentLoc);
+      for (const id of ui.initialBasket || []) addTrolleyUnits(id, 1);
+    })
+    .catch((err) => {
+      ui.onLoadError?.(err?.message || "Unexpected error loading compact store");
+      console.error(err);
+    });
+
+  let paused = false;
+  let trolleyAttached = true;
+  let bobEnabled = true;
+  let velX = 0;
+  let velZ = 0;
+  let path = [];
+  let job = null;
+  let focused = null;
+  let focusedPlacementId = null;
+  let focusedDoor = null;
+  let frame = 0;
+  let last = performance.now();
+
+  const ray = new T.Raycaster();
+  const centerNdc = new T.Vector2(0, 0);
+
+  function collect(id) {
+    if (job) return;
+    audio.unlock();
+    if (!inventory[id]?.length) {
+      ui.say?.("This product is sold out");
+      return;
+    }
+    const t = targets[id];
+    if (!t) return;
+    if (rig.position.distanceTo(t.point) <= MOVEMENT_CONFIG.reachDistance) {
+      addTrolleyUnits(id, 1);
+      audio.playPick?.();
+      ui.onCollect?.(id);
+      return;
+    }
+    const p = navigation.findPath(rig.position, t.approach, trolleyAttached, doorsHaveClearance);
+    if (!p) {
+      ui.say?.("Move closer to this aisle");
+      return;
+    }
+    path = p;
+    job = { id, target: t };
+    ui.setBusy?.(true);
+    ui.onInspect?.(null);
+    outlineBox.visible = false;
+    ui.say?.(`Walking to ${catalog.byId?.get(id)?.name || "product"}`);
+  }
+
+  const input = firstPersonControls(canvas, {
+    initialYaw: Math.PI,
+    canMove: () => !paused && !job,
+    interact: () => {
+      audio.unlock();
+      if (focused && !job) collect(focused);
+      else if (focusedDoor) doorController.toggleDoor(focusedDoor);
+    },
+    inspect: () => {
+      if (!paused && focused && !job) ui.onOpenInspector?.(focused);
+    },
+    cancelRoute: () => {
+      path = [];
+      job = null;
+      ui.setBusy?.(false);
+    },
+    onCapture: ui.onCapture,
+    hasTarget: () => !!focused || !!focusedDoor,
+  });
+
+  function toggleTrolley() {
+    if (job) return trolleyAttached;
+    if (trolleyAttached) {
+      trolleyAttached = false;
+      scene.attach(cart);
+      ui.say?.("Trolley parked");
+    } else {
+      const hw = new T.Vector3();
+      cart.getWorldPosition(hw);
+      if (rig.position.distanceTo(hw) <= 1.9) {
+        rig.attach(cart);
+        cart.position.set(0, 0, 0);
+        cart.rotation.set(0, 0, 0);
+        trolleyAttached = true;
+        ui.say?.("Trolley attached");
+      } else {
+        ui.say?.("Walk closer to your trolley to grab the handle");
+      }
+    }
+    return trolleyAttached;
+  }
+
+  function locationName() {
+    if (rig.position.z > 8.6) return "Store entrance plaza";
+    if (rig.position.z > 6.8 && Math.abs(rig.position.x) < 2.2) return "Store entrance";
+    if (rig.position.z > 2.2 && rig.position.x < -1.5) return "Checkout lane";
+    if (rig.position.z < -5.2) return "Chilled & Frozen rear wall";
+    return "Compact Store floor";
+  }
+
+  let currentLoc = "Store entrance plaza";
+
+  function tick(now) {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    const tSim0 = performance.now();
+
+    let moving = false;
+    let speedNorm = 0;
+
+    const doorsOpen = updateDoors(rig.position, dt);
+    if (doorsOpen !== doorsWereOpen) {
+      doorsWereOpen = doorsOpen;
+      audio.playDoor?.();
+    }
+    doorsHaveClearance = doorsOpen || rig.position.z < ez - 0.35;
+
+    if (!paused) {
+      input.update(dt);
+      if (path.length) {
+        const nextPt = path[0];
+        const dx = nextPt.x - rig.position.x;
+        const dz = nextPt.z - rig.position.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < 0.25) {
+          path.shift();
+          if (!path.length && job) {
+            const doneId = job.id;
+            job = null;
+            ui.setBusy?.(false);
+            addTrolleyUnits(doneId, 1);
+            audio.playPick?.();
+            ui.onCollect?.(doneId);
+          }
+        } else {
+          const autoSpeed = trolleyAttached ? MOVEMENT_CONFIG.trolleySpeed : MOVEMENT_CONFIG.walkSpeed;
+          const step = Math.min(dist, autoSpeed * dt);
+          rig.rotation.y = Math.atan2(dx, dz);
+          input.setYaw(rig.rotation.y);
+          navigation.moveWithSlide(rig, (dx / dist) * step, (dz / dist) * step, trolleyAttached, doorsHaveClearance);
+          moving = true;
+          speedNorm = autoSpeed / MOVEMENT_CONFIG.fastSpeed;
+        }
+      } else {
+        rig.rotation.y = input.yaw;
+        const { x, z } = input.movement();
+        const fwd = -z;
+        const sprint = input.fast;
+        const targetSpeed = sprint
+          ? MOVEMENT_CONFIG.fastSpeed
+          : fwd < 0
+            ? MOVEMENT_CONFIG.backwardSpeed
+            : trolleyAttached
+              ? MOVEMENT_CONFIG.trolleySpeed
+              : MOVEMENT_CONFIG.walkSpeed;
+
+        const lat = trolleyAttached ? x * 0.35 : x;
+        const hasInput = Math.abs(lat) > 0.01 || Math.abs(fwd) > 0.01;
+        const desiredX = hasInput
+          ? (Math.sin(rig.rotation.y) * fwd - Math.cos(rig.rotation.y) * lat) * targetSpeed
+          : 0;
+        const desiredZ = hasInput
+          ? (Math.cos(rig.rotation.y) * fwd + Math.sin(rig.rotation.y) * lat) * targetSpeed
+          : 0;
+
+        const accel = hasInput ? MOVEMENT_CONFIG.acceleration : MOVEMENT_CONFIG.deceleration;
+        const blend = Math.min(1, accel * dt);
+        velX += (desiredX - velX) * blend;
+        velZ += (desiredZ - velZ) * blend;
+        const curSpeed = Math.hypot(velX, velZ);
+
+        if (curSpeed > 0.02) {
+          if (navigation.moveWithSlide(rig, velX * dt, velZ * dt, trolleyAttached, doorsHaveClearance)) {
+            moving = true;
+            speedNorm = curSpeed / MOVEMENT_CONFIG.fastSpeed;
+          } else {
+            velX *= 0.25;
+            velZ *= 0.25;
+          }
+        }
+        const targetSteer = trolleyAttached ? Math.max(-0.45, Math.min(0.45, -lat * 0.45)) : 0;
+        frontSteerAngle += (targetSteer - frontSteerAngle) * Math.min(1, dt * 10);
+        for (const sp of trolleySteerPivots) sp.rotation.y = frontSteerAngle;
+        if (trolleyAttached && moving) {
+          for (const w of wheels) w.rotation.x += curSpeed * dt * 8;
+        }
+      }
+
+      doorController.update(dt, rig.position);
+      const loc = locationName();
+      if (loc !== currentLoc) {
+        currentLoc = loc;
+        ui.setLocation?.(loc);
+      }
+    }
+
+    const walkTime = cameraMgr.update(dt, {
+      rig,
+      pitch: input.pitch,
+      crouch: input.crouched,
+      moving,
+      trolleyAttached,
+      speedNorm,
+      bobEnabled,
+    });
+
+    shopper.updatePose({
+      moving,
+      walkTime,
+      pitch: input.pitch,
+      bend: input.crouched ? 1 : 0,
+      pushing: trolleyAttached,
+    });
+
+    const tRay0 = performance.now();
+    if (!paused && !job) {
+      ray.setFromCamera(input.pointer, cam);
+      const doorHit = doorController.doorHits.length
+        ? ray.intersectObjects(doorController.doorHits, false)[0] || null
+        : null;
+      focusedDoor = doorHit && doorHit.distance <= 3.0 ? doorHit.object : null;
+
+      const hit = pickProduct(ray, MOVEMENT_CONFIG.reachDistance, rig.position);
+      if (hit?.placement && (!hit.placement.doorGroupId || doorController.isGroupAccessible(hit.placement.doorGroupId))) {
+        const pl = hit.placement;
+        if (focused !== pl.id) {
+          focused = pl.id;
+          ui.onInspect?.(pl.id);
+        }
+        focusedPlacementId = pl.placementId;
+        outlineBox.visible = true;
+        outlineBox.position.copy(pl.position);
+        outlineBox.quaternion.copy(pl.quat);
+        outlineBox.scale.copy(pl.scale).multiplyScalar(1.06);
+      } else {
+        if (focused !== null) {
+          focused = null;
+          ui.onInspect?.(null);
+        }
+        focusedPlacementId = null;
+        outlineBox.visible = false;
+      }
+    }
+    const tRay1 = performance.now();
+
+    updateSpatialChunks(cam, focusedPlacementId);
+
+    const tSim1 = performance.now();
+    const tRen0 = performance.now();
+    if (lighting) lighting.render(scene, cam);
+    else renderer.render(scene, cam);
+    const tRen1 = performance.now();
+
+    perfMonitor.record({
+      tickMs: tRen1 - tSim0,
+      simMs: tSim1 - tSim0,
+      camRayMs: tRay1 - tRay0,
+      renderMs: tRen1 - tRen0,
+    });
+    frame = requestAnimationFrame(tick);
+  }
+  frame = requestAnimationFrame(tick);
+
+  return {
+    pause(on) {
+      paused = on;
+      if (on) input.releaseLock();
+    },
+    move: (x, z) => input.setJoystick(x, z),
+    press: (k) => input.press(k),
+    release: (k) => input.release(k),
+    requestLock: () => input.requestLock(),
+    setCameraMode: (mode) => {
+      const next = cameraMgr.setMode(mode);
+      shopper.setCameraMode(next);
+      return next;
+    },
+    toggleTrolley,
+    setSensitivity: (s) => input.setSensitivity(s),
+    setHeadBob: (b) => {
+      bobEnabled = !!b;
+    },
+    setQuality: (tier) => lighting?.setQuality(tier),
+    setAudioMuted: (m) => audio.setMuted(m),
+    interact() {
+      audio.unlock();
+      if (focused && !job) collect(focused);
+    },
+    inspect() {
+      if (!paused && focused && !job) ui.onOpenInspector?.(focused);
+    },
+    collect,
+    addTrolleyUnits,
+    remove(id) {
+      const i = physical.findIndex((p) => p.id === id);
+      if (i >= 0) {
+        const [removed] = physical.splice(i, 1);
+        removed.mesh.removeFromParent();
+        disposeObject3D(removed.mesh);
+      }
+      restoreStock(id);
+    },
+    clear() {
+      for (const p of physical.splice(0)) {
+        p.mesh.removeFromParent();
+        disposeObject3D(p.mesh);
+      }
+    },
+    visit(d) {
+      if (!job && destinations.has(d)) {
+        path = navigation.findPath(rig.position, destinations.get(d), trolleyAttached, doorsHaveClearance) || [];
+      }
+    },
+    visitProduct(id) {
+      const t = targets[id];
+      if (!job && t) {
+        path = navigation.findPath(rig.position, t.approach, trolleyAttached, doorsHaveClearance) || [];
+      }
+    },
+    visitList(ids) {
+      if (!job && ids?.length) this.visitProduct(ids[0]);
+    },
+    visitPoint(x, z) {
+      path = navigation.findPath(rig.position, new T.Vector3(x, 0, z), trolleyAttached, doorsHaveClearance) || [];
+    },
+    getProductLocations() {
+      const out = Object.create(null);
+      for (const [id, t] of Object.entries(targets)) {
+        out[id] = { rackId: t.rackId, slotName: t.slotName, departmentId: t.departmentId };
+      }
+      return out;
+    },
+    lanes: () => checkouts.map((c, i) => ({ id: c.id, name: "Counter " + (i + 1) })),
+    getMapSnapshot: () => ({
+      x: rig.position.x,
+      z: rig.position.z,
+      yaw: rig.rotation.y,
+      back: storeBounds.minZ,
+      bounds: storeBounds,
+      bays: blocks,
+      checkouts: checkouts.map((c) => ({ x: c.point.x, z: c.point.z })),
+      entrance: { x: ex, z: ez },
+      trolleyStation: trolleyStationPos,
+      path: path.map((p) => ({ x: p.x, z: p.z })),
+    }),
+    getRenderDebug: () => ({
+      ...perfMonitor.getSnapshot(renderer, lighting),
+      chunkStats: getChunkStats(),
+      stockSummary: getStockSummary(),
+      fallbacks: assets.getFallbacks(),
+    }),
+    setRenderDebug: (params) => lighting?.setDebugParams?.(params),
+    getAssetTelemetry: () => ({ loadErrors: assets.getLoadErrors(), fallbacks: assets.getFallbacks() }),
+    dispose() {
+      cancelAnimationFrame(frame);
+      input.dispose();
+      audio.dispose();
+      lighting?.dispose?.();
+      assets.dispose();
+      sharedBoxGeo.dispose();
+      sceneMgr.dispose();
+      rendererMgr.dispose();
+    },
+  };
+}
