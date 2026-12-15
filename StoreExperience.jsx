@@ -310,6 +310,16 @@ function ShoppingSession({ catalog }) {
                 />
                 <span>Shadows</span>
               </label>
+              {renderDebug.calls !== undefined && (
+                <div style={{ borderTop: "1px solid rgba(255,255,255,0.15)", paddingTop: 6, fontSize: 11, opacity: 0.9 }}>
+                  <div>Draw calls: {renderDebug.calls} | Tris: {renderDebug.triangles}</div>
+                  <div>Textures: {renderDebug.textures} | Geos: {renderDebug.geometries}</div>
+                  <div>Fallbacks: {renderDebug.fallbacks?.length || 0}</div>
+                  {renderDebug.fallbacks?.map((f) => (
+                    <div key={f.key} style={{ color: "#ffb86c", marginTop: 2 }}>• {f.key}</div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </div>

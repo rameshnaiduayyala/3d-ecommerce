@@ -1,6 +1,5 @@
 import * as T from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { RGBELoader } from "three/examples/jsm/loaders/RGBELoader.js";
 
 /**
@@ -93,15 +92,48 @@ export const ASSET_MANIFEST = {
   },
 };
 
-export function createAssetManager({ dracoPath = "/draco/" } = {}) {
+export function createAssetManager({ dracoPath = null } = {}) {
   const gltfCache = new Map();
+  const texCache = new Map();
+  const fallbacks = new Map();
   const gltfLoader = new GLTFLoader();
-  const draco = new DRACOLoader();
-  draco.setDecoderPath(dracoPath);
-  gltfLoader.setDRACOLoader(draco);
+  const texLoader = new T.TextureLoader();
+  let draco = null;
+  if (dracoPath) {
+    import("three/examples/jsm/loaders/DRACOLoader.js").then(({ DRACOLoader }) => {
+      draco = new DRACOLoader();
+      draco.setDecoderPath(dracoPath);
+      gltfLoader.setDRACOLoader(draco);
+    });
+  }
 
   const rgbeLoader = new RGBELoader();
   const loadedDepartments = new Set();
+
+  function recordFallback(key, reason) {
+    if (!fallbacks.has(key)) {
+      fallbacks.set(key, reason);
+      if (import.meta.env?.DEV) {
+        console.warn(`[MarketLane Asset Fallback] ${key}: ${reason}`);
+      }
+    }
+  }
+
+  function getFallbacks() {
+    return [...fallbacks.entries()].map(([key, reason]) => ({ key, reason }));
+  }
+
+  function loadTexture(url, { colorSpace = T.SRGBColorSpace, flipY = false, channel = 0 } = {}) {
+    if (!url) return null;
+    const cacheKey = `${url}|${colorSpace}|${flipY}|${channel}`;
+    if (texCache.has(cacheKey)) return texCache.get(cacheKey);
+    const tex = texLoader.load(url);
+    tex.colorSpace = colorSpace;
+    tex.flipY = flipY;
+    tex.channel = channel;
+    texCache.set(cacheKey, tex);
+    return tex;
+  }
 
   async function tryLoadGLB(url) {
     if (gltfCache.has(url)) return gltfCache.get(url);
@@ -109,6 +141,7 @@ export function createAssetManager({ dracoPath = "/draco/" } = {}) {
       const res = await fetch(url, { method: "HEAD" });
       if (!res.ok) {
         gltfCache.set(url, null);
+        if (import.meta.env?.DEV) console.warn(`[MarketLane Missing GLB] ${url} (${res.status})`);
         return null;
       }
       const gltf = await gltfLoader.loadAsync(url);
@@ -219,15 +252,21 @@ export function createAssetManager({ dracoPath = "/draco/" } = {}) {
   }
 
   function dispose() {
-    draco.dispose();
+    draco?.dispose();
+    for (const tex of texCache.values()) tex.dispose();
+    texCache.clear();
     gltfCache.clear();
     jsonCache.clear();
+    fallbacks.clear();
   }
 
   return {
     manifest: ASSET_MANIFEST,
     tryLoadGLB,
     cloneCachedGLB,
+    loadTexture,
+    recordFallback,
+    getFallbacks,
     loadJSON,
     tryLoadHDRI,
     preloadDepartment,

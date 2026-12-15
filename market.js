@@ -58,7 +58,6 @@ export function createMarket(host, ui, catalog) {
 
   // Asynchronous, cached offscreen thumbnail pipeline using actual textured product GLBs
   const imgs = Object.create(null);
-  const texLoader = new T.TextureLoader();
   async function generateProductThumbnails() {
     const manifest =
       productManifestCache ||
@@ -89,9 +88,10 @@ export function createMarket(host, ui, catalog) {
       if (!gltf) continue;
 
       if (meta.packagingTexture) {
-        const tex = texLoader.load(meta.packagingTexture);
-        tex.colorSpace = T.SRGBColorSpace;
-        tex.flipY = false;
+        const tex = assets.loadTexture(meta.packagingTexture, {
+          colorSpace: T.SRGBColorSpace,
+          flipY: false,
+        });
         gltf.traverse((m) => {
           if (m.isMesh && m.material) {
             m.material = m.material.clone();
@@ -240,7 +240,7 @@ export function createMarket(host, ui, catalog) {
     rig,
     assets,
     onMissingAsset: (info) => {
-      console.warn("Market Lane rigged character asset required:", info);
+      assets.recordFallback("shopperRig", info.reason || "Missing /assets/characters/shopper_rigged.glb");
     },
   }).then((ctrl) => {
     if (ctrl) {
@@ -1106,11 +1106,19 @@ export function createMarket(host, ui, catalog) {
       physical.splice(0).forEach((p) => p.mesh.removeFromParent());
     },
     getRenderDebug() {
-      return lighting?.getDebugParams?.() ?? {
+      const base = lighting?.getDebugParams?.() ?? {
         exposure: renderer.toneMappingExposure,
         envIntensity: scene.environmentIntensity,
         ambientIntensity: 0.91,
         shadows: renderer.shadowMap.enabled,
+      };
+      return {
+        ...base,
+        calls: renderer.info.render.calls,
+        triangles: renderer.info.render.triangles,
+        textures: renderer.info.memory.textures,
+        geometries: renderer.info.memory.geometries,
+        fallbacks: assets.getFallbacks(),
       };
     },
     setRenderDebug(params) {

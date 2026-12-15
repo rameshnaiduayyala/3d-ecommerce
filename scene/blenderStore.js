@@ -259,17 +259,8 @@ export async function loadBlenderStore({
     const hitGeo = new T.BoxGeometry(1, 1, 1);
     const hitMat = new T.MeshBasicMaterial({ visible: false });
     const dummy = new T.Object3D();
-    const texLoader = new T.TextureLoader();
-    const packagingTexCache = new Map();
-    const getPackagingTex = (url) => {
-      if (!url) return null;
-      if (packagingTexCache.has(url)) return packagingTexCache.get(url);
-      const tex = texLoader.load(url);
-      tex.colorSpace = T.SRGBColorSpace;
-      tex.flipY = false;
-      packagingTexCache.set(url, tex);
-      return tex;
-    };
+    const getPackagingTex = (url) =>
+      assets.loadTexture(url, { colorSpace: T.SRGBColorSpace, flipY: false });
 
     for (const dept of catalog.departments) {
       const mDeptId = DEPT_MAP[dept.id] || dept.id.toUpperCase();
