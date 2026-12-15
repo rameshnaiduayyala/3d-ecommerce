@@ -139,6 +139,7 @@ function ShoppingSession({ catalog, storeSettings = null, categoryTree = [] }) {
           onOpenInspector: inspectProduct,
           onOpenCart: () => open("trolley"),
           onNavigationChange: setNavState,
+          onBeforeCollect: (id) => cart.validate3DCollect(id),
           onCollect: cart.handle3DCollect,
           onLoadProgress: (info) =>
             setLoadState({

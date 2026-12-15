@@ -22,6 +22,7 @@ import {
   createSingleProductBoxMesh,
   getProductImageUrl,
 } from "../features/products/productBox.js";
+import { createPickupAnimator } from "../features/products/pickupAnimator.js";
 
 import { createCheckoutMonitorManager } from "../features/checkout/checkoutMonitorManager.js";
 import { createCinematicIntro } from "../features/intro/CinematicIntro.js";
@@ -160,12 +161,14 @@ export function createEngine(host, ui, catalog) {
     return holder;
   }
 
-  function takeStock(id) {
+  function takeStock(id, preferPos = null) {
     const available = inventory[id];
-    if (!available?.length) return false;
-    const hand = arms[0].getWorldPosition(new T.Vector3());
-    available.sort((a, b) => b.position.distanceToSquared(hand) - a.position.distanceToSquared(hand));
+    if (!available?.length) return null;
+    const refPos = preferPos || arms[0].getWorldPosition(new T.Vector3());
+    available.sort((a, b) => b.position.distanceToSquared(refPos) - a.position.distanceToSquared(refPos));
     const item = available.pop();
+    const pos = item.position?.clone() || null;
+    const quat = item.quat?.clone() || null;
     let replenished = false;
     if (item.batch || item.userData?.batch) {
       setProductInstanceTaken(item, true);
@@ -176,7 +179,7 @@ export function createEngine(host, ui, catalog) {
       }
     }
     (takenStack[id] ??= []).push({ item, replenished });
-    return true;
+    return { item, replenished, pos, quat };
   }
 
   function restoreStock(id) {
@@ -193,40 +196,101 @@ export function createEngine(host, ui, catalog) {
     }
   }
 
-  const pickupAnims = [];
-  const returnAnims = [];
   const productMeshPool = new Map();
-  const reducedMotion = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const pickupWorldEnd = new T.Vector3();
-  function obtainProductMesh(id) { const pool=productMeshPool.get(id); return pool?.length ? pool.pop() : spawnPickupMesh(id,new T.Vector3()); }
-  function recycleProductMesh(id,mesh) { mesh.removeFromParent();mesh.rotation.set(0,0,0);mesh.scale.set(1,1,1);const pool=productMeshPool.get(id)||[];if(pool.length<8){pool.push(mesh);productMeshPool.set(id,pool)}else disposeObject3D(mesh); }
+  const _tmpCamPos = new T.Vector3();
+  const _tmpCamFwd = new T.Vector3();
+  const _tmpCamRight = new T.Vector3();
+  const _tmpWorldUp = new T.Vector3(0, 1, 0);
+  const _tmpCartQuat = new T.Quaternion();
+  const _tmpTiltEuler = new T.Euler();
 
-  function addTrolleyUnits(id, count = 1, startWorldPos = null) {
+  function obtainProductMesh(id) {
+    const pool = productMeshPool.get(id);
+    return pool?.length ? pool.pop() : spawnPickupMesh(id, new T.Vector3());
+  }
+  function recycleProductMesh(id, mesh) {
+    if (!mesh) return;
+    mesh.removeFromParent();
+    mesh.rotation.set(0, 0, 0);
+    mesh.scale.set(1, 1, 1);
+    const pool = productMeshPool.get(id) || [];
+    if (pool.length < 8) {
+      pool.push(mesh);
+      productMeshPool.set(id, pool);
+    } else {
+      disposeObject3D(mesh);
+    }
+  }
+
+  const pickupAnimator = createPickupAnimator({
+    scene,
+    sharedGeo: sharedBoxGeo,
+    getReducedMotion: () => reducedMotionEnabled || (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches),
+    acquireMesh: (id) => obtainProductMesh(id),
+    releaseMesh: (id, mesh) => recycleProductMesh(id, mesh),
+  });
+
+  function computeCustomerWayPose(outPos, outQuat) {
+    cam.getWorldPosition(_tmpCamPos);
+    cam.getWorldDirection(_tmpCamFwd);
+    _tmpCamRight.crossVectors(_tmpCamFwd, _tmpWorldUp).normalize();
+    outPos
+      .copy(_tmpCamPos)
+      .addScaledVector(_tmpCamFwd, 0.56)
+      .addScaledVector(_tmpCamRight, 0.14);
+    outPos.y -= 0.16;
+    const faceYaw = Math.atan2(-_tmpCamFwd.x, -_tmpCamFwd.z);
+    _tmpTiltEuler.set(0.08, faceYaw, -0.04, "YXZ");
+    outQuat.setFromEuler(_tmpTiltEuler);
+  }
+
+  function addTrolleyUnits(id, count = 1, startWorldPose = null, { animate = false } = {}) {
+    const isVec = startWorldPose instanceof T.Vector3;
+    const explicitPos = isVec ? startWorldPose : startWorldPose?.pos || null;
+    const explicitQuat = !isVec && startWorldPose?.quat ? startWorldPose.quat : null;
     for (let n = 0; n < count; n++) {
-      const takenItem = inventory[id]?.length ? takeStock(id) : null;
+      const taken = inventory[id]?.length ? takeStock(id, explicitPos) : null;
       const mesh = obtainProductMesh(id);
       const endPos = new T.Vector3(
         ((physical.length % 2) - 0.5) * 0.22,
         0.48 + Math.floor(physical.length / 6) * 0.12,
         0.42 + ((Math.floor(physical.length / 2) % 3) - 1) * 0.13,
       );
-      physical.push({ id, mesh });
-      if (startWorldPos && n === 0) {
-        mesh.position.copy(startWorldPos);
-        pickupAnims.push({
+      const slotPos = taken?.pos || explicitPos || targets[id]?.point?.clone() || null;
+      const slotQuat = taken?.quat || explicitQuat || null;
+      physical.push({ id, mesh, slotPos, slotQuat });
+      const shouldAnimate = (animate || Boolean(explicitPos)) && n === 0 && Boolean(slotPos);
+      if (shouldAnimate) {
+        const res = pickupAnimator.startPickup({
+          id,
           mesh,
-          startPos: startWorldPos.clone(),
+          startPos: slotPos,
+          startQuat: slotQuat,
+          getMidWorldPose: computeCustomerWayPose,
           endPos,
-          t: 0,
-          duration: reducedMotion ? 0.01 : 0.42,
-          startRotation: mesh.rotation.clone(),
-          endRotation: new T.Euler(0.08, Math.PI * 2 + 0.18, 0.06),
+          getEndWorldPos: (out) => {
+            cart.updateMatrixWorld(true);
+            return out.copy(endPos).applyMatrix4(cart.matrixWorld);
+          },
+          getEndWorldQuat: (out) => cart.getWorldQuaternion(_tmpCartQuat),
+          duration: 0.54,
+          arcHeight: 0.14,
+          keepMeshOnComplete: true,
+          onComplete: (doneMesh) => {
+            if (!doneMesh) return;
+            cart.attach(doneMesh);
+            doneMesh.position.copy(endPos);
+            doneMesh.rotation.set(0, 0, 0);
+          },
         });
+        if (!res.started) {
+          cart.add(mesh);
+          mesh.position.copy(endPos);
+        }
       } else {
         cart.add(mesh);
         mesh.position.copy(endPos);
       }
-      void takenItem;
     }
   }
 
@@ -426,8 +490,10 @@ export function createEngine(host, ui, catalog) {
   const centerNdc = new T.Vector2(0, 0);
 
   function collect(id) {
-    if (job) return;
+    if (job || pickupAnimator.isPickingUp(id)) return;
     audio.unlock();
+    const validation = ui.onBeforeCollect?.(id);
+    if (validation && !validation.ok) return;
     if (!inventory[id]?.length) {
       ui.say?.("This product is sold out");
       return;
@@ -435,7 +501,7 @@ export function createEngine(host, ui, catalog) {
     const t = targets[id];
     if (!t) return;
     if (rig.position.distanceTo(t.point) <= MOVEMENT_CONFIG.reachDistance) {
-      addTrolleyUnits(id, 1, t.point);
+      addTrolleyUnits(id, 1, { pos: t.point }, { animate: true });
       audio.playPick?.();
       ui.onCollect?.(id);
       if (shoppingListQueue.length && shoppingListQueue[0]?.id === id) {
@@ -563,25 +629,8 @@ export function createEngine(host, ui, catalog) {
     last = now;
     const tSim0 = performance.now();
 
-    // Advance smooth shelf-to-trolley product pickup arcs
-    for (let i = pickupAnims.length - 1; i >= 0; i--) {
-      const a = pickupAnims[i];
-      a.t = Math.min(1, a.t + dt / a.duration);
-      const ease = 1 - Math.pow(1 - a.t, 3);
-      cart.updateMatrixWorld(true);
-      const worldTarget = pickupWorldEnd.copy(a.endPos).applyMatrix4(cart.matrixWorld);
-      a.mesh.position.lerpVectors(a.startPos, worldTarget, ease);
-      if (!reducedMotion) a.mesh.position.y += Math.sin(a.t * Math.PI) * 0.12;
-      a.mesh.rotation.set(T.MathUtils.lerp(a.startRotation.x,a.endRotation.x,ease),T.MathUtils.lerp(a.startRotation.y,a.endRotation.y,ease),T.MathUtils.lerp(a.startRotation.z,a.endRotation.z,ease));
-      if (a.t >= 1) {
-        cart.attach(a.mesh);
-        a.mesh.position.copy(a.endPos);
-        a.mesh.rotation.set(0,0,0);
-        pickupAnims.splice(i, 1);
-      }
-    }
-
-    for(let i=returnAnims.length-1;i>=0;i--){const a=returnAnims[i];a.time=Math.min(1,a.time+dt/a.duration);const ease=a.time*a.time*(3-2*a.time);a.mesh.position.lerpVectors(a.start,a.target,ease);a.mesh.rotation.y+=dt*1.1;a.mesh.scale.setScalar(1-.06*Math.sin(Math.PI*ease));if(a.time>=1){recycleProductMesh(a.id,a.mesh);restoreStock(a.id);returnAnims.splice(i,1)}}
+    // Advance smooth shelf -> customer -> trolley and reverse return product animations
+    pickupAnimator.update(dt);
 
     let moving = false;
     let speedNorm = 0;
@@ -617,9 +666,12 @@ export function createEngine(host, ui, catalog) {
               const doneId = job.id;
               job = null;
               ui.setBusy?.(false);
-              addTrolleyUnits(doneId, 1);
-              audio.playPick?.();
-              ui.onCollect?.(doneId);
+              const validation = ui.onBeforeCollect?.(doneId);
+              if ((!validation || validation.ok) && !pickupAnimator.isPickingUp(doneId) && inventory[doneId]?.length) {
+                addTrolleyUnits(doneId, 1, null, { animate: true });
+                audio.playPick?.();
+                ui.onCollect?.(doneId);
+              }
             }
             if (shoppingListQueue.length) {
               advanceShoppingList();
@@ -858,20 +910,45 @@ export function createEngine(host, ui, catalog) {
     addTrolleyUnits,
     refreshCheckoutMonitor: () => checkoutMonitor?.refreshCart(),
     remove(id) {
-      const i = physical.findIndex((p) => p.id === id);
+      let i = -1;
+      for (let k = physical.length - 1; k >= 0; k--) {
+        if (physical[k].id === id) {
+          i = k;
+          break;
+        }
+      }
       if (i >= 0) {
         const [removed] = physical.splice(i, 1);
         audio.playReturn();
-        const animationIndex=pickupAnims.findIndex(a=>a.mesh===removed.mesh);
-        if(animationIndex>=0)pickupAnims.splice(animationIndex,1);
-        const start=removed.mesh.getWorldPosition(new T.Vector3());
-        const target=inventory[id]?.[0]?.position;
-        if(target&&!reducedMotion)returnAnims.push({id,mesh:removed.mesh,start,target:target.clone(),time:0,duration:.38});
-        else{recycleProductMesh(id,removed.mesh);restoreStock(id)}
+        const cancelled = pickupAnimator.cancelByMesh(removed.mesh);
+        const startPos = cancelled ? cancelled.pos : removed.mesh.getWorldPosition(new T.Vector3());
+        const startQuat = cancelled ? cancelled.quat : removed.mesh.getWorldQuaternion(new T.Quaternion());
+        if (removed.mesh.parent && removed.mesh.parent !== scene) {
+          scene.attach(removed.mesh);
+        }
+        const targetPos = removed.slotPos || inventory[id]?.[0]?.position || targets[id]?.point;
+        const targetQuat = removed.slotQuat || null;
+        if (targetPos) {
+          pickupAnimator.startReturn({
+            id,
+            mesh: removed.mesh,
+            startPos,
+            startQuat,
+            getMidWorldPose: computeCustomerWayPose,
+            endPos: targetPos,
+            endQuat: targetQuat,
+            duration: 0.48,
+            onComplete: () => restoreStock(id),
+          });
+        } else {
+          recycleProductMesh(id, removed.mesh);
+          restoreStock(id);
+        }
       }
     },
     clear() {
       for (const p of physical.splice(0)) {
+        pickupAnimator.cancelByMesh(p.mesh);
         p.mesh.removeFromParent();
         disposeObject3D(p.mesh);
       }
@@ -952,6 +1029,11 @@ export function createEngine(host, ui, catalog) {
       window.removeEventListener("keydown", unlockAudioOnce);
       window.removeEventListener("keydown", onIntroEsc);
       cinematicIntro.dispose();
+      pickupAnimator.dispose();
+      for (const pool of productMeshPool.values()) {
+        for (const m of pool) disposeObject3D(m);
+      }
+      productMeshPool.clear();
       input.dispose();
       audio.dispose();
       lighting?.dispose?.();

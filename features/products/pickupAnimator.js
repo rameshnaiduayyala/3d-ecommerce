@@ -1,24 +1,29 @@
 import * as T from "three";
 
 const DEFAULT_BOX_COLOR = "#dcd8ce";
+const STAGE_SPLIT = 0.44;
 
 /**
  * Pooled pickup and return animator for 12-triangle product boxes.
- * Reuses temporary box meshes, supports smooth position/rotation/scale
- * interpolation, prevents duplicate in-flight pickups, and respects
- * reduced-motion preferences.
+ * Supports smooth two-stage transitions (shelf -> customer -> trolley and
+ * trolley -> customer -> shelf), reuses pooled temporary box meshes, prevents
+ * duplicate in-flight pickups, and respects reduced-motion preferences.
  */
 export function createPickupAnimator({
   scene,
   sharedGeo,
   getReducedMotion = null,
-  maxPoolSize = 12,
+  maxPoolSize = 16,
+  acquireMesh = null,
+  releaseMesh = null,
 } = {}) {
   const pool = [];
   const active = [];
   const activePickupIds = new Set();
 
+  const _tmpMidPos = new T.Vector3();
   const _tmpEndPos = new T.Vector3();
+  const _tmpMidQuat = new T.Quaternion();
   const _tmpEndQuat = new T.Quaternion();
   const _defaultScale = new T.Vector3(0.18, 0.24, 0.08);
   const _defaultQuat = new T.Quaternion();
@@ -31,19 +36,23 @@ export function createPickupAnimator({
     return false;
   }
 
-  function acquirePooledBox(product, texture) {
+  function acquirePooledBox(id, product, texture) {
+    if (typeof acquireMesh === "function") {
+      const customMesh = acquireMesh(id, product, texture);
+      return { mesh: customMesh, custom: true };
+    }
     let entry = pool.pop();
     if (!entry) {
       const sideMat = new T.MeshStandardMaterial({
         color: DEFAULT_BOX_COLOR,
-        roughness: 0.55,
-        metalness: 0.04,
+        roughness: 0.72,
+        metalness: 0.02,
       });
       const frontMat = new T.MeshStandardMaterial({
         color: 0xffffff,
         map: null,
-        roughness: 0.44,
-        metalness: 0.04,
+        roughness: 0.72,
+        metalness: 0.02,
       });
       const mesh = new T.Mesh(sharedGeo, [sideMat, sideMat, sideMat, sideMat, frontMat, sideMat]);
       mesh.name = "Pooled_PickupBox";
@@ -51,7 +60,7 @@ export function createPickupAnimator({
       mesh.receiveShadow = true;
       mesh.visible = false;
       scene?.add?.(mesh);
-      entry = { mesh, sideMat, frontMat };
+      entry = { mesh, sideMat, frontMat, custom: false };
     }
 
     const baseColor = product?.color || DEFAULT_BOX_COLOR;
@@ -63,8 +72,14 @@ export function createPickupAnimator({
     return entry;
   }
 
-  function releasePooledBox(entry) {
+  function releasePooledBox(entry, id, recycle = true) {
     if (!entry) return;
+    if (entry.custom) {
+      if (recycle && typeof releaseMesh === "function") {
+        releaseMesh(id, entry.mesh);
+      }
+      return;
+    }
     entry.mesh.visible = false;
     entry.frontMat.map = null;
     if (pool.length < maxPoolSize) {
@@ -79,40 +94,71 @@ export function createPickupAnimator({
   function startAnimation({
     kind,
     id,
-    product,
-    texture,
+    product = null,
+    texture = null,
+    mesh = null,
     startPos,
-    startQuat,
-    startScale,
+    startQuat = null,
+    startScale = null,
+    midPos = null,
+    midQuat = null,
     endPos,
-    endQuat,
-    endScale,
+    endQuat = null,
+    endScale = null,
+    getMidWorldPose = null,
     getEndWorldPos = null,
     getEndWorldQuat = null,
-    duration = 0.34,
-    arcHeight = 0.16,
+    duration = 0.56,
+    arcHeight = 0.14,
+    keepMeshOnComplete = false,
     onComplete = null,
   }) {
     if (kind === "pickup" && activePickupIds.has(id)) {
       return { started: false, duplicate: true, immediate: false };
     }
 
+    let completed = false;
+    const finishOnce = (targetMesh) => {
+      if (completed) return;
+      completed = true;
+      onComplete?.(targetMesh);
+    };
+
     if (isReducedMotion() || !startPos) {
-      onComplete?.();
-      return { started: true, duplicate: false, immediate: true };
+      const immediateEntry = mesh ? { mesh, custom: true } : acquirePooledBox(id, product, texture);
+      const finalPos = getEndWorldPos ? getEndWorldPos(_tmpEndPos) : endPos || startPos;
+      if (finalPos && immediateEntry.mesh) immediateEntry.mesh.position.copy(finalPos);
+      if (endQuat && immediateEntry.mesh) immediateEntry.mesh.quaternion.copy(endQuat);
+      if (endScale && immediateEntry.mesh) immediateEntry.mesh.scale.copy(endScale);
+      finishOnce(immediateEntry.mesh);
+      if (!keepMeshOnComplete) {
+        releasePooledBox(immediateEntry, id, true);
+      }
+      return { started: true, duplicate: false, immediate: true, mesh: immediateEntry.mesh };
     }
 
-    const pooled = acquirePooledBox(product, texture);
+    const pooled = mesh ? { mesh, custom: true } : acquirePooledBox(id, product, texture);
+    if (pooled.mesh && pooled.mesh.parent !== scene && scene) {
+      scene.add(pooled.mesh);
+    }
+
     const sPos = startPos.clone();
     const sQuat = (startQuat || _defaultQuat).clone();
-    const sScale = (startScale || _defaultScale).clone();
+    const sScale = (startScale || pooled.mesh?.scale || _defaultScale).clone();
     const ePos = (endPos || startPos).clone();
-    const eQuat = (endQuat || _defaultQuat).clone();
+    const eQuat = (endQuat || sQuat).clone();
     const eScale = (endScale || sScale).clone();
+    const fallbackMid = sPos.clone().lerp(ePos, 0.45);
+    fallbackMid.y += 0.22;
+    const mPos = (midPos || fallbackMid).clone();
+    const mQuat = (midQuat || sQuat).clone();
 
-    pooled.mesh.position.copy(sPos);
-    pooled.mesh.quaternion.copy(sQuat);
-    pooled.mesh.scale.copy(sScale);
+    if (pooled.mesh) {
+      pooled.mesh.visible = true;
+      pooled.mesh.position.copy(sPos);
+      pooled.mesh.quaternion.copy(sQuat);
+      pooled.mesh.scale.copy(sScale);
+    }
 
     if (kind === "pickup") activePickupIds.add(id);
 
@@ -123,18 +169,22 @@ export function createPickupAnimator({
       startPos: sPos,
       startQuat: sQuat,
       startScale: sScale,
+      midPos: mPos,
+      midQuat: mQuat,
       endPos: ePos,
       endQuat: eQuat,
       endScale: eScale,
+      getMidWorldPose,
       getEndWorldPos,
       getEndWorldQuat,
       t: 0,
-      duration: Math.max(0.05, duration),
+      duration: Math.max(0.08, duration),
       arcHeight,
-      onComplete,
+      keepMeshOnComplete,
+      finishOnce,
     });
 
-    return { started: true, duplicate: false, immediate: false };
+    return { started: true, duplicate: false, immediate: false, mesh: pooled.mesh };
   }
 
   function startPickup(opts) {
@@ -142,7 +192,33 @@ export function createPickupAnimator({
   }
 
   function startReturn(opts) {
-    return startAnimation({ ...opts, kind: "return", duration: opts?.duration ?? 0.3 });
+    return startAnimation({
+      ...opts,
+      kind: "return",
+      duration: opts?.duration ?? 0.5,
+      keepMeshOnComplete: false,
+    });
+  }
+
+  function cancelByMesh(mesh) {
+    const idx = active.findIndex((a) => a.pooled?.mesh === mesh);
+    if (idx < 0) return null;
+    const [a] = active.splice(idx, 1);
+    if (a.kind === "pickup") activePickupIds.delete(a.id);
+    return {
+      id: a.id,
+      kind: a.kind,
+      mesh: a.pooled.mesh,
+      pos: a.pooled.mesh.position.clone(),
+      quat: a.pooled.mesh.quaternion.clone(),
+      scale: a.pooled.mesh.scale.clone(),
+    };
+  }
+
+  function cancelByProduct(id) {
+    const idx = active.findIndex((a) => a.id === id);
+    if (idx < 0) return null;
+    return cancelByMesh(active[idx].pooled?.mesh);
   }
 
   function update(dt) {
@@ -153,21 +229,42 @@ export function createPickupAnimator({
       const a = active[i];
       a.t += step;
       const u = Math.min(1, a.t / a.duration);
-      const ease = 1 - Math.pow(1 - u, 3);
 
       const targetPos = a.getEndWorldPos ? a.getEndWorldPos(_tmpEndPos) : a.endPos;
       const targetQuat = a.getEndWorldQuat ? a.getEndWorldQuat(_tmpEndQuat) : a.endQuat;
 
-      a.pooled.mesh.position.lerpVectors(a.startPos, targetPos, ease);
-      a.pooled.mesh.position.y += Math.sin(u * Math.PI) * a.arcHeight;
-      a.pooled.mesh.quaternion.copy(a.startQuat).slerp(targetQuat, ease);
-      a.pooled.mesh.scale.lerpVectors(a.startScale, a.endScale, ease);
+      if (a.getMidWorldPose) {
+        a.getMidWorldPose(_tmpMidPos, _tmpMidQuat);
+      } else {
+        _tmpMidPos.copy(a.midPos);
+        _tmpMidQuat.copy(a.midQuat);
+      }
+
+      if (u <= STAGE_SPLIT) {
+        const s = u / STAGE_SPLIT;
+        const ease1 = 1 - Math.pow(1 - s, 3);
+        a.pooled.mesh.position.lerpVectors(a.startPos, _tmpMidPos, ease1);
+        a.pooled.mesh.position.y += Math.sin(s * Math.PI) * (a.arcHeight * 0.45);
+        a.pooled.mesh.quaternion.copy(a.startQuat).slerp(_tmpMidQuat, ease1);
+      } else {
+        const s = (u - STAGE_SPLIT) / (1 - STAGE_SPLIT);
+        const ease2 = s * s * (3 - 2 * s);
+        a.pooled.mesh.position.lerpVectors(_tmpMidPos, targetPos, ease2);
+        a.pooled.mesh.position.y += Math.sin(s * Math.PI) * a.arcHeight;
+        a.pooled.mesh.quaternion.copy(_tmpMidQuat).slerp(targetQuat, ease2);
+      }
+
+      const globalEase = 1 - Math.pow(1 - u, 3);
+      a.pooled.mesh.scale.lerpVectors(a.startScale, a.endScale, globalEase);
 
       if (u >= 1) {
-        releasePooledBox(a.pooled);
         if (a.kind === "pickup") activePickupIds.delete(a.id);
         active.splice(i, 1);
-        a.onComplete?.();
+        const completedMesh = a.pooled.mesh;
+        if (!a.keepMeshOnComplete) {
+          releasePooledBox(a.pooled, a.id, true);
+        }
+        a.finishOnce(completedMesh);
       }
     }
   }
@@ -186,7 +283,7 @@ export function createPickupAnimator({
 
   function dispose() {
     for (const a of active.splice(0)) {
-      releasePooledBox(a.pooled);
+      releasePooledBox(a.pooled, a.id, true);
     }
     activePickupIds.clear();
     for (const entry of pool.splice(0)) {
@@ -199,6 +296,8 @@ export function createPickupAnimator({
   return {
     startPickup,
     startReturn,
+    cancelByMesh,
+    cancelByProduct,
     update,
     isPickingUp,
     getStats,
