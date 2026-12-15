@@ -136,6 +136,14 @@ export function createMarket(host, ui, catalog) {
   const { arms } = shopper;
   const { cart, wheels } = createTrolley(rig);
 
+  const deptParam =
+    typeof window !== "undefined"
+      ? new URLSearchParams(window.location.search).get("dept")
+      : null;
+  const departmentsFilter = deptParam
+    ? deptParam.split(",").map((s) => s.trim().toUpperCase()).filter(Boolean)
+    : null;
+
   loadBlenderStore({
     scene,
     set,
@@ -147,6 +155,8 @@ export function createMarket(host, ui, catalog) {
     inventory,
     checkouts,
     rig,
+    departmentsFilter,
+    onProgress: (info) => ui.onLoadProgress?.(info),
     onShellReady: (shellInfo) => {
       ex = shellInfo.ex;
       ez = shellInfo.ez;
@@ -157,25 +167,39 @@ export function createMarket(host, ui, catalog) {
       cart.add(trolleyGltf);
       wheels.splice(0, wheels.length, ...trolleyWheels);
     },
-  }).then((res) => {
-    if (res?.deptCenters) {
-      const revMap = {
-        PRODUCE: "produce",
-        GROCERIES: "grocery",
-        BAKERY: "bakery",
-        DAIRY: "dairy",
-        FROZEN: "frozen",
-        BEVERAGES: "beverages",
-        SNACKS: "snacks",
-        PERSONAL_CARE: "personal-care",
-        HOUSEHOLD: "household",
-      };
-      for (const [mId, vec] of res.deptCenters.entries()) {
-        const cId = revMap[mId];
-        if (cId) destinations.set(cId, vec);
+  })
+    .then((res) => {
+      if (res?.error) {
+        ui.onLoadError?.(res.error);
+        return;
       }
-    }
-  });
+      if (res?.warnings?.length) {
+        ui.say(`${res.warnings.length} asset warning(s) — check console`);
+        console.warn("Market Lane asset warnings:", res.warnings);
+      }
+      if (res?.deptCenters) {
+        const revMap = {
+          PRODUCE: "produce",
+          GROCERIES: "grocery",
+          BAKERY: "bakery",
+          DAIRY: "dairy",
+          FROZEN: "frozen",
+          BEVERAGES: "beverages",
+          SNACKS: "snacks",
+          PERSONAL_CARE: "personal-care",
+          HOUSEHOLD: "household",
+        };
+        for (const [mId, vec] of res.deptCenters.entries()) {
+          const cId = revMap[mId];
+          if (cId) destinations.set(cId, vec);
+        }
+      }
+    })
+    .catch((err) => {
+      const msg = err?.message || "Unexpected error loading 3D assets";
+      ui.onLoadError?.(msg);
+      console.error(err);
+    });
 
   let path = [],
     job = null,
@@ -198,6 +222,7 @@ export function createMarket(host, ui, catalog) {
     const w = host.clientWidth,
       h = host.clientHeight;
     renderer.setSize(w, h, false);
+    lighting?.resize(w, h);
     cam.aspect = w / h;
     cam.updateProjectionMatrix();
   }
@@ -590,7 +615,8 @@ export function createMarket(host, ui, catalog) {
     }
 
     cameraUpdate(dt, speedMag / MOVEMENT_CONFIG.walkSpeed);
-    renderer.render(scene, cam);
+    if (lighting) lighting.render(scene, cam);
+    else renderer.render(scene, cam);
     frame = requestAnimationFrame(tick);
   }
   frame = requestAnimationFrame(tick);

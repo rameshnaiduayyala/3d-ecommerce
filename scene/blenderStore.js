@@ -1,4 +1,5 @@
 import * as T from "three";
+import { tuneSupermarketMaterials } from "./lighting.js";
 
 const DEPT_MAP = {
   produce: "PRODUCE",
@@ -14,7 +15,8 @@ const DEPT_MAP = {
 
 /**
  * Loads the Blender-exported Market Lane architectural shell, dynamic fixture
- * layout manifest, InstancedMesh product stock, and interactive trolley.
+ * layout from /models/layout.json, InstancedMesh product stock, and interactive trolley.
+ * Supports incremental department loading (e.g. GROCERIES first, then remaining).
  */
 export async function loadBlenderStore({
   scene,
@@ -27,14 +29,40 @@ export async function loadBlenderStore({
   inventory,
   checkouts,
   rig,
+  departmentsFilter = null,
+  onProgress,
   onShellReady,
   onTrolleyLoaded,
 }) {
+  const warnings = [];
+  const report = (progress, stage, error = "") => {
+    onProgress?.({ progress, stage, warnings: [...warnings], error });
+  };
+
+  report(5, "Loading layout manifest & architectural shell...");
+
+  const [layoutData, productManifest] = await Promise.all([
+    assets.loadJSON("/models/layout.json"),
+    assets.loadJSON("/models/products/product-asset-manifest.json"),
+  ]);
+
+  if (!layoutData?.objects?.length) {
+    const msg = "Missing or invalid /models/layout.json";
+    report(100, "Failed to load layout", msg);
+    return { error: msg };
+  }
+
   // 1. Load 40m x 50m Architectural Shell
-  const shell = await assets.cloneCachedGLB(assets.manifest.architecture.shell.url);
-  if (!shell) return null;
+  const shellUrl = layoutData.shellAssetUrl || assets.manifest.architecture.shell.url;
+  const shell = await assets.cloneCachedGLB(shellUrl);
+  if (!shell) {
+    const msg = `Failed to load architectural shell GLB: ${shellUrl}`;
+    report(100, "Failed to load shell", msg);
+    return { error: msg };
+  }
 
   shell.name = "MarketLane_Shell";
+  tuneSupermarketMaterials(shell);
   set.add(shell);
   shell.updateMatrixWorld(true);
 
@@ -92,17 +120,21 @@ export async function loadBlenderStore({
     playerSpawnPos,
   });
 
-  // 2. Load Layout Manifest & Position All 58 Department Fixtures
-  const [layoutManifest, productManifest] = await Promise.all([
-    assets.loadJSON("/models/layout-manifest.json"),
-    assets.loadJSON("/models/products/product-asset-manifest.json"),
-  ]);
+  // 2. Filter & Incrementally Load Department Fixtures (GROCERIES first, then rest)
+  const targetObjects = departmentsFilter
+    ? layoutData.objects.filter((o) => departmentsFilter.includes(o.departmentId))
+    : layoutData.objects;
 
-  if (!layoutManifest?.fixtures?.length) return { updateDoors };
-
-  // Pre-warm unique fixture GLBs in parallel
-  const uniqueAssets = [...new Set(layoutManifest.fixtures.map((f) => f.asset))];
-  await Promise.all(uniqueAssets.map((url) => assets.tryLoadGLB(url)));
+  const groceryFirst = targetObjects.filter((o) => o.departmentId === "GROCERIES");
+  const remainingObjs = targetObjects.filter((o) => o.departmentId !== "GROCERIES");
+  const orderedBatches = [
+    ...(groceryFirst.length
+      ? [{ label: "Loading Groceries department fixtures...", items: groceryFirst, pct: 35 }]
+      : []),
+    ...(remainingObjs.length
+      ? [{ label: "Loading remaining department fixtures...", items: remainingObjs, pct: 65 }]
+      : []),
+  ];
 
   const deptSlots = Object.create(null);
   const deptCenters = new Map();
@@ -110,68 +142,82 @@ export async function loadBlenderStore({
   fixtureGroup.name = "MarketLane_Fixtures";
   set.add(fixtureGroup);
 
-  for (const item of layoutManifest.fixtures) {
-    const inst = await assets.cloneCachedGLB(item.asset);
-    if (!inst) continue;
+  for (const batch of orderedBatches) {
+    report(batch.pct, batch.label);
+    const uniqueAssets = [...new Set(batch.items.map((f) => f.assetUrl))];
+    await Promise.all(
+      uniqueAssets.map(async (url) => {
+        const loaded = await assets.tryLoadGLB(url);
+        if (!loaded) warnings.push(`Missing or invalid fixture GLB: ${url}`);
+      }),
+    );
 
-    inst.name = item.rackId;
-    inst.position.set(item.position[0], item.position[1], item.position[2]);
-    inst.rotation.set(item.rotation[0], item.rotation[1], item.rotation[2]);
-    fixtureGroup.add(inst);
-    inst.updateMatrixWorld(true);
+    for (const item of batch.items) {
+      const inst = await assets.cloneCachedGLB(item.assetUrl);
+      if (!inst) continue;
 
-    // Register fixture collision footprint (rotated around Y)
-    const [cw, , cd] = item.collisionDimensions;
-    const rotY = item.rotation[1];
-    const isRot90 = Math.abs(Math.abs(rotY) - Math.PI / 2) < 0.2;
-    const bw = isRot90 ? cd : cw;
-    const bd = isRot90 ? cw : cd;
-    solid(item.position[0], item.position[2], bw, bd);
+      inst.name = item.objectId;
+      tuneSupermarketMaterials(inst);
+      inst.position.set(...item.position);
+      inst.rotation.set(...item.rotation);
+      if (item.scale) inst.scale.set(...item.scale);
+      fixtureGroup.add(inst);
+      inst.updateMatrixWorld(true);
 
-    // Track department center & checkout positions
-    if (!deptCenters.has(item.departmentId)) {
-      deptCenters.set(
-        item.departmentId,
-        new T.Vector3(item.position[0], 0, item.position[2] + (bd / 2 + 1.1)),
-      );
-    }
-    if (item.departmentId === "CHECKOUT") {
-      checkouts.push({
-        point: new T.Vector3(item.position[0] - 0.85, 0, item.position[2] + 0.45),
-      });
-    }
+      // Register fixture collision bounds
+      const [bw, , bd] = item.collisionBounds.size;
+      const [cx, , cz] = item.collisionBounds.center;
+      solid(cx, cz, bw, bd);
 
-    // Collect named Slot_* anchors for dynamic product placement
-    inst.traverse((ch) => {
-      if (ch.name.startsWith("Slot_")) {
-        ch.visible = false;
-        const wPos = new T.Vector3();
-        const wQuat = new T.Quaternion();
-        ch.getWorldPosition(wPos);
-        ch.getWorldQuaternion(wQuat);
-        (deptSlots[item.departmentId] ??= []).push({
-          pos: wPos,
-          quat: wQuat,
-          rackPos: new T.Vector3(...item.position),
+      if (!deptCenters.has(item.departmentId)) {
+        deptCenters.set(
+          item.departmentId,
+          new T.Vector3(item.position[0], 0, item.position[2] + (bd / 2 + 1.1)),
+        );
+      }
+      if (item.departmentId === "CHECKOUT") {
+        checkouts.push({
+          point: new T.Vector3(item.position[0] - 0.85, 0, item.position[2] + 0.45),
         });
       }
-    });
+
+      // Collect product placement anchors from instanced fixture
+      inst.traverse((ch) => {
+        if (ch.name.startsWith("Slot_")) {
+          ch.visible = false;
+          const wPos = new T.Vector3();
+          const wQuat = new T.Quaternion();
+          ch.getWorldPosition(wPos);
+          ch.getWorldQuaternion(wQuat);
+          (deptSlots[item.departmentId] ??= []).push({
+            pos: wPos,
+            quat: wQuat,
+          });
+        }
+      });
+    }
   }
 
   // 3. Populate Products via InstancedMesh + Raycast Proxies
+  report(78, "Populating instanced products on shelves...");
   if (productManifest?.products) {
     const uniqueProdAssets = [
       ...new Set(Object.values(productManifest.products).map((p) => p.asset)),
     ];
-    await Promise.all(uniqueProdAssets.map((url) => assets.tryLoadGLB(url)));
+    await Promise.all(
+      uniqueProdAssets.map(async (url) => {
+        const loaded = await assets.tryLoadGLB(url);
+        if (!loaded) warnings.push(`Missing or invalid product GLB: ${url}`);
+      }),
+    );
 
     const hitGeo = new T.BoxGeometry(1, 1, 1);
     const hitMat = new T.MeshBasicMaterial({ visible: false });
     const dummy = new T.Object3D();
 
-    // Group products by department
     for (const dept of catalog.departments) {
       const mDeptId = DEPT_MAP[dept.id] || dept.id.toUpperCase();
+      if (departmentsFilter && !departmentsFilter.includes(mDeptId)) continue;
       const slots = deptSlots[mDeptId] || [];
       if (!slots.length || !dept.products.length) continue;
 
@@ -182,14 +228,12 @@ export async function loadBlenderStore({
         const gltf = await assets.tryLoadGLB(meta.asset);
         if (!gltf) continue;
 
-        // Collect all sub-meshes of the base product GLB for InstancedMesh rendering
         const subMeshes = [];
         gltf.scene.traverse((m) => {
           if (m.isMesh) subMeshes.push(m);
         });
         if (!subMeshes.length) continue;
 
-        // Assign slots round-robin to products in this department
         const assigned = slots.filter((_, idx) => idx % dept.products.length === pIdx);
         if (!assigned.length) assigned.push(slots[pIdx % slots.length]);
 
@@ -215,7 +259,6 @@ export async function loadBlenderStore({
             im.setMatrixAt(i, dummy.matrix);
           }
 
-          // Raycast hit proxy & inventory entry
           const [tw, th, td] = meta.targetDimensions;
           const proxy = new T.Mesh(hitGeo, hitMat);
           proxy.position.set(slot.pos.x, slot.pos.y + th * 0.5, slot.pos.z);
@@ -244,22 +287,29 @@ export async function loadBlenderStore({
         }
       }
     }
+  } else {
+    warnings.push("Missing /models/products/product-asset-manifest.json");
   }
 
-  // 4. Upgrade Interactive Shopping Trolley with Blender GLB
-  const trolleyGltf = await assets.cloneCachedGLB(assets.manifest.architecture.trolley.url);
+  // 4. Load Interactive Shopping Trolley
+  report(94, "Loading interactive shopping trolley...");
+  const trolleyUrl = layoutData.interactiveAssets?.trolley || assets.manifest.architecture.trolley.url;
+  const trolleyGltf = await assets.cloneCachedGLB(trolleyUrl);
   if (trolleyGltf) {
+    tuneSupermarketMaterials(trolleyGltf);
     const trolleyWheels = [];
     trolleyGltf.traverse((obj) => {
       if (obj.name.startsWith("Trolley_Wheel_") && obj.isMesh) {
         trolleyWheels.push(obj);
       }
     });
-    // Blender trolley faces +Y (which maps to -Z in glTF), rotate PI around Y to face +Z rig forward
     trolleyGltf.rotation.y = Math.PI;
     trolleyGltf.position.set(0, 0, 0.42);
     onTrolleyLoaded?.(trolleyGltf, trolleyWheels);
+  } else {
+    warnings.push(`Missing or invalid trolley GLB: ${trolleyUrl}`);
   }
 
-  return { updateDoors, deptCenters };
+  report(100, "Market Lane ready");
+  return { updateDoors, deptCenters, warnings };
 }

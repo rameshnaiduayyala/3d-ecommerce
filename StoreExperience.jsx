@@ -10,7 +10,7 @@ import { money } from "./catalog.js";
 import { createMarket } from "./market.js";
 import "./style.css";
 
-const QUALITY_CYCLE = ["auto", "high", "medium", "low"];
+const QUALITY_CYCLE = ["auto", "ultra", "high", "medium", "low"];
 
 export function StoreExperience({ catalog }) {
   // A replacement catalog starts a new scene and trolley together.
@@ -43,7 +43,14 @@ function ShoppingSession({ catalog }) {
     [muted, setMuted] = useState(false),
     [notice, setNotice] = useState(""),
     [full, setFull] = useState(false),
-    [error, setError] = useState("");
+    [error, setError] = useState(""),
+    [loadState, setLoadState] = useState({
+      active: true,
+      progress: 0,
+      stage: "Initializing Market Lane...",
+      warnings: [],
+      error: "",
+    });
 
   function say(s) {
     setNotice(s);
@@ -74,6 +81,18 @@ function ShoppingSession({ catalog }) {
           setBusy,
           onInspect: setFocus,
           onOpenInspector: inspectProduct,
+          onLoadProgress: (info) =>
+            setLoadState({
+              active: info.progress < 100 && !info.error,
+              progress: info.progress,
+              stage: info.stage,
+              warnings: info.warnings || [],
+              error: info.error || "",
+            }),
+          onLoadError: (msg) => {
+            setError(msg);
+            setLoadState((prev) => ({ ...prev, active: false, error: msg }));
+          },
           say,
           onCollect: (id) => {
             setBasket((b) => [...b, id]);
@@ -196,6 +215,29 @@ function ShoppingSession({ catalog }) {
     <main className="experience" ref={shell}>
       <div className={"world" + (product ? " target" : "")} ref={host} />
       <div className="shade" />
+      {(loadState.active || loadState.error) && (
+        <div className="loadingOverlay" role="status" aria-live="polite">
+          <div className="loadingCard">
+            <div className="loadingBrand">MARKET LANE</div>
+            <div className="loadingStage">{loadState.error || loadState.stage}</div>
+            {!loadState.error && (
+              <div className="loadingBarTrack">
+                <div
+                  className="loadingBarFill"
+                  style={{ width: `${Math.min(100, Math.max(4, loadState.progress))}%` }}
+                />
+              </div>
+            )}
+            {loadState.warnings?.length > 0 && (
+              <div className="loadingWarnings">
+                {loadState.warnings.slice(0, 3).map((w, idx) => (
+                  <div key={idx}>{w}</div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
       <StoreHUD
         count={basket.length}
         {...{

@@ -1,37 +1,41 @@
 import * as T from "three";
+import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 
 /**
- * Generates a procedural equirectangular studio/supermarket environment map
+ * Generates a procedural equirectangular supermarket environment map
  * when no external HDRI file is supplied, giving realistic IBL reflections on
- * polished floors, glass doors, chillers, and chrome trolleys.
+ * polished porcelain floors, glass doors, chillers, and chrome trolleys.
  */
 export function buildProceduralEnvMap(renderer) {
   const pmrem = new T.PMREMGenerator(renderer);
   pmrem.compileEquirectangularShader();
 
   const envScene = new T.Scene();
-  envScene.background = new T.Color("#cfdbe0");
+  envScene.background = new T.Color("#d4dfe4");
 
-  // Warm overhead linear LED strips reflected in glossy surfaces
-  const stripMat = new T.MeshBasicMaterial({ color: new T.Color(2.4, 2.32, 2.15) });
-  for (let z = -10; z <= 10; z += 4) {
-    for (let x = -6; x <= 6; x += 6) {
-      const strip = new T.Mesh(new T.PlaneGeometry(3.2, 0.35), stripMat);
+  // Realistic commercial overhead linear LED strips reflected in glossy surfaces
+  const stripMat = new T.MeshBasicMaterial({ color: new T.Color(2.1, 2.15, 2.2) });
+  for (let z = -20; z <= 20; z += 8) {
+    for (let x = -13; x <= 13; x += 6.5) {
+      const strip = new T.Mesh(new T.PlaneGeometry(0.35, 4.2), stripMat);
       strip.position.set(x, 6, z);
       strip.rotation.x = Math.PI / 2;
       envScene.add(strip);
     }
   }
-  // Daylight sky dome tint + warm ground bounce
+
   const sky = new T.Mesh(
-    new T.SphereGeometry(20, 16, 12),
-    new T.MeshBasicMaterial({ color: "#dfeaf0", side: T.BackSide }),
+    new T.SphereGeometry(28, 16, 12),
+    new T.MeshBasicMaterial({ color: "#e6eef2", side: T.BackSide }),
   );
   envScene.add(sky);
 
   const ground = new T.Mesh(
-    new T.PlaneGeometry(40, 40),
-    new T.MeshBasicMaterial({ color: "#b6ab96" }),
+    new T.PlaneGeometry(60, 60),
+    new T.MeshBasicMaterial({ color: "#b8b4aa" }),
   );
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -4;
@@ -49,26 +53,86 @@ export function detectDefaultQuality() {
   return "high";
 }
 
-export function applyGraphicsQuality(renderer, sun, quality = "auto") {
+/**
+ * Refines PBR material properties on imported Blender GLBs for realistic
+ * commercial supermarket appearance (glass, polished floor, metal, plastic, wood).
+ */
+export function tuneSupermarketMaterials(root, bakedMaps = null) {
+  if (!root) return;
+  root.traverse((obj) => {
+    if (!obj.isMesh || !obj.material) return;
+    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    for (const mat of mats) {
+      if (!mat.isMeshStandardMaterial && !mat.isMeshPhysicalMaterial) continue;
+      const name = mat.name || "";
+
+      if (name.includes("Glass") || obj.name.includes("Glass")) {
+        mat.transparent = true;
+        mat.opacity = 0.28;
+        mat.roughness = 0.04;
+        mat.metalness = 0.05;
+        mat.envMapIntensity = 1.35;
+        mat.depthWrite = false;
+      } else if (name.includes("PorcelainTile")) {
+        mat.roughness = 0.11;
+        mat.metalness = 0.04;
+        mat.envMapIntensity = 1.15;
+        if (bakedMaps?.floorAO) {
+          mat.aoMap = bakedMaps.floorAO;
+          mat.aoMapIntensity = 0.65;
+        }
+      } else if (name.includes("Brushed") || name.includes("Aluminum") || name.includes("Steel") || name.includes("Metal")) {
+        mat.envMapIntensity = 1.1;
+      } else if (name.includes("Wood") || name.includes("Pine")) {
+        mat.envMapIntensity = 0.75;
+      } else {
+        mat.envMapIntensity = 0.85;
+      }
+      mat.needsUpdate = true;
+    }
+  });
+}
+
+export function applyGraphicsQuality(renderer, sun, quality = "auto", extras = {}) {
   const tier = quality === "auto" ? detectDefaultQuality() : quality;
   const dpr = typeof devicePixelRatio === "number" ? devicePixelRatio : 1;
+  const { zoneLights = [], scene } = extras;
 
   if (tier === "low") {
     renderer.setPixelRatio(Math.min(dpr, 1));
     renderer.shadowMap.enabled = false;
+    if (scene) scene.environmentIntensity = 0.5;
+    for (const l of zoneLights) l.visible = false;
   } else if (tier === "medium") {
     renderer.setPixelRatio(Math.min(dpr, 1.5));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = T.PCFSoftShadowMap;
+    if (scene) scene.environmentIntensity = 0.65;
+    for (const l of zoneLights) l.visible = true;
     if (sun) {
       sun.shadow.mapSize.set(1024, 1024);
       sun.shadow.map?.dispose();
       sun.shadow.map = null;
     }
+  } else if (tier === "ultra") {
+    renderer.setPixelRatio(Math.min(dpr, 2.5));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = T.PCFSoftShadowMap;
+    if (scene) scene.environmentIntensity = 0.85;
+    for (const l of zoneLights) l.visible = true;
+    if (sun) {
+      const maxTex = Math.min(4096, renderer.capabilities?.maxTextureSize || 2048);
+      sun.shadow.mapSize.set(maxTex, maxTex);
+      sun.shadow.map?.dispose();
+      sun.shadow.map = null;
+    }
   } else {
+    // high
     renderer.setPixelRatio(Math.min(dpr, 2));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = T.PCFSoftShadowMap;
+    if (scene) scene.environmentIntensity = 0.75;
+    for (const l of zoneLights) l.visible = true;
     if (sun) {
       sun.shadow.mapSize.set(2048, 2048);
       sun.shadow.map?.dispose();
@@ -80,10 +144,9 @@ export function applyGraphicsQuality(renderer, sun, quality = "auto") {
 
 export async function setupCinematicLighting({ renderer, scene, assets, quality = "auto" }) {
   renderer.toneMapping = T.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.06;
+  renderer.toneMappingExposure = 1.02;
   renderer.outputColorSpace = T.SRGBColorSpace;
 
-  // Try external HDRI from manifest first, fall back to procedural PMREM
   let envTex = null;
   if (assets?.manifest?.environment?.storeHdri?.url) {
     const hdr = await assets.tryLoadHDRI(assets.manifest.environment.storeHdri.url);
@@ -98,11 +161,11 @@ export async function setupCinematicLighting({ renderer, scene, assets, quality 
   scene.environment = envTex;
   scene.environmentIntensity = 0.72;
 
-  const hemi = new T.HemisphereLight(0xfff9ee, 0x9aa694, 1.15);
+  const hemi = new T.HemisphereLight(0xf6f9ff, 0x7e827d, 1.05);
   scene.add(hemi);
 
-  const sun = new T.DirectionalLight(0xfff0d6, 2.0);
-  sun.position.set(15, 22, 35);
+  const sun = new T.DirectionalLight(0xfff5e6, 1.85);
+  sun.position.set(15, 24, 34);
   sun.castShadow = true;
   Object.assign(sun.shadow.camera, {
     left: -26,
@@ -110,7 +173,7 @@ export async function setupCinematicLighting({ renderer, scene, assets, quality 
     top: 32,
     bottom: -32,
     near: 0.5,
-    far: 85,
+    far: 90,
   });
   sun.shadow.normalBias = 0.025;
   sun.shadow.bias = -0.0002;
@@ -118,6 +181,7 @@ export async function setupCinematicLighting({ renderer, scene, assets, quality 
   scene.add(sun);
 
   // Browser-optimized zone accent lights from /models/lighting-strategy.json
+  const zoneLights = [];
   const strat = await assets?.loadJSON?.("/models/lighting-strategy.json");
   if (strat?.dynamicLights) {
     for (const dl of strat.dynamicLights) {
@@ -125,27 +189,61 @@ export async function setupCinematicLighting({ renderer, scene, assets, quality 
         const pt = new T.PointLight(dl.color, dl.intensity, dl.distance, dl.decay);
         pt.position.set(...dl.position);
         scene.add(pt);
+        zoneLights.push(pt);
       }
     }
   }
 
-  // Cool sky fill from storefront glazing
-  const fill = new T.DirectionalLight(0xdbeeff, 0.75);
-  fill.position.set(6, 7, 10);
+  // Subtle interior fill
+  const fill = new T.DirectionalLight(0xeef5ff, 0.55);
+  fill.position.set(-10, 12, -12);
   scene.add(fill);
 
-  // Subtle interior overhead ambient fill
-  const interiorFill = new T.DirectionalLight(0xfff5e4, 0.55);
-  interiorFill.position.set(0, 8, -10);
-  scene.add(interiorFill);
+  // Subtle selective bloom composer (active only on High and Ultra desktop tiers)
+  let composer = null;
+  let bloomPass = null;
+  let renderPass = null;
+  let activeTier = applyGraphicsQuality(renderer, sun, quality, { zoneLights, scene });
 
-  const activeTier = applyGraphicsQuality(renderer, sun, quality);
+  function ensureComposer(cam) {
+    if (composer) return;
+    const size = renderer.getSize(new T.Vector2());
+    composer = new EffectComposer(renderer);
+    renderPass = new RenderPass(scene, cam);
+    bloomPass = new UnrealBloomPass(new T.Vector2(size.x, size.y), 0.16, 0.35, 0.94);
+    const outputPass = new OutputPass();
+    composer.addPass(renderPass);
+    composer.addPass(bloomPass);
+    composer.addPass(outputPass);
+  }
 
   return {
     sun,
-    activeTier,
-    setQuality: (next) => applyGraphicsQuality(renderer, sun, next),
+    get activeTier() {
+      return activeTier;
+    },
+    setQuality: (next) => {
+      activeTier = applyGraphicsQuality(renderer, sun, next, { zoneLights, scene });
+      return activeTier;
+    },
+    resize: (w, h) => {
+      if (composer && w > 0 && h > 0) {
+        composer.setSize(w, h);
+        bloomPass?.setSize(w, h);
+      }
+    },
+    render: (sc, cam) => {
+      const useBloom = activeTier === "high" || activeTier === "ultra";
+      if (useBloom) {
+        ensureComposer(cam);
+        if (renderPass) renderPass.camera = cam;
+        composer.render();
+      } else {
+        renderer.render(sc, cam);
+      }
+    },
     dispose: () => {
+      composer?.dispose();
       envTex?.dispose();
     },
   };
