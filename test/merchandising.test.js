@@ -1,21 +1,21 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import { mapProduct } from "../mappers/product.mapper.js";
 import { buildMerchandisingCollections } from "../services/merchandising.service.js";
 import { allocatePromotionalPlacements, buildPromotionalSignage } from "../features/store/promotionalRackManager.js";
 
 test("buildMerchandisingCollections builds deduplicated collections from API flags and hides empty ones", () => {
   const p1 = mapProduct({ id: "p1", name: "Organic Tea", isFeatured: true, isNew: true });
-  const p2 = mapProduct({ id: "p2", name: "Spice Mix", isBestSeller: true });
+  const p2 = mapProduct({ id: "p2", name: "Spice Mix", isBestSeller: true, countries: [{ currency: "USD", price: 8, oldPrice: 12, stock: 5 }] });
   const p1Dup = mapProduct({ id: "p1", name: "Organic Tea", isFeatured: true, isNew: true });
 
   const collections = buildMerchandisingCollections([p1, p2, p1Dup]);
   const ids = collections.map((c) => c.id);
 
-  assert.deepEqual(ids, ["featured", "best-sellers", "new-arrivals"]);
-  // Trending is empty -> omitted
+  assert.deepEqual(ids, ["featured", "best-sellers", "new-arrivals", "special-offers"]);
   assert.equal(ids.includes("trending"), false);
-  // Deduplicated
   assert.equal(collections[0].products.length, 1);
 });
 
@@ -36,4 +36,37 @@ test("allocatePromotionalPlacements & buildPromotionalSignage allocate active co
 
   const signage = buildPromotionalSignage(allocations);
   assert.equal(signage.name, "MarketLane_PromotionalSignage");
+});
+
+test("layout-express.json promotionalZones maintain aisle clearance and do not overlap fixtures or entrance", () => {
+  const layout = JSON.parse(fs.readFileSync(path.resolve("public/models/layout-express.json"), "utf8"));
+  const zones = layout.promotionalZones || [];
+  assert.equal(zones.length, 5);
+  assert.deepEqual(zones.map((z) => z.id), ["featured", "trending", "best-sellers", "new-arrivals", "special-offers"]);
+
+  const toAabb = (x, z, w, d) => ({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2 });
+  const overlaps = (a, b) => a.minX < b.maxX && a.maxX > b.minX && a.minZ < b.maxZ && a.maxZ > b.minZ;
+
+  const entranceDoorClearZone = toAabb(0, 7.2, 3.2, 1.6);
+  const fixtureBoxes = layout.objects.map((o) => ({
+    id: o.objectId,
+    box: toAabb(o.collisionBounds.center[0], o.collisionBounds.center[2], o.collisionBounds.size[0], o.collisionBounds.size[2]),
+  }));
+
+  const promoBoxes = zones.map((z) => ({
+    id: z.rackId,
+    box: toAabb(z.position[0], z.position[2], z.collisionSize[0], z.collisionSize[1]),
+  }));
+
+  for (const p of promoBoxes) {
+    assert.equal(overlaps(p.box, entranceDoorClearZone), false, `${p.id} must not block entrance`);
+    for (const f of fixtureBoxes) {
+      assert.equal(overlaps(p.box, f.box), false, `${p.id} must not overlap ${f.id}`);
+    }
+  }
+  for (let i = 0; i < promoBoxes.length; i++) {
+    for (let j = i + 1; j < promoBoxes.length; j++) {
+      assert.equal(overlaps(promoBoxes[i].box, promoBoxes[j].box), false, `${promoBoxes[i].id} overlaps ${promoBoxes[j].id}`);
+    }
+  }
 });

@@ -139,6 +139,7 @@ export function mapProduct(raw = {}, options = {}) {
     isTrending: Boolean(raw.isTrending),
     isBestSeller: Boolean(raw.isBestSeller),
     isNew: Boolean(raw.isNew),
+    hasDiscount: Boolean(oldPrice != null && oldPrice > price && price > 0),
     images: sortedImages,
     primaryImage: sortedImages[0]?.url ?? null,
     basePrice,

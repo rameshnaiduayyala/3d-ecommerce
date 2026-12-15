@@ -3,6 +3,7 @@ export const MERCH_COLLECTION_DEFS = [
   { id: "trending", flag: "isTrending", title: "Trending Now", badge: "TRENDING", accent: "#d9534f" },
   { id: "best-sellers", flag: "isBestSeller", title: "Best Sellers", badge: "BEST SELLER", accent: "#e08e26" },
   { id: "new-arrivals", flag: "isNew", title: "New Arrivals", badge: "NEW", accent: "#2e8b57" },
+  { id: "special-offers", flag: "hasDiscount", title: "Special Offers", badge: "OFFER", accent: "#c0392b" },
 ];
 
 /**

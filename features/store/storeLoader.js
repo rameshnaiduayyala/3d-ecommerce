@@ -1219,56 +1219,10 @@ export async function loadBlenderStore({
       }
     }
 
-    await mountPromotionalDisplay({
-      flagKey: "isFeatured",
-      glbUrl: "/models/fixtures/featured-display.glb",
-      rackId: "FEATURED_DISPLAY_01",
-      position: [2.6, 0, 5.4],
-      rotY: -0.45,
-      collisionSize: [1.16, 0.56],
-      shadowSize: [1.85, 1.25],
-      signMeshName: "Featured_Header_Sign",
-      title: "FEATURED PRODUCTS",
-      subtitle: "CURATED PICKS",
-      accent: "#d8ad48",
-      slotPrefix: "Slot_Feat_",
-      shelfPrefix: "FEATURED",
-      fixtureProfile: "featured-display",
-    });
-
-    await mountPromotionalDisplay({
-      flagKey: "isTrending",
-      glbUrl: "/models/fixtures/trending-endcap.glb",
-      rackId: "TRENDING_ENDCAP_01",
-      position: [-1.7, 0, 1.02],
-      rotY: 0,
-      collisionSize: [0.88, 0.44],
-      shadowSize: [1.55, 1.1],
-      signMeshName: "Trending_Header_Sign",
-      title: "TRENDING NOW",
-      subtitle: "POPULAR PICKS",
-      accent: "#f0c419",
-      slotPrefix: "Slot_Trend_",
-      shelfPrefix: "TRENDING",
-      fixtureProfile: "trending-endcap",
-    });
-
-    await mountPromotionalDisplay({
-      flagKey: "isBestSeller",
-      glbUrl: "/models/fixtures/bestsellers-endcap.glb",
-      rackId: "BESTSELLERS_ENDCAP_01",
-      position: [1.7, 0, 1.02],
-      rotY: 0,
-      collisionSize: [0.88, 0.44],
-      shadowSize: [1.55, 1.1],
-      signMeshName: "BestSellers_Header_Sign",
-      title: "BEST SELLERS",
-      subtitle: "CUSTOMER FAVORITES",
-      accent: "#d8ad48",
-      slotPrefix: "Slot_Best_",
-      shelfPrefix: "BESTSELLERS",
-      fixtureProfile: "bestsellers-endcap",
-    });
+    const promoZones = Array.isArray(layoutData.promotionalZones) ? layoutData.promotionalZones : [];
+    for (const zone of promoZones) {
+      await mountPromotionalDisplay(zone);
+    }
 
     function sampleEvenly(arr, count) {
       if (count >= arr.length) return arr;
