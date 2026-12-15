@@ -5,8 +5,8 @@ import { resolveTextureUrl } from "../../utils/url.js";
 export const PRODUCT_BOX_TRIANGLES = 12;
 
 export const SHELF_TEXTURE_CONFIG = {
-  cellSize: 128,
-  maxPageSize: 1024,
+  cellSize: 256,
+  maxPageSize: 2048,
   pad: 2,
   maxConcurrency: 6,
 };
@@ -35,19 +35,19 @@ export function getProductImageUrl(productOrId) {
  * Computes aspect-preserving box dimensions (w, h, d) from base target dims and image aspect.
  */
 export function computeAspectBoxDimensions(baseDims, imageAspect = null) {
-  const bw = baseDims?.[0] ?? 0.16;
-  const bh = baseDims?.[1] ?? 0.24;
-  const bd = baseDims?.[2] ?? 0.065;
+  const bw = baseDims?.[0] ?? 0.20;
+  const bh = baseDims?.[1] ?? 0.28;
+  const bd = baseDims?.[2] ?? 0.075;
   if (!Number.isFinite(imageAspect) || imageAspect <= 0) {
     return [bw, bh, bd];
   }
   let h = bh;
   let w = h * imageAspect;
-  if (w > 0.22) {
-    w = 0.22;
+  if (w > 0.26) {
+    w = 0.26;
     h = w / imageAspect;
-  } else if (w < 0.10) {
-    w = 0.10;
+  } else if (w < 0.14) {
+    w = 0.14;
     h = w / imageAspect;
   }
   return [w, h, bd];
