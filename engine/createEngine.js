@@ -85,6 +85,27 @@ export function createEngine(host, ui, catalog) {
   const _trolleyWorldPos = new T.Vector3();
   let doorsWereOpen = false;
   let doorsHaveClearance = false;
+  let introActive = false;
+  let introSkipped = false;
+  let introTime = 0;
+  const introStart = new T.Vector3();
+  const introMid = new T.Vector3();
+  const introEnd = new T.Vector3();
+  const introEndRotation = new T.Quaternion();
+  const introLook = new T.Object3D();
+  const introDuration = 3.8;
+  const reducedIntro = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function skipIntro() {
+    introSkipped = true;
+    if (introActive) {
+      introActive = false;
+      ui.onIntroChange?.(false);
+    }
+  }
+
+  window.addEventListener("pointerdown", skipIntro);
+  window.addEventListener("keydown", skipIntro);
 
   const storeBounds = {
     minX: -5.85,
@@ -286,6 +307,15 @@ export function createEngine(host, ui, catalog) {
       updateSpatialChunks(cam, focusedPlacementId);
       ui.setLocation?.(currentLoc);
       for (const id of ui.initialBasket || []) addTrolleyUnits(id, 1);
+      if (!introSkipped && !reducedIntro) {
+        introStart.set(ex + 3.2, 3.1, ez + 5.8);
+        introMid.set(ex + 1.5, 2.35, ez + 3.5);
+        introLook.position.copy(introStart);
+        introLook.lookAt(ex, 1.7, ez - 0.8);
+        introTime = 0;
+        introActive = true;
+        ui.onIntroChange?.(true);
+      }
     })
     .catch((err) => {
       ui.onLoadError?.(err?.message || "Unexpected error loading compact store");
@@ -685,6 +715,18 @@ export function createEngine(host, ui, catalog) {
       bobEnabled,
       cameraClear: (x, z, r) => collision.pointClear(x, z, r, doorsHaveClearance),
     });
+    if (introActive) {
+      introTime = Math.min(introDuration, introTime + dt);
+      const t = introTime / introDuration;
+      const ease = t * t * (3 - 2 * t);
+      introEnd.copy(cam.position);
+      introEndRotation.copy(cam.quaternion);
+      cam.position.copy(introStart).multiplyScalar((1 - ease) * (1 - ease))
+        .addScaledVector(introMid, 2 * (1 - ease) * ease)
+        .addScaledVector(introEnd, ease * ease);
+      cam.quaternion.slerpQuaternions(introLook.quaternion, introEndRotation, ease);
+      if (t >= 1) skipIntro();
+    }
     audio.setMoving(moving && trolleyAttached && !paused, speedNorm);
     if (moving && !paused) {
       const stepIdx = Math.floor(walkTime / Math.PI);
@@ -784,6 +826,7 @@ export function createEngine(host, ui, catalog) {
     press: (k) => input.press(k),
     release: (k) => input.release(k),
     requestLock: () => input.requestLock(),
+    skipIntro,
     setCameraMode: (mode) => {
       const next = cameraMgr.setMode(mode);
       shopper.setCameraMode(next);
@@ -901,6 +944,8 @@ export function createEngine(host, ui, catalog) {
       }
       canvas.removeEventListener("pointerdown", unlockAudioOnce);
       window.removeEventListener("keydown", unlockAudioOnce);
+      window.removeEventListener("pointerdown", skipIntro);
+      window.removeEventListener("keydown", skipIntro);
       input.dispose();
       audio.dispose();
       lighting?.dispose?.();

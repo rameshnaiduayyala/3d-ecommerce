@@ -59,6 +59,7 @@ function ShoppingSession({ catalog, storeSettings = null, categoryTree = [] }) {
   const [notice, setNotice] = useState("");
   const [navState, setNavState] = useState(null);
   const [full, setFull] = useState(false);
+  const [introActive, setIntroActive] = useState(false);
   const [error, setError] = useState("");
   const [loadState, setLoadState] = useState({
     active: true,
@@ -119,6 +120,7 @@ function ShoppingSession({ catalog, storeSettings = null, categoryTree = [] }) {
           storeSettings,
           categoryTree,
           onCapture: setCaptured,
+          onIntroChange: setIntroActive,
           onQuality: (tier) => setQuality(tier),
           setImages,
           setLocation,
@@ -239,6 +241,16 @@ function ShoppingSession({ catalog, storeSettings = null, categoryTree = [] }) {
           </div>
         </div>
       )}
+      {introActive && !loadState.active && (
+        <div className="cinematicIntro" aria-label="Store introduction">
+          <div className="cinematicIntroTitle">
+            <span>WELCOME TO</span>
+            <strong>{storeSettings?.storeName || "MARKET LANE"}</strong>
+            <small>YOUR SHOPPING JOURNEY STARTS HERE</small>
+          </div>
+          <button type="button" onClick={() => world.current?.skipIntro?.()}>Skip intro</button>
+        </div>
+      )}
       {error && (
         <div className="error">
           <p>{error}</p>
@@ -278,7 +290,7 @@ function ShoppingSession({ catalog, storeSettings = null, categoryTree = [] }) {
           </div>
         </aside>
       )}
-      <StoreHUD
+      {!introActive && <StoreHUD
         count={cart.totalCount}
         total={cart.total}
         open={open}
@@ -298,7 +310,7 @@ function ShoppingSession({ catalog, storeSettings = null, categoryTree = [] }) {
         onToggleCamera={toggleCamera}
         onInspectProduct={inspectProduct}
         storeSettings={storeSettings}
-      />
+      />}
       {panel && (
         <Dialog
           wide={panel === "inspect"}
