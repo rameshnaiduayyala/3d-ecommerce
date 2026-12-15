@@ -1,7 +1,7 @@
 {
   "status": "EXTERNAL_ASSET_REQUIRED",
   "reason": "No rigged humanoid character or motion-capture animation library is installed in Blender MCP (external libraries/generators are off); a primitive mannequin was intentionally NOT substituted.",
-  "targetAssetPath": "/models/characters/shopper.glb",
+  "targetAssetPath": "/assets/characters/shopper_rigged.glb",
   "recommendedSources": [
     "Mixamo / Ready Player Me / Blender Studio CC0 Human Rig (licensed for commercial use, glTF 2.0 / GLB)"
   ],

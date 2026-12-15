@@ -36,12 +36,12 @@ function findBone(root, candidates) {
 
 /**
  * Production THREE.AnimationMixer state machine + 2-bone arm IK controller
- * for a commercially licensed rigged humanoid GLB (/models/characters/shopper.glb).
+ * for a commercially licensed rigged humanoid GLB (/assets/characters/shopper_rigged.glb).
  */
 export async function createCharacterController({
   rig,
   assets,
-  url = "/models/characters/shopper.glb",
+  url = "/assets/characters/shopper_rigged.glb",
   onMissingAsset,
 }) {
   const gltf = await assets.tryLoadGLB(url);
