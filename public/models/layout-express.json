@@ -692,19 +692,19 @@
     {
       "id": "new-arrivals",
       "flagKey": "isNew",
-      "glbUrl": "/models/fixtures/trending-endcap.glb",
+      "glbUrl": "/models/fixtures/bestsellers-endcap.glb",
       "rackId": "NEW_ARRIVALS_01",
       "position": [1.7, 0, 1.03],
       "rotY": 0,
       "collisionSize": [0.88, 0.44],
       "shadowSize": [1.55, 1.1],
-      "signMeshName": "Trending_Header_Sign",
+      "signMeshName": "BestSellers_Header_Sign",
       "title": "NEW ARRIVALS",
       "subtitle": "JUST LANDED",
       "accent": "#2e8b57",
-      "slotPrefix": "Slot_Trend_",
+      "slotPrefix": "Slot_Best_",
       "shelfPrefix": "NEW_ARRIVALS",
-      "fixtureProfile": "trending-endcap"
+      "fixtureProfile": "bestsellers-endcap"
     },
     {
       "id": "special-offers",
