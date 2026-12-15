@@ -211,17 +211,18 @@ export function createMarket(host, ui, catalog) {
         moving = true;
       }
     } else if (!paused && !job) {
-      rig.rotation.y += input.consumeTurn();
+      const nextYaw = rig.rotation.y + input.consumeTurn();
+      const p = rig.position;
+      if (walkable(p.x, p.z, nextYaw)) rig.rotation.y = nextYaw;
       const { x, z } = input.movement();
       const delta = v(-x, 0, -z)
         .applyAxisAngle(upAxis, rig.rotation.y)
         .multiplyScalar(dt * input.speed);
-      const p = rig.position;
-      if (walkable(p.x + delta.x, p.z)) {
+      if (walkable(p.x + delta.x, p.z, rig.rotation.y)) {
         p.x += delta.x;
         moving = !!delta.x;
       }
-      if (walkable(p.x, p.z + delta.z)) {
+      if (walkable(p.x, p.z + delta.z, rig.rotation.y)) {
         p.z += delta.z;
         moving = moving || !!delta.z;
       }

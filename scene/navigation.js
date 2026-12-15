@@ -1,13 +1,34 @@
 import { v } from "./models.js";
 export function createNavigation({ layout, ex, blocks }) {
-  function walkable(x, z) {
-    if (x < -5.46 || x > 5.5 || z < layout.back + 0.52 || z > 5.39)
+  function pointClear(x, z, r) {
+    if (
+      x < -5.89 + r ||
+      x > 5.93 - r ||
+      z < layout.back + 0.09 + r ||
+      z > 5.82 - r
+    )
       return false;
-    if (z > 3.63 && z < 4.95 && Math.abs(x - ex) > 0.81) return false;
+    if (z > 4.06 - r && z < 4.52 + r && Math.abs(x - ex) > 1.24 - r)
+      return false;
     return !blocks.some(
       (b) =>
-        Math.abs(x - b.x) < b.w / 2 + 0.43 &&
-        Math.abs(z - b.z) < b.d / 2 + 0.43,
+        Math.abs(x - b.x) < b.w / 2 + r &&
+        Math.abs(z - b.z) < b.d / 2 + r,
+    );
+  }
+  const trolleyBounds = [
+    [0, 0.43, 0.35],
+    [-0.33, 0.82, 0.06],
+    [0, 0.82, 0.06],
+    [0.33, 0.82, 0.06],
+  ];
+  function walkable(x, z, yaw) {
+    if (!pointClear(x, z, 0.43)) return false;
+    if (yaw === undefined) return true;
+    const sin = Math.sin(yaw),
+      cos = Math.cos(yaw);
+    return trolleyBounds.every(([lx, lz, r]) =>
+      pointClear(x + lx * cos + lz * sin, z - lx * sin + lz * cos, r),
     );
   }
   // Grid search keeps the shopper and trolley within walkable aisles.
