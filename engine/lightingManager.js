@@ -87,16 +87,16 @@ export function tuneSupermarketMaterials(root, bakedMaps = null) {
         mat.color.set("#aecacd");mat.roughness=.13;mat.metalness=.08;mat.envMapIntensity=.7;
         mat.depthWrite=false;obj.castShadow=false;
       } else if(name.startsWith("Mat_LED_") || name === "Mat_LinearLED"){
-        mat.emissiveIntensity=name.includes("Warm")?1.8:1.45;
+        mat.emissiveIntensity=name.includes("Warm")?1.75:1.65;
       } else if(name==="Mat_PorcelainTile" || name==="Mat_CommercialFloor" || name==="Mat_ExteriorPavement"){
         if((name==="Mat_PorcelainTile" || name==="Mat_CommercialFloor") && obj.geometry?.attributes?.uv1){
           if(bakedMaps?.floorAO){
             mat.aoMap=bakedMaps.floorAO;
-            mat.aoMapIntensity=bakedMaps.aoMapIntensity ?? 0.75;
+            mat.aoMapIntensity=bakedMaps.aoMapIntensity ?? 0.78;
           }
           if(bakedMaps?.floorLightmap){
             mat.lightMap=bakedMaps.floorLightmap;
-            mat.lightMapIntensity=bakedMaps.lightMapIntensity ?? 0.85;
+            mat.lightMapIntensity=bakedMaps.lightMapIntensity ?? 0.90;
           }
         }
       } else if (name.includes("Brushed") || name.includes("Aluminum") || name.includes("Steel") || name.includes("Metal")) {
@@ -193,7 +193,7 @@ export async function loadBakedMaps(assets, manifestUrl = "/assets/lightmaps/lig
 
 export async function setupCinematicLighting({ renderer, scene, assets, quality = "auto", bakedMapsUrl = null, lightingStrategyUrl = null }) {
   renderer.toneMapping = T.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.0;
+  renderer.toneMappingExposure = 1.06;
   renderer.outputColorSpace = T.SRGBColorSpace;
   // Render shadow map once per frame (prevents GTAOPass's override render from duplicating shadow passes)
   renderer.shadowMap.autoUpdate = false;
@@ -220,10 +220,10 @@ export async function setupCinematicLighting({ renderer, scene, assets, quality 
   scene.environment=envTarget.texture;
   scene.environmentIntensity=.42;
 
-  const hemi = new T.HemisphereLight(0xf6f8fb, 0xb8b2a8, .96);
+  const hemi = new T.HemisphereLight(0xf5f7fa, 0xc4beb4, 1.05);
   scene.add(hemi);
 
-  const sun = new T.DirectionalLight(0xfff7ec, 1.45);
+  const sun = new T.DirectionalLight(0xfff8ef, 1.55);
   sun.position.set(-6, 12, 14);
   sun.castShadow = true;
   Object.assign(sun.shadow.camera, {

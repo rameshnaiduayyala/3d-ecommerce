@@ -238,7 +238,9 @@ export function createStoreAudio(cam) {
     disposed = true;
     if (ambienceTimer) clearTimeout(ambienceTimer);
     if (musicTimer) clearInterval(musicTimer);
-    document.removeEventListener("visibilitychange", applyGains);
+    if (typeof document !== "undefined") {
+      document.removeEventListener("visibilitychange", applyGains);
+    }
     for (const source of loops) {
       try { source.stop(); } catch { /* already stopped */ }
       source.disconnect();

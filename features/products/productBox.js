@@ -1,5 +1,6 @@
 import * as T from "three";
 import { createRefCountedTextureCache, estimateTextureBytes } from "../../engine/textureCache.js";
+import { resolveTextureUrl } from "../../utils/url.js";
 
 export const PRODUCT_BOX_TRIANGLES = 12;
 
@@ -34,19 +35,19 @@ export function getProductImageUrl(productOrId) {
  * Computes aspect-preserving box dimensions (w, h, d) from base target dims and image aspect.
  */
 export function computeAspectBoxDimensions(baseDims, imageAspect = null) {
-  const bw = baseDims?.[0] ?? 0.14;
-  const bh = baseDims?.[1] ?? 0.18;
-  const bd = baseDims?.[2] ?? 0.08;
+  const bw = baseDims?.[0] ?? 0.16;
+  const bh = baseDims?.[1] ?? 0.24;
+  const bd = baseDims?.[2] ?? 0.10;
   if (!Number.isFinite(imageAspect) || imageAspect <= 0) {
     return [bw, bh, bd];
   }
   let h = bh;
   let w = h * imageAspect;
-  if (w > 0.24) {
-    w = 0.24;
+  if (w > 0.22) {
+    w = 0.22;
     h = w / imageAspect;
-  } else if (w < 0.07) {
-    w = 0.07;
+  } else if (w < 0.10) {
+    w = 0.10;
     h = w / imageAspect;
   }
   return [w, h, bd];
@@ -79,8 +80,8 @@ export function createSharedProductBoxGeometry() {
 export function createInstancedProductBoxMaterial(atlasTexture) {
   const mat = new T.MeshStandardMaterial({
     map: atlasTexture,
-    roughness: 0.48,
-    metalness: 0.04,
+    roughness: 0.78,
+    metalness: 0.02,
   });
 
   mat.onBeforeCompile = (shader) => {
@@ -158,7 +159,7 @@ export function loadHtmlImage(url, loaderFn = null) {
       clearTimeout(timer);
       resolve(null);
     };
-    img.src = url;
+    img.src = resolveTextureUrl(url);
   });
   imagePromiseCache.set(url, p);
   return p;
@@ -187,8 +188,173 @@ export async function runWithConcurrency(items, concurrency, worker) {
  * Softens a hex color slightly for clean neutral packaging side faces.
  */
 export function toPackagingSideColor(hex) {
-  const c = new T.Color(hex || "#e8e4da");
+  const c = new T.Color(hex || "#ddd6c8");
   return [c.r, c.g, c.b];
+}
+
+const backFaceTextureCache = new Map();
+
+/**
+ * Detects and trims outer whitespace safely and extracts a dominant packaging color
+ * from the product image without cropping important product details.
+ */
+export function analyzeAndTrimImage(img, fallbackColor = "#ddd6c8") {
+  const nw = img?.naturalWidth || img?.width || 0;
+  const nh = img?.naturalHeight || img?.height || 0;
+  if (!nw || !nh) {
+    return { sx: 0, sy: 0, sw: nw, sh: nh, aspect: 1, dominantHex: fallbackColor };
+  }
+
+  let sx = 0;
+  let sy = 0;
+  let sw = nw;
+  let sh = nh;
+  let dominantHex = fallbackColor;
+
+  if (typeof document !== "undefined" && document.createElement) {
+    try {
+      const sampleMax = 96;
+      const scale = Math.min(1, sampleMax / Math.max(nw, nh));
+      const w = Math.max(8, Math.round(nw * scale));
+      const h = Math.max(8, Math.round(nh * scale));
+      const c = document.createElement("canvas");
+      c.width = w;
+      c.height = h;
+      const ctx = c.getContext?.("2d", { willReadFrequently: true });
+      if (ctx) {
+        ctx.drawImage(img, 0, 0, w, h);
+        const data = ctx.getImageData(0, 0, w, h).data;
+        let minX = w, minY = h, maxX = -1, maxY = -1;
+        let rSum = 0, gSum = 0, bSum = 0, count = 0;
+
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const idx = (y * w + x) * 4;
+            const r = data[idx];
+            const g = data[idx + 1];
+            const b = data[idx + 2];
+            const a = data[idx + 3];
+            const isBg = a < 24 || (r > 238 && g > 238 && b > 238);
+            if (!isBg) {
+              if (x < minX) minX = x;
+              if (x > maxX) maxX = x;
+              if (y < minY) minY = y;
+              if (y > maxY) maxY = y;
+              // Exclude very dark shadows/black text from dominant packaging hue
+              if (r + g + b > 60 && r + g + b < 700) {
+                rSum += r;
+                gSum += g;
+                bSum += b;
+                count += 1;
+              }
+            }
+          }
+        }
+
+        if (maxX > minX && maxY > minY) {
+          const boxW = maxX - minX + 1;
+          const boxH = maxY - minY + 1;
+          if (boxW >= w * 0.18 && boxH >= h * 0.18) {
+            const padPx = 1;
+            const tx0 = Math.max(0, minX - padPx) / w;
+            const ty0 = Math.max(0, minY - padPx) / h;
+            const tx1 = Math.min(w, maxX + 1 + padPx) / w;
+            const ty1 = Math.min(h, maxY + 1 + padPx) / h;
+            sx = Math.floor(tx0 * nw);
+            sy = Math.floor(ty0 * nh);
+            sw = Math.max(1, Math.ceil((tx1 - tx0) * nw));
+            sh = Math.max(1, Math.ceil((ty1 - ty0) * nh));
+          }
+        }
+
+        if (count > 8) {
+          const avgR = Math.round(rSum / count);
+          const avgG = Math.round(gSum / count);
+          const avgB = Math.round(bSum / count);
+          // Blend slightly with warm matte cardboard for cohesive retail look
+          const mr = Math.round(avgR * 0.78 + 221 * 0.22);
+          const mg = Math.round(avgG * 0.78 + 214 * 0.22);
+          const mb = Math.round(avgB * 0.78 + 200 * 0.22);
+          dominantHex = `#${((1 << 24) + (mr << 16) + (mg << 8) + mb).toString(16).slice(1)}`;
+        }
+      }
+    } catch {
+      // Fallback safely on tainted/unreadable canvas
+    }
+  }
+
+  return {
+    sx,
+    sy,
+    sw,
+    sh,
+    aspect: sw / Math.max(1, sh),
+    dominantHex,
+  };
+}
+
+/**
+ * Generates and caches a clean matte cardboard back-face texture with product name, brand, and SKU.
+ */
+export function createBackFaceTexture(product, bgHex = "#ddd6c8") {
+  if (typeof document === "undefined" || !document.createElement) return null;
+  const key = `${product?.id || "item"}|${bgHex}|${product?.sku || ""}`;
+  if (backFaceTextureCache.has(key)) return backFaceTextureCache.get(key);
+
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 384;
+  const ctx = canvas.getContext?.("2d");
+  if (!ctx) return null;
+
+  ctx.fillStyle = bgHex;
+  ctx.fillRect(0, 0, 256, 384);
+
+  // Subtle nutrition/label card on back
+  ctx.fillStyle = "rgba(255, 255, 255, 0.86)";
+  ctx.fillRect(20, 28, 216, 328);
+
+  const brand = product?.brand || product?.departmentName || "";
+  const name = product?.name || "Product";
+  const sku = product?.sku || product?.id || "";
+
+  ctx.textAlign = "left";
+  ctx.textBaseline = "top";
+  if (brand) {
+    ctx.fillStyle = "#5c646d";
+    ctx.font = "700 15px system-ui, -apple-system, sans-serif";
+    ctx.fillText(String(brand).toUpperCase().slice(0, 24), 34, 46, 188);
+  }
+
+  ctx.fillStyle = "#181c22";
+  ctx.font = "700 20px system-ui, -apple-system, sans-serif";
+  const words = String(name).split(/\s+/);
+  let line = "";
+  let y = brand ? 74 : 50;
+  for (const w of words) {
+    const testLine = line ? `${line} ${w}` : w;
+    if (ctx.measureText(testLine).width > 188 && line) {
+      ctx.fillText(line, 34, y, 188);
+      line = w;
+      y += 26;
+      if (y > 190) break;
+    } else {
+      line = testLine;
+    }
+  }
+  if (line && y <= 190) ctx.fillText(line, 34, y, 188);
+
+  if (sku) {
+    ctx.fillStyle = "#5c646d";
+    ctx.font = "600 13px monospace";
+    ctx.fillText(`SKU: ${String(sku).slice(0, 22)}`, 34, 316, 188);
+  }
+
+  const tex = new T.CanvasTexture(canvas);
+  tex.colorSpace = T.SRGBColorSpace;
+  tex.needsUpdate = true;
+  backFaceTextureCache.set(key, tex);
+  return tex;
 }
 
 /**
@@ -285,9 +451,12 @@ export async function buildProductTextureAtlas(
     let drawW = inner;
     let drawH = inner;
     let aspect = null;
+    let dominantHex = p.color || "#ddd6c8";
 
     if (img && img.naturalWidth > 0 && img.naturalHeight > 0) {
-      aspect = img.naturalWidth / img.naturalHeight;
+      const analyzed = analyzeAndTrimImage(img, dominantHex);
+      aspect = analyzed.aspect;
+      dominantHex = analyzed.dominantHex;
       if (aspect >= 1) {
         drawW = inner;
         drawH = inner / aspect;
@@ -298,12 +467,12 @@ export async function buildProductTextureAtlas(
         drawX = cellX + pad + (inner - drawW) * 0.5;
       }
       if (ctx) {
-        ctx.fillStyle = p.color || "#f4f2ec";
+        ctx.fillStyle = dominantHex;
         ctx.fillRect(cellX, cellY, cellSize, cellSize);
-        ctx.drawImage(img, drawX, drawY, drawW, drawH);
+        ctx.drawImage(img, analyzed.sx, analyzed.sy, analyzed.sw, analyzed.sh, drawX, drawY, drawW, drawH);
       }
     } else if (ctx) {
-      ctx.fillStyle = p.color || "#e4e0d6";
+      ctx.fillStyle = dominantHex;
       ctx.fillRect(cellX + pad, cellY + pad, inner, inner);
       ctx.fillStyle = "#2b3036";
       ctx.font = `600 ${Math.max(12, Math.round(cellSize * 0.11))}px system-ui, -apple-system, sans-serif`;
@@ -325,6 +494,7 @@ export async function buildProductTextureAtlas(
       pageIndex,
       uvRect: [u0, v0, uScale, vScale],
       aspect,
+      dominantHex,
     };
   }
 
@@ -371,7 +541,8 @@ export async function buildProductTextureAtlas(
     uvRectById.set(p.id, meta.uvRect);
     pageIndexById.set(p.id, meta.pageIndex);
     if (meta.aspect != null) aspectById.set(p.id, meta.aspect);
-    sideColorById.set(p.id, toPackagingSideColor(p.color));
+    sideColorById.set(p.id, toPackagingSideColor(meta.dominantHex || p.color));
+    if (meta.dominantHex) p.dominantColor = meta.dominantHex;
   }
 
   const t1 = typeof performance !== "undefined" ? performance.now() : Date.now();
@@ -403,18 +574,28 @@ export async function buildProductTextureAtlas(
  * Creates a lightweight 12-triangle 3D box mesh for held/trolley products.
  */
 export function createSingleProductBoxMesh(product, sharedGeo, texture = null) {
+  const bgHex = product?.dominantColor || product?.color || "#ddd6c8";
   const sideMat = new T.MeshStandardMaterial({
-    color: product?.color || "#dcd8ce",
-    roughness: 0.55,
-    metalness: 0.04,
+    color: bgHex,
+    roughness: 0.78,
+    metalness: 0.02,
   });
   const frontMat = new T.MeshStandardMaterial({
-    color: texture ? 0xffffff : (product?.color || "#dcd8ce"),
+    color: texture ? 0xffffff : bgHex,
     map: texture || null,
-    roughness: 0.44,
-    metalness: 0.04,
+    roughness: 0.65,
+    metalness: 0.02,
   });
-  const mats = [sideMat, sideMat, sideMat, sideMat, frontMat, sideMat];
+  const backTex = createBackFaceTexture(product, bgHex);
+  const backMat = backTex
+    ? new T.MeshStandardMaterial({
+        color: 0xffffff,
+        map: backTex,
+        roughness: 0.78,
+        metalness: 0.02,
+      })
+    : sideMat;
+  const mats = [sideMat, sideMat, sideMat, sideMat, frontMat, backMat];
   const mesh = new T.Mesh(sharedGeo, mats);
   mesh.castShadow = false;
   mesh.receiveShadow = true;
