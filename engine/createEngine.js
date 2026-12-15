@@ -494,8 +494,8 @@ export function createEngine(host, ui, catalog) {
   });
 
   function activateBanner(screenMesh) {
-    const action = digitalDisplays?.getBannerAction(screenMesh);
-    if (!action) return;
+    const action = digitalDisplays?.getBannerAction(screenMesh, { targets, destinations });
+    if (!action || action.valid === false) return;
     if (action.productId && targets[action.productId]) {
       const t = targets[action.productId];
       startRouteTo(t.approach, { point: t.point, productId: action.productId }, action.title, true);

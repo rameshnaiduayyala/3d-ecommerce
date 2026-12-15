@@ -10,6 +10,8 @@ import {
 } from "../products/productBox.js";
 import { allocateRacksToCategories } from "./storeLayoutAllocator.js";
 import { buildDynamicStoreSignage, buildShelfPriceLabels } from "./dynamicSignage.js";
+import { buildMerchandisingCollections } from "../../services/merchandising.service.js";
+import { allocatePromotionalPlacements, buildPromotionalSignage } from "./promotionalRackManager.js";
 import { createDigitalDisplayBoards } from "./digitalDisplays.js";
 import { buildExteriorProps } from "./exteriorProps.js";
 import { buildNeighborhoodBackground } from "./neighborhoodBackground.js";
@@ -1444,6 +1446,15 @@ export async function loadBlenderStore({
     assets,
   });
 
+  const merchandisingCollections = buildMerchandisingCollections(catalog?.products || []);
+  const promoAllocations = allocatePromotionalPlacements({
+    collections: merchandisingCollections,
+    rackAssignments: rackAllocation?.rackAssignments || null,
+  });
+  if (promoAllocations.length) {
+    set.add(buildPromotionalSignage(promoAllocations));
+  }
+
   report(100, "Store ready");
   return {
     updateDoors,
@@ -1457,6 +1468,8 @@ export async function loadBlenderStore({
     setProductDensity,
     getProductDensity,
     rackAllocation,
+    merchandisingCollections,
+    promoAllocations,
     deptCenters,
     digitalDisplays,
     neighborhood,

@@ -79,9 +79,11 @@ test("createDigitalDisplayBoards hides when empty, caches textures, rotates bann
   assert.equal(cache.getStats().activeTextures, 2);
   assert.equal(displays.getBannerAction(displays.screens[0]).productId, "p-1");
 
-  // Rotate after 5 seconds
+  // Rotate after 5 seconds + 0.45s fade transition
   displays.update(5.1);
+  displays.update(0.3);
   assert.equal(displays.getBannerAction(displays.screens[0]).categoryId, "c-2");
+  displays.update(0.3);
 
   displays.dispose();
   assert.equal(cache.getStats().activeTextures, 0);

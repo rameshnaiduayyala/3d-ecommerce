@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { getProductImageUrl } from "./productBox.js";
+import { ProductBoxPreview } from "./ProductBoxPreview.jsx";
 import {
   getActiveVariants,
   getTotalQuantityInCart,
@@ -42,6 +43,7 @@ export function ProductInspector({
   }, [product]);
 
   const [selectedImageIdx, setSelectedImageIdx] = useState(0);
+  const [viewMode, setViewMode] = useState("photo"); // "photo" | "3d"
   const [selectedVariantId, setSelectedVariantId] = useState(() =>
     variable ? activeVariants[0]?.id ?? null : null,
   );
@@ -153,11 +155,59 @@ export function ProductInspector({
     });
   }
 
+  const hasDiscount = offer.oldPrice != null && Number(offer.oldPrice) > Number(offer.price) && Number(offer.price) > 0;
+  const discountPct = hasDiscount
+    ? Math.round(((Number(offer.oldPrice) - Number(offer.price)) / Number(offer.oldPrice)) * 100)
+    : 0;
+
+  const merchBadges = [
+    product.isFeatured && { label: "Featured", bg: "#fef3c7", color: "#92400e" },
+    product.isTrending && { label: "Trending", bg: "#fee2e2", color: "#991b1b" },
+    product.isBestSeller && { label: "Best Seller", bg: "#ffedd5", color: "#9a3412" },
+    product.isNew && { label: "New Arrival", bg: "#dcfce7", color: "#166534" },
+  ].filter(Boolean);
+
   return (
     <div className="inspector inspectorWideLayout">
       <div className="inspectorMediaCol">
-        <div className="inspectorImageStage">
-          {activeImageUrl ? (
+        <div className="inspectorImageStage" style={{ position: "relative" }}>
+          <div style={{ position: "absolute", top: 8, right: 8, zIndex: 2, display: "flex", gap: 4 }}>
+            <button
+              type="button"
+              onClick={() => setViewMode("photo")}
+              style={{
+                padding: "4px 10px",
+                fontSize: 11,
+                fontWeight: 600,
+                borderRadius: 999,
+                border: "1px solid #cbd5e1",
+                background: viewMode === "photo" ? "#1e293b" : "#fff",
+                color: viewMode === "photo" ? "#fff" : "#1e293b",
+                cursor: "pointer",
+              }}
+            >
+              Photos
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("3d")}
+              style={{
+                padding: "4px 10px",
+                fontSize: 11,
+                fontWeight: 600,
+                borderRadius: 999,
+                border: "1px solid #cbd5e1",
+                background: viewMode === "3d" ? "#1e293b" : "#fff",
+                color: viewMode === "3d" ? "#fff" : "#1e293b",
+                cursor: "pointer",
+              }}
+            >
+              3D Box
+            </button>
+          </div>
+          {viewMode === "3d" ? (
+            <ProductBoxPreview product={product} />
+          ) : activeImageUrl ? (
             <img
               src={activeImageUrl}
               alt={product.name}
@@ -202,12 +252,43 @@ export function ProductInspector({
       <div className="inspectorDetailsCol">
         <div className="inspectorMeta">
           <div>
-            <small>{department?.name || "Department"}</small>
+            <small>{department?.name || "Department"} · {product.type || "SIMPLE"}</small>
             <h3>{product.name}</h3>
+            {merchBadges.length > 0 && (
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 4 }}>
+                {merchBadges.map((b) => (
+                  <span
+                    key={b.label}
+                    style={{
+                      fontSize: 11,
+                      fontWeight: 600,
+                      padding: "2px 8px",
+                      borderRadius: 999,
+                      background: b.bg,
+                      color: b.color,
+                    }}
+                  >
+                    {b.label}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
-          <strong className="inspectorPrice">
-            {formatOfferPrice(offer.price, offer.currency)}
-          </strong>
+          <div style={{ textAlign: "right" }}>
+            <strong className="inspectorPrice">
+              {formatOfferPrice(offer.price, offer.currency)}
+            </strong>
+            {hasDiscount && (
+              <div style={{ fontSize: 12, marginTop: 2 }}>
+                <span style={{ textDecoration: "line-through", opacity: 0.65, marginRight: 6 }}>
+                  {formatOfferPrice(offer.oldPrice, offer.currency)}
+                </span>
+                {discountPct >= 1 && (
+                  <span style={{ color: "#b91c1c", fontWeight: 700 }}>-{discountPct}%</span>
+                )}
+              </div>
+            )}
+          </div>
         </div>
 
         {variable && (
