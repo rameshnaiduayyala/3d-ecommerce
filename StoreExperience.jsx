@@ -219,10 +219,101 @@ function ShoppingSession({ catalog }) {
       ? catalog.departments.find((d) => d.id === inspectedProduct.departmentId)
       : null;
 
+  const [debugOpen, setDebugOpen] = useState(false);
+  const [renderDebug, setRenderDebug] = useState({
+    exposure: 1.0,
+    envIntensity: 0.48,
+    ambientIntensity: 0.91,
+    shadows: true,
+  });
+
+  function updateRenderDebug(patch) {
+    setRenderDebug((prev) => {
+      const next = { ...prev, ...patch };
+      world.current?.setRenderDebug?.(next);
+      return next;
+    });
+  }
+
   return (
     <main className="experience" ref={shell}>
       <div className={"world" + (product ? " target" : "")} ref={host} />
-      <div className="shade" />
+      {import.meta.env.DEV && !loadState.active && (
+        <div
+          style={{
+            position: "absolute",
+            top: 72,
+            right: 16,
+            zIndex: 40,
+            background: "rgba(18, 26, 23, 0.85)",
+            color: "#faf8ef",
+            padding: "8px 10px",
+            borderRadius: 8,
+            fontSize: 12,
+            minWidth: 210,
+            pointerEvents: "auto",
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => {
+              if (!debugOpen && world.current?.getRenderDebug) {
+                setRenderDebug(world.current.getRenderDebug());
+              }
+              setDebugOpen((v) => !v);
+            }}
+            style={{ width: "100%", justifyContent: "space-between", background: "transparent", padding: 0 }}
+          >
+            <span>Render Debug</span>
+            <span>{debugOpen ? "−" : "+"}</span>
+          </button>
+          {debugOpen && (
+            <div style={{ display: "grid", gap: 6, marginTop: 8 }}>
+              <label style={{ display: "grid", gap: 2 }}>
+                <span>Exposure: {renderDebug.exposure.toFixed(2)}</span>
+                <input
+                  type="range"
+                  min="0.4"
+                  max="2.2"
+                  step="0.05"
+                  value={renderDebug.exposure}
+                  onChange={(e) => updateRenderDebug({ exposure: parseFloat(e.target.value) })}
+                />
+              </label>
+              <label style={{ display: "grid", gap: 2 }}>
+                <span>Env Intensity: {renderDebug.envIntensity.toFixed(2)}</span>
+                <input
+                  type="range"
+                  min="0"
+                  max="2"
+                  step="0.05"
+                  value={renderDebug.envIntensity}
+                  onChange={(e) => updateRenderDebug({ envIntensity: parseFloat(e.target.value) })}
+                />
+              </label>
+              <label style={{ display: "grid", gap: 2 }}>
+                <span>Ambient: {renderDebug.ambientIntensity.toFixed(2)}</span>
+                <input
+                  type="range"
+                  min="0"
+                  max="2"
+                  step="0.05"
+                  value={renderDebug.ambientIntensity}
+                  onChange={(e) => updateRenderDebug({ ambientIntensity: parseFloat(e.target.value) })}
+                />
+              </label>
+              <label style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <input
+                  type="checkbox"
+                  checked={renderDebug.shadows}
+                  onChange={(e) => updateRenderDebug({ shadows: e.target.checked })}
+                />
+                <span>Shadows</span>
+              </label>
+            </div>
+          )}
+        </div>
+      )}
       {(loadState.active || loadState.error) && (
         <div className="loadingOverlay" role="status" aria-live="polite">
           <div className="loadingCard">

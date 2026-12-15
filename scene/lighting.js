@@ -197,6 +197,28 @@ export async function setupCinematicLighting({ renderer, scene, assets, quality 
   }
 
   let activeTier=applyGraphicsQuality(renderer,sun,quality,{zoneLights,scene});
-  return {sun,get activeTier(){return activeTier},setQuality(next){activeTier=applyGraphicsQuality(renderer,sun,next,{zoneLights,scene});return activeTier},
-    resize(){},render(sc,cam){renderer.render(sc,cam)},dispose(){envTarget.dispose()}};
+  return {
+    sun,
+    hemi,
+    zoneLights,
+    get activeTier(){return activeTier},
+    setQuality(next){activeTier=applyGraphicsQuality(renderer,sun,next,{zoneLights,scene});return activeTier},
+    getDebugParams(){
+      return {
+        exposure: renderer.toneMappingExposure,
+        envIntensity: scene.environmentIntensity,
+        ambientIntensity: hemi.intensity,
+        shadows: renderer.shadowMap.enabled,
+      };
+    },
+    setDebugParams({ exposure, envIntensity, ambientIntensity, shadows } = {}){
+      if (typeof exposure === "number") renderer.toneMappingExposure = exposure;
+      if (typeof envIntensity === "number") scene.environmentIntensity = envIntensity;
+      if (typeof ambientIntensity === "number") hemi.intensity = ambientIntensity;
+      if (typeof shadows === "boolean") renderer.shadowMap.enabled = shadows;
+    },
+    resize(){},
+    render(sc,cam){renderer.render(sc,cam)},
+    dispose(){envTarget.dispose()},
+  };
 }

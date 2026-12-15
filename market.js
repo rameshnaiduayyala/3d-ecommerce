@@ -1059,6 +1059,17 @@ export function createMarket(host, ui, catalog) {
       basketCleared=true;
       physical.splice(0).forEach((p) => p.mesh.removeFromParent());
     },
+    getRenderDebug() {
+      return lighting?.getDebugParams?.() ?? {
+        exposure: renderer.toneMappingExposure,
+        envIntensity: scene.environmentIntensity,
+        ambientIntensity: 0.91,
+        shadows: renderer.shadowMap.enabled,
+      };
+    },
+    setRenderDebug(params) {
+      lighting?.setDebugParams?.(params);
+    },
     dispose() {
       endLane();posTexture.dispose();
       cancelAnimationFrame(frame);

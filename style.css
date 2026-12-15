@@ -22,8 +22,7 @@ body {
   background: #576353;
 }
 .world,
-.world canvas,
-.shade {
+.world canvas {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -34,19 +33,12 @@ body {
   touch-action: none;
   outline: none;
   cursor: crosshair;
+  opacity: 1;
+  filter: none;
+  backdrop-filter: none;
 }
 .world.target canvas {
   cursor: pointer;
-}
-.shade {
-  pointer-events: none;
-  background: linear-gradient(
-    180deg,
-    #111d1ada,
-    transparent 17%,
-    transparent 63%,
-    #10251caa 100%
-  );
 }
 button {
   cursor: pointer;
