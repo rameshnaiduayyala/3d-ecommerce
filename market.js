@@ -9,7 +9,7 @@ import { createShopper, createTrolley } from "./scene/shopper.js";
 import { createCharacterController } from "./scene/characterController.js";
 import { createDoorController } from "./scene/doorController.js";
 import { firstPersonControls } from "./scene/firstPerson.js";
-import { createAssetManager } from "./scene/assets.js";
+import { createAssetManager, applyProductMaterialOverrides } from "./scene/assets.js";
 import { setupCinematicLighting } from "./scene/lighting.js";
 import { createStoreAudio } from "./scene/audio.js";
 
@@ -92,20 +92,7 @@ export function createMarket(host, ui, catalog) {
       const gltf = await assets.cloneCachedGLB(meta.asset);
       if (!gltf) continue;
 
-      if (meta.packagingTexture) {
-        const tex = assets.loadTexture(meta.packagingTexture, {
-          colorSpace: T.SRGBColorSpace,
-          flipY: false,
-        });
-        gltf.traverse((m) => {
-          if (m.isMesh && m.material) {
-            m.material = m.material.clone();
-            m.material.map = tex;
-            m.material.color.setHex(0xffffff);
-            m.material.needsUpdate = true;
-          }
-        });
-      }
+      applyProductMaterialOverrides(gltf, meta, assets.loadTexture);
       if (meta.scale) gltf.scale.set(...meta.scale);
       mini.add(gltf);
       box.setFromObject(gltf);
@@ -179,12 +166,7 @@ export function createMarket(host, ui, catalog) {
         if (!gltf?.scene || !holder.parent) return;
         const clone = gltf.scene.clone(true);
         clone.scale.set(...meta.scale);
-        clone.traverse((m) => {
-          if (m.isMesh && m.material?.color && meta.tintColor) {
-            m.material = m.material.clone();
-            m.material.color.lerp(new T.Color(meta.tintColor), 0.55);
-          }
-        });
+        applyProductMaterialOverrides(clone, meta, assets.loadTexture);
         fallback.visible = false;
         holder.add(clone);
       });

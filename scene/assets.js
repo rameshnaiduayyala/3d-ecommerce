@@ -7,6 +7,42 @@ import { RGBELoader } from "three/examples/jsm/loaders/RGBELoader.js";
  * Any entry marked `fallback: "procedural"` uses high-detail procedural PBR
  * geometry and canvas textures until an external GLB/HDR file is placed at `url`.
  */
+export function applyProductMaterialOverrides(root, meta, loadTextureFn) {
+  if (!root || !meta) return;
+  const hasLabelMat = (() => {
+    let found = false;
+    root.traverse((m) => {
+      if (m.isMesh && m.material?.name === "Mat_ProdLabel") found = true;
+    });
+    return found;
+  })();
+
+  const pkgTex = meta.packagingTexture
+    ? loadTextureFn(meta.packagingTexture, { colorSpace: T.SRGBColorSpace, flipY: false })
+    : null;
+  const roughTex = meta.roughnessMap
+    ? loadTextureFn(meta.roughnessMap, { colorSpace: T.NoColorSpace, flipY: false })
+    : null;
+
+  root.traverse((m) => {
+    if (!m.isMesh || !m.material) return;
+    const matName = m.material.name || "";
+    const isLabel = !hasLabelMat || matName === "Mat_ProdLabel";
+    m.material = m.material.clone();
+    if (isLabel && pkgTex) {
+      m.material.map = pkgTex;
+      m.material.color.setHex(0xffffff);
+      if (roughTex) {
+        m.material.roughnessMap = roughTex;
+        m.material.roughness = 1.0;
+      }
+      m.material.needsUpdate = true;
+    } else if (!pkgTex && m.material.color && meta.tintColor && isLabel) {
+      m.material.color.lerp(new T.Color(meta.tintColor), 0.55);
+    }
+  });
+}
+
 export const ASSET_MANIFEST = {
   environment: {
     storeHdri: {

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from "react";
 import * as T from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { applyProductMaterialOverrides } from "../scene/assets.js";
 import { stock } from "../scene/models.js";
 import { money } from "../catalog.js";
 
@@ -45,11 +46,12 @@ export function ProductInspector({ product, department, onAdd, onReturn, busy, i
           const glbRoot = gltf.scene;
           glbRoot.scale.set(...meta.scale);
           glbRoot.position.set(0, -meta.targetDimensions[1] * 0.5, 0);
-          glbRoot.traverse((m) => {
-            if (m.isMesh && m.material?.color && meta.tintColor) {
-              m.material = m.material.clone();
-              m.material.color.lerp(new T.Color(meta.tintColor), 0.55);
-            }
+          const texLoader = new T.TextureLoader();
+          applyProductMaterialOverrides(glbRoot, meta, (url, opts) => {
+            const t = texLoader.load(url);
+            t.colorSpace = opts.colorSpace;
+            t.flipY = opts.flipY;
+            return t;
           });
           mesh.visible = false;
           pivot.add(glbRoot);

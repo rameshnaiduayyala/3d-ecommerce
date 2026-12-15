@@ -332,13 +332,15 @@ export async function loadBlenderStore({
           }
         }
 
+        const hasLabelMat = subMeshes.some((sm) => sm.material?.name === "Mat_ProdLabel");
         const pkgTex = getPackagingTex(meta.packagingTexture);
         const roughTex = meta.roughnessMap
           ? assets.loadTexture(meta.roughnessMap, { colorSpace: T.NoColorSpace, flipY: false })
           : null;
         const instancedMeshes = subMeshes.map((sm) => {
           const mat = sm.material.clone();
-          if (pkgTex) {
+          const isLabel = !hasLabelMat || mat.name === "Mat_ProdLabel";
+          if (isLabel && pkgTex) {
             mat.map = pkgTex;
             mat.color.setHex(0xffffff);
             if (roughTex) {
@@ -346,7 +348,7 @@ export async function loadBlenderStore({
               mat.roughness = 1.0;
             }
             mat.needsUpdate = true;
-          } else if (mat.color && meta.tintColor) {
+          } else if (!pkgTex && isLabel && mat.color && meta.tintColor) {
             mat.color.lerp(new T.Color(meta.tintColor), 0.55);
           }
           const im = new T.InstancedMesh(sm.geometry, mat, placements.length);
