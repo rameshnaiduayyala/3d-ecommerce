@@ -28,6 +28,8 @@ export const SPATIAL_CHUNK_CONFIG = {
   hysteresis: 0.6,
 };
 
+const TROLLEY_SCALE = 0.9;
+
 const ANIMATED_FIXTURE_PREFIXES = [
   "DairyFridge_Door_",
   "Freezer_Lid_",
@@ -1356,7 +1358,15 @@ export async function loadBlenderStore({
     });
     trolleyGltf.rotation.y = Math.PI;
     trolleyGltf.position.set(0, 0, 0.42);
-    onTrolleyLoaded?.(trolleyGltf, trolleyWheels, trolleySteerPivots);
+    trolleyGltf.scale.setScalar(TROLLEY_SCALE);
+    const trolleyBounds = new T.Box3().setFromObject(trolleyGltf);
+    const trolleySize = trolleyBounds.getSize(new T.Vector3());
+    const trolleyCenter = trolleyBounds.getCenter(new T.Vector3());
+    onTrolleyLoaded?.(trolleyGltf, trolleyWheels, trolleySteerPivots, {
+      halfWidth: trolleySize.x / 2 + 0.04,
+      halfLength: trolleySize.z / 2 + 0.04,
+      centerZ: trolleyCenter.z,
+    });
 
     // Populate Trolley_Station corral with parked trolleys
     const stationGroup = new T.Group();
@@ -1370,6 +1380,7 @@ export async function loadBlenderStore({
       parked.userData.assetCategory = "interactive";
       tuneSupermarketMaterials(parked);
       parked.name = `Parked_Trolley_${String(i + 1).padStart(2, "0")}`;
+      parked.scale.setScalar(TROLLEY_SCALE);
       parked.position.set(trolleyStation.x, 0, trolleyStation.z - 0.5 + i * 0.46);
       stationGroup.add(parked);
     }

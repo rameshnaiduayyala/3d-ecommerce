@@ -21,9 +21,15 @@ export function createCollisionManager({ bounds, blocks = [], ex = 0 } = {}) {
   }
 
   // Footprint measured from shopping-trolley.glb, including its offset from the shopper.
-  const trolleyHalfWidth = 0.36;
-  const trolleyHalfLength = 0.53;
-  const trolleyForwardOffset = 0.43;
+  let trolleyHalfWidth = 0.36;
+  let trolleyHalfLength = 0.53;
+  let trolleyForwardOffset = 0.43;
+
+  function setTrolleyFootprint({ halfWidth, halfLength, forwardOffset }) {
+    trolleyHalfWidth = halfWidth;
+    trolleyHalfLength = halfLength;
+    trolleyForwardOffset = forwardOffset;
+  }
 
   function canPlaceShopper(x, z, doorsOpen = true) {
     return pointClear(x, z, 0.38, doorsOpen);
@@ -92,5 +98,5 @@ export function createCollisionManager({ bounds, blocks = [], ex = 0 } = {}) {
     blocks.push({ x, z, w, d });
   }
 
-  return { pointClear, canPlaceShopper, canPlaceTrolley, canStand, addBlock, bounds };
+  return { pointClear, canPlaceShopper, canPlaceTrolley, canStand, addBlock, setTrolleyFootprint, bounds };
 }

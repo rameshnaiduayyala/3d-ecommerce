@@ -240,9 +240,14 @@ export function createEngine(host, ui, catalog) {
         doorHalfWidth: 1.15,
       });
     },
-    onTrolleyLoaded: (trolleyGltf, trolleyWheels, steerPivots = []) => {
+    onTrolleyLoaded: (trolleyGltf, trolleyWheels, steerPivots = [], footprint) => {
       for (const ch of [...cart.children]) ch.visible = false;
       cart.add(trolleyGltf);
+      collision.setTrolleyFootprint({
+        halfWidth: footprint.halfWidth,
+        halfLength: footprint.halfLength,
+        forwardOffset: cart.position.z + footprint.centerZ,
+      });
       contactShadow(cart, 0, 0.012, 0.4, 0.99, 1.55);
       wheels.splice(0, wheels.length, ...trolleyWheels);
       trolleySteerPivots = steerPivots;
