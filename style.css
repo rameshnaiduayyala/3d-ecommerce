@@ -1,0 +1,505 @@
+* {
+  box-sizing: border-box;
+}
+html,
+body,
+#root,
+.experience {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+body {
+  font-family: Inter, "Segoe UI", sans-serif;
+  color: #faf8ef;
+  background: #374137;
+}
+.experience {
+  position: relative;
+  isolation: isolate;
+  height: 100dvh;
+  background: #576353;
+}
+.world,
+.world canvas,
+.shade {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.world canvas {
+  touch-action: none;
+  outline: none;
+  cursor: crosshair;
+}
+.shade {
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    #111d1ada,
+    transparent 17%,
+    transparent 63%,
+    #10251caa 100%
+  );
+}
+button {
+  cursor: pointer;
+  border: 0;
+  font: inherit;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  color: inherit;
+}
+button:focus-visible {
+  outline: 3px solid #ffb076;
+  outline-offset: 3px;
+}
+button:disabled {
+  opacity: 0.52;
+  cursor: default;
+}
+button:hover {
+  filter: brightness(1.12);
+}
+i {
+  display: inline-flex;
+  font-style: normal;
+}
+svg {
+  width: 19px;
+  height: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.hudTop,
+.hudBottom {
+  position: absolute;
+  left: clamp(16px, 3.2vw, 54px);
+  right: clamp(16px, 3.2vw, 54px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.hudTop {
+  top: clamp(16px, 3.7vh, 40px);
+}
+.hudBottom {
+  bottom: clamp(18px, 4.8vh, 46px);
+  align-items: flex-end;
+}
+.hudTop button,
+.hudBottom button,
+.touchpad {
+  pointer-events: auto;
+}
+.identity,
+.toolbar,
+.bindings,
+.bindings span,
+.location small {
+  display: flex;
+  align-items: center;
+}
+.identity {
+  gap: 12px;
+  text-shadow: 0 1px 7px #0006;
+}
+.logo {
+  display: grid;
+  place-items: center;
+  background: #e39a61;
+  color: #233b2d;
+  width: 46px;
+  height: 46px;
+  border-radius: 13px;
+  box-shadow: inset 0 0 0 1px #ffcf9f;
+}
+.logo svg {
+  width: 29px;
+  height: 29px;
+}
+.identity strong {
+  font-size: 26px;
+  letter-spacing: -1.6px;
+  line-height: 1;
+  font-weight: 750;
+}
+.identity strong span {
+  color: #eea16c;
+}
+.identity small,
+.location small {
+  font:
+    650 9px/1.5 "Courier New",
+    monospace;
+  letter-spacing: 2px;
+  display: block;
+}
+.identity small {
+  color: #eee7d7;
+  margin-top: 5px;
+}
+.toolbar {
+  gap: 9px;
+}
+.glass,
+.cartButton,
+.directory,
+.bindings {
+  background: #18342bdc;
+  border: 1px solid #ffffff36;
+  box-shadow: 0 3px 13px #17251b23;
+  backdrop-filter: blur(9px);
+}
+.cartButton,
+.glass,
+.directory {
+  min-height: 43px;
+  border-radius: 10px;
+  padding: 0 14px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.square {
+  width: 43px;
+  padding: 0;
+  height: 43px;
+}
+.cartButton b {
+  color: #263c2b;
+  background: #dfecce;
+  border-radius: 5px;
+  font: 700 12px/20px monospace;
+  min-width: 21px;
+}
+.cartButton em {
+  font-size: 14px;
+  font-style: normal;
+  border-left: 1px solid #ffffff40;
+  padding-left: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.reticle {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  height: 6px;
+  width: 6px;
+  background: #fff9e6;
+  border-radius: 100%;
+  box-shadow: 0 0 0 2px #1834256b;
+  pointer-events: none;
+}
+.reticle.target {
+  box-shadow: 0 0 0 5px #ffa8669c;
+}
+.location small {
+  color: #ffe4c7;
+  text-shadow: 0 1px 6px #0009;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.location small span {
+  width: 17px;
+  height: 2px;
+  background: #ffa76a;
+}
+.location h1 {
+  font-family: Georgia, serif;
+  font-weight: 400;
+  letter-spacing: -1.7px;
+  font-size: clamp(29px, 3.9vw, 60px);
+  margin: 6px 0 14px;
+  line-height: 1.05;
+  text-shadow: 0 1px 10px #18302580;
+}
+.directory {
+  background: #f1eee2;
+  color: #294331;
+  font-size: 12px;
+  border-color: #ffffff90;
+  height: 37px;
+  min-height: 37px;
+}
+.directory svg:last-child {
+  width: 15px;
+  margin-left: 13px;
+}
+.bindings {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 0;
+  gap: 13px;
+  padding: 10px 16px;
+  border-radius: 30px;
+  white-space: nowrap;
+}
+.bindings span {
+  gap: 7px;
+  font-size: 12px;
+}
+.bindings > i {
+  height: 15px;
+  width: 1px;
+  background: #ffffff42;
+}
+.bindings svg {
+  width: 16px;
+  height: 18px;
+}
+kbd {
+  border: 1px solid #ffffff64;
+  border-radius: 4px;
+  font:
+    600 10px/17px "Courier New",
+    monospace;
+  padding: 0 5px;
+}
+.help {
+  font-size: 12px;
+  min-height: 37px;
+}
+.context,
+.toast {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 9px;
+  padding: 10px 14px;
+  background: #1d392dee;
+  border: 1px solid #ffffff45;
+  color: #fff5df;
+  font-size: 13px;
+  text-align: center;
+}
+.context {
+  top: 54%;
+  min-width: max-content;
+}
+.toast {
+  top: 18%;
+}
+.touchpad {
+  display: none;
+}
+.sheet {
+  padding: 24px;
+}
+.sheet header,
+.subtotal,
+.item,
+.instructions > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.sheet header {
+  gap: 16px;
+}
+.sheet h2,
+.sheet h3 {
+  margin: 0;
+}
+.sheet h2 {
+  font:
+    400 32px/1 Georgia,
+    serif;
+  letter-spacing: -1px;
+}
+.sheet .square,
+.item button,
+.department header button {
+  background: #e8eddf;
+  border-radius: 8px;
+  color: #344f3d;
+}
+.sheet p {
+  color: #5a695e;
+  line-height: 1.6;
+}
+.sheet h3 {
+  font-size: 15px;
+}
+.department {
+  margin-top: 18px;
+}
+.department header button {
+  font-size: 12px;
+  padding: 5px 9px;
+}
+.item {
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid #dfe3d8;
+}
+.item img {
+  width: 43px;
+  height: 43px;
+  border-radius: 8px;
+  background: #eae5d6;
+}
+.item div {
+  flex: 1;
+}
+.item strong,
+.item small {
+  display: block;
+}
+.item strong {
+  font-size: 14px;
+}
+.item small {
+  font-size: 12px;
+  margin-top: 3px;
+  color: #657363;
+}
+.item button {
+  width: 30px;
+  height: 30px;
+}
+.subtotal {
+  padding: 19px 0;
+}
+.action {
+  width: 100%;
+  padding: 12px;
+  background: #284734;
+  color: white;
+  border-radius: 8px;
+  font-weight: 650;
+}
+.instructions > div {
+  gap: 12px;
+  border-bottom: 1px solid #dce0d6;
+  padding: 9px 0;
+  font-size: 12px;
+}
+.instructions kbd {
+  border-color: #ccd5c7;
+  font-size: 11px;
+}
+.sheet .square {
+  width: 31px;
+  height: 31px;
+}
+dialog {
+  width: min(420px, 92vw);
+  max-height: 82dvh;
+  background: #f6f6ec;
+  border: 1px solid #cbd5c5;
+  border-radius: 17px;
+  color: #284034;
+  padding: 0;
+  box-shadow: 0 24px 80px #10271f55;
+}
+dialog::backdrop {
+  background: #10251e94;
+  backdrop-filter: blur(4px);
+}
+@media (pointer: coarse) {
+  .bindings {
+    display: none;
+  }
+  .touchpad {
+    display: grid;
+    grid-template-columns: repeat(3, 38px);
+    grid-template-rows: repeat(2, 38px);
+    gap: 4px;
+  }
+  .touchpad button {
+    touch-action: none;
+    user-select: none;
+    background: #193a2bd9;
+    border: 1px solid #ffffff65;
+    border-radius: 9px;
+  }
+  .touchpad .w {
+    grid-column: 2;
+  }
+  .touchpad .a {
+    grid-row: 2;
+  }
+  .touchpad .s,
+  .touchpad .d {
+    grid-row: 2;
+  }
+  .help {
+    position: absolute;
+    right: 0;
+    bottom: 100px;
+  }
+}
+@media (max-width: 700px) {
+  .bindings {
+    display: none;
+  }
+  .identity {
+    gap: 7px;
+  }
+  .identity strong {
+    font-size: 21px;
+  }
+  .identity small {
+    font-size: 7px;
+  }
+  .logo {
+    width: 36px;
+    height: 36px;
+  }
+  .cartButton span {
+    display: none;
+  }
+  .cartButton,
+  .glass {
+    padding: 0 9px;
+    min-height: 36px;
+  }
+  .square {
+    width: 36px;
+    height: 36px;
+  }
+  .toolbar {
+    gap: 5px;
+  }
+  .cartButton {
+    gap: 6px;
+  }
+  .location h1 {
+    font-size: 31px;
+  }
+  .context {
+    min-width: 0;
+    width: max-content;
+    max-width: 92vw;
+  }
+}
+.catalogStatus {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: #233e31;
+  color: #f4efdd;
+  text-align: center;
+  padding: 24px;
+}
+.catalogStatus h1 {
+  font:
+    400 38px Georgia,
+    serif;
+}
+.catalogStatus .action {
+  background: #f1eddf;
+  color: #284734;
+}

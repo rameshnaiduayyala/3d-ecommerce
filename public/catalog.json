@@ -1,0 +1,104 @@
+{
+  "departments": [
+    {
+      "id": "produce",
+      "name": "Produce",
+      "fixture": "bins"
+    },
+    {
+      "id": "pantry",
+      "name": "Pantry",
+      "fixture": "shelf"
+    },
+    {
+      "id": "bakery",
+      "name": "Bakery",
+      "fixture": "wood"
+    },
+    {
+      "id": "dairy",
+      "name": "Dairy",
+      "fixture": "chiller"
+    }
+  ],
+  "products": [
+    {
+      "id": "oats",
+      "name": "Rolled oats",
+      "unit": "500 g",
+      "price": 3.1,
+      "departmentId": "pantry",
+      "model": "box"
+    },
+    {
+      "id": "pasta",
+      "name": "Penne pasta",
+      "unit": "450 g",
+      "price": 2.5,
+      "departmentId": "pantry",
+      "model": "box"
+    },
+    {
+      "id": "beans",
+      "name": "Cannellini beans",
+      "unit": "400 g",
+      "price": 1.85,
+      "departmentId": "pantry",
+      "model": "can"
+    },
+    {
+      "id": "tomato",
+      "name": "Vine tomatoes",
+      "unit": "500 g",
+      "price": 2.8,
+      "color": "#d84b28",
+      "departmentId": "produce",
+      "model": "tomato"
+    },
+    {
+      "id": "bread",
+      "name": "Country sourdough",
+      "unit": "1 loaf",
+      "price": 4.5,
+      "color": "#c58342",
+      "departmentId": "bakery",
+      "model": "bread"
+    },
+    {
+      "id": "milk",
+      "name": "Whole milk",
+      "unit": "1 litre",
+      "price": 2.4,
+      "color": "#6092a7",
+      "departmentId": "dairy",
+      "model": "milk"
+    },
+    {
+      "id": "orange",
+      "name": "Navel oranges",
+      "unit": "4 pack",
+      "price": 3.2,
+      "color": "#ed942b",
+      "departmentId": "produce",
+      "model": "orange"
+    },
+    {
+      "id": "roll",
+      "name": "Sesame rolls",
+      "unit": "2 pack",
+      "price": 2.25,
+      "color": "#db9e50",
+      "departmentId": "bakery",
+      "model": "roll"
+    },
+    {
+      "id": "yogurt",
+      "name": "Plain yogurt",
+      "unit": "400 g",
+      "price": 2.1,
+      "color": "#9fb678",
+      "departmentId": "dairy",
+      "model": "yogurt"
+    }
+  ]
+}
