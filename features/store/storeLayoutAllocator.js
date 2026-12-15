@@ -1,11 +1,11 @@
-﻿/**
- * Dynamically allocates generic modular racks (from layout-express.json / layout.json)
- * to active root categories (departments) and active child categories (rack sections)
- * based on category product counts and available physical capacity.
+/**
+ * Dynamically allocates modular shelves and racks (gondola shelves, wall racks, wooden shelves)
+ * to active root categories (departments) and active child categories (shelf sections).
  *
+ * - Each department receives its own dedicated shelf/rack(s) of a consistent fixture type
+ *   (either wooden shelves OR metal shelves/racks) without mixing types inside a department.
  * - Does NOT exclude categories when showOnHome is false (only requires isActive !== false).
  * - Handles empty categories (count === 0) and direct products on parent categories (directCount > 0).
- * - Preserves stable rackId identifiers and Slot_* anchors without Blender re-export.
  */
 export function allocateRacksToCategories(categoryTree = [], fixtureObjects = []) {
   const activeRoots = (Array.isArray(categoryTree) ? categoryTree : [])
@@ -24,7 +24,18 @@ export function allocateRacksToCategories(categoryTree = [], fixtureObjects = []
     };
   }
 
-  // Compute effective demand per root category (include directCount + active children counts)
+  // Group fixtures by asset type so each department gets one cohesive shelf style (wooden OR metal shelf/rack)
+  const fixturesByType = new Map();
+  for (const f of shoppingFixtures) {
+    const typeKey = f.assetUrl || "default";
+    if (!fixturesByType.has(typeKey)) fixturesByType.set(typeKey, []);
+    fixturesByType.get(typeKey).push(f);
+  }
+  const typePools = [...fixturesByType.entries()].map(([assetUrl, list]) => ({
+    assetUrl,
+    available: [...list],
+  }));
+
   const rootEntries = activeRoots.map((root) => {
     const activeChildren = (root.children || [])
       .filter((ch) => ch && ch.isActive !== false)
@@ -57,78 +68,79 @@ export function allocateRacksToCategories(categoryTree = [], fixtureObjects = []
       root,
       sections,
       totalCount,
+      assignedType: null,
       allocatedRacks: [],
     };
   });
 
-  // Allocate at least 1 rack to each root if capacity allows, prioritizing non-empty categories first
-  const totalFixtures = shoppingFixtures.length;
-  const nonEmptyRoots = rootEntries.filter((e) => e.totalCount > 0);
-  const totalWeight = nonEmptyRoots.reduce((s, e) => s + e.totalCount, 0);
-
-  const countsByRoot = new Array(rootEntries.length).fill(0);
-  let remaining = totalFixtures;
-
-  // Step 1: guarantee 1 rack per root category while racks remain (non-empty first)
+  // Sort departments by product count (non-empty first) so each gets at least 1 dedicated shelf
   const orderedIndices = rootEntries
     .map((e, idx) => ({ idx, weight: e.totalCount }))
     .sort((a, b) => b.weight - a.weight)
     .map((x) => x.idx);
 
-  for (const idx of orderedIndices) {
-    if (remaining <= 0) break;
-    countsByRoot[idx] = 1;
-    remaining--;
-  }
-
-  // Step 2: distribute remaining racks proportionally by category product count
-  if (remaining > 0 && totalWeight > 0) {
-    const remainders = [];
-    let extraAssigned = 0;
-    for (let i = 0; i < rootEntries.length; i++) {
-      if (rootEntries[i].totalCount <= 0) continue;
-      const exact = (rootEntries[i].totalCount / totalWeight) * remaining;
-      const add = Math.floor(exact);
-      countsByRoot[i] += add;
-      extraAssigned += add;
-      remainders.push({ i, frac: exact - add });
-    }
-    let leftover = remaining - extraAssigned;
-    remainders.sort((a, b) => b.frac - a.frac);
-    for (let k = 0; k < leftover && remainders.length > 0; k++) {
-      countsByRoot[remainders[k % remainders.length].i] += 1;
-    }
-  } else if (remaining > 0) {
-    for (let k = 0; k < remaining; k++) {
-      countsByRoot[k % rootEntries.length] += 1;
-    }
-  }
-
-  // Assign concrete fixtures in spatial/layout order to each root & child section
   const rackAssignments = new Map();
-  let fixtureCursor = 0;
 
-  for (let i = 0; i < rootEntries.length; i++) {
-    const entry = rootEntries[i];
-    const rackCount = countsByRoot[i];
-    for (let r = 0; r < rackCount && fixtureCursor < totalFixtures; r++) {
-      const fixture = shoppingFixtures[fixtureCursor++];
-      const section = entry.sections[r % entry.sections.length];
-      const assignment = {
-        rackId: fixture.objectId,
-        fixtureDepartmentId: fixture.departmentId,
-        departmentId: entry.root.id,
-        departmentName: entry.root.name,
-        sectionId: section.id,
-        sectionName: section.name,
-        isDirectParent: section.isDirectParent,
-        isEmptyCategory: section.isEmpty,
-        position: fixture.position,
-      };
-      entry.allocatedRacks.push(assignment);
-      rackAssignments.set(fixture.objectId, assignment);
+  function assignFixtureToEntry(entry, fixture) {
+    const section = entry.sections[entry.allocatedRacks.length % entry.sections.length];
+    const assignment = {
+      rackId: fixture.objectId,
+      fixtureDepartmentId: fixture.departmentId,
+      fixtureAssetUrl: fixture.assetUrl,
+      departmentId: entry.root.id,
+      departmentName: entry.root.name,
+      sectionId: section.id,
+      sectionName: section.name,
+      isDirectParent: section.isDirectParent,
+      isEmptyCategory: section.isEmpty,
+      position: fixture.position,
+    };
+    entry.allocatedRacks.push(assignment);
+    rackAssignments.set(fixture.objectId, assignment);
+  }
+
+  // Pass 1: Give every department 1 dedicated shelf/rack, preferring a pool with available fixtures
+  let poolCursor = 0;
+  for (const idx of orderedIndices) {
+    const entry = rootEntries[idx];
+    const pool =
+      typePools.find((p, pIdx) => pIdx >= poolCursor && p.available.length > 0) ||
+      typePools.find((p) => p.available.length > 0);
+    if (!pool) break;
+    entry.assignedType = pool.assetUrl;
+    assignFixtureToEntry(entry, pool.available.shift());
+    poolCursor = (typePools.indexOf(pool) + 1) % typePools.length;
+  }
+
+  // Pass 2: Assign remaining shelves to departments of the SAME shelf type first (preserving 1 style per department)
+  let progressed = true;
+  while (progressed) {
+    progressed = false;
+    for (const idx of orderedIndices) {
+      const entry = rootEntries[idx];
+      if (entry.totalCount <= 0 && rootEntries.some((r) => r.totalCount > 0)) continue;
+      const samePool = typePools.find((p) => p.assetUrl === entry.assignedType && p.available.length > 0);
+      if (samePool) {
+        assignFixtureToEntry(entry, samePool.available.shift());
+        progressed = true;
+      }
     }
   }
+
+  // Pass 3: If any pool still has leftover shelves and no department of that type exists, assign to remaining departments
+  for (const pool of typePools) {
+    while (pool.available.length > 0) {
+      const target =
+        rootEntries.find((e) => e.allocatedRacks.length === 0) ||
+        rootEntries
+          .slice()
+          .sort((a, b) => a.allocatedRacks.length - b.allocatedRacks.length)[0];
+      if (!target) break;
+      assignFixtureToEntry(target, pool.available.shift());
+    }
+  }
+
+  const unassignedRacks = typePools.flatMap((p) => p.available.map((f) => f.objectId));
 
   return {
     departments: rootEntries.map((e) => ({
@@ -140,6 +152,6 @@ export function allocateRacksToCategories(categoryTree = [], fixtureObjects = []
       racks: e.allocatedRacks,
     })),
     rackAssignments,
-    unassignedRacks: shoppingFixtures.slice(fixtureCursor).map((f) => f.objectId),
+    unassignedRacks,
   };
 }

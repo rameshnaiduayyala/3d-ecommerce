@@ -466,11 +466,25 @@ export async function loadBlenderStore({
       for (const s of slots) {
         const assigned = rackAllocation.rackAssignments.get(s.rackId);
         const targetDeptId = assigned ? assigned.departmentId : origDeptId;
-        (remappedSlots[targetDeptId] ??= []).push({ ...s, departmentId: targetDeptId });
+        (remappedSlots[targetDeptId] ??= []).push({
+          ...s,
+          departmentId: targetDeptId,
+          sectionId: assigned?.sectionId || targetDeptId,
+        });
       }
     }
     for (const k of Object.keys(deptSlots)) delete deptSlots[k];
     Object.assign(deptSlots, remappedSlots);
+
+    deptCenters.clear();
+    for (const assigned of rackAllocation.rackAssignments.values()) {
+      if (!deptCenters.has(assigned.departmentId) && Array.isArray(assigned.position)) {
+        deptCenters.set(
+          assigned.departmentId,
+          new T.Vector3(assigned.position[0], 0, assigned.position[2] + 1.4),
+        );
+      }
+    }
   }
 
   // 3. Populate Products via Spatially Chunked InstancedMesh (5m x 5m chunks, LOD0/LOD1/LOD2) + Raycast Proxies
@@ -485,68 +499,6 @@ export async function loadBlenderStore({
   const chunkGroupRoot = new T.Group();
   chunkGroupRoot.name = "MarketLane_ProductChunks";
   set.add(chunkGroupRoot);
-
-  function extractSubMeshes(gltf) {
-    const subMeshes = [];
-    if (!gltf?.scene) return subMeshes;
-    gltf.scene.traverse((m) => {
-      if (m.isMesh) subMeshes.push(m);
-    });
-    return subMeshes;
-  }
-
-  function createSharedProductMaterials(subMeshes, meta, pkgTex, roughTex) {
-    const hasLabelMat = subMeshes.some((sm) => sm.material?.name === "Mat_ProdLabel");
-    return subMeshes.map((sm) => {
-      const mat = sm.material.clone();
-      const isLabel = !hasLabelMat || mat.name === "Mat_ProdLabel";
-      if (isLabel && pkgTex) {
-        mat.map = pkgTex;
-        mat.color.setHex(0xffffff);
-        if (roughTex) {
-          mat.roughnessMap = roughTex;
-          mat.roughness = 1.0;
-        }
-        tuneProductPbrMaterial(mat, meta, !!roughTex);
-        mat.needsUpdate = true;
-      } else if (!pkgTex && isLabel && mat.color && meta.tintColor) {
-        mat.color.lerp(new T.Color(meta.tintColor), 0.55);
-        tuneProductPbrMaterial(mat, meta, false);
-        mat.needsUpdate = true;
-      } else {
-        tuneProductPbrMaterial(mat, meta, false);
-        mat.needsUpdate = true;
-      }
-      return mat;
-    });
-  }
-
-  function buildChunkLodMeshes(subMeshes, sharedMats, placements, lodUrl, prodId, chunkGroup, visible, zeroInit = false) {
-    if (!subMeshes.length) return [];
-    return subMeshes.map((sm, idx) => {
-      const im = new T.InstancedMesh(sm.geometry, sharedMats[idx], placements.length);
-      im.userData.assetUrl = lodUrl;
-      im.userData.assetCategory = "product";
-      im.userData.productId = prodId;
-      im.castShadow = false;
-      im.receiveShadow = true;
-      im.frustumCulled = true;
-      im.visible = visible;
-      for (let i = 0; i < placements.length; i++) {
-        im.setMatrixAt(i, placements[i].matrix);
-      }
-      im.computeBoundingBox();
-      im.computeBoundingSphere();
-      if (zeroInit) {
-        for (let i = 0; i < placements.length; i++) {
-          im.setMatrixAt(i, ZERO_MATRIX);
-        }
-      }
-      im.instanceMatrix.needsUpdate = true;
-      chunkGroup.add(im);
-      return im;
-    });
-  }
 
   function getOrCreateChunk(cx, cz) {
     const key = `${cx},${cz}`;
@@ -584,16 +536,6 @@ export async function loadBlenderStore({
     physicalStockCount: 0,
     virtualReserveCount: 0,
   };
-
-  function countSubMeshTris(subMeshes) {
-    let total = 0;
-    for (const sm of subMeshes) {
-      const g = sm?.geometry;
-      if (!g) continue;
-      total += g.index ? Math.floor(g.index.count / 3) : Math.floor((g.attributes?.position?.count || 0) / 3);
-    }
-    return total;
-  }
 
   function consumeReserve(prodId) {
     if ((virtualReserve[prodId] || 0) > 0) {
@@ -1004,7 +946,7 @@ export async function loadBlenderStore({
       const mDeptId = deptSlots[dept.id]?.length ? dept.id : (DEPT_MAP[dept.id] || dept.id.toUpperCase());
       const slots = deptSlots[mDeptId] || [];
 
-      // Group slots by rackId + side (Front/Back) + shelf level so each shelf level stocks coherent products
+      // Group slots by rackId + side (Front/Back) + shelf level so each shelf stocks one coherent category
       const shelfGroups = new Map();
       for (const s of slots) {
         allSlotRecords.push(s);
@@ -1013,11 +955,32 @@ export async function loadBlenderStore({
         if (!shelfGroups.has(key)) shelfGroups.set(key, []);
         shelfGroups.get(key).push(s);
       }
+
+      // Group department products by their exact categoryId so each category owns dedicated shelves/racks
+      const productsByCat = new Map();
+      for (let pIdx = 0; pIdx < dept.products.length; pIdx++) {
+        const p = dept.products[pIdx];
+        const cid = p.categoryId || dept.id;
+        if (!productsByCat.has(cid)) productsByCat.set(cid, []);
+        productsByCat.get(cid).push(pIdx);
+      }
+      const catKeys = [...productsByCat.keys()];
+      const catProductCursors = Object.create(null);
       const groupKeys = [...shelfGroups.keys()];
       const prodSlots = Array.from({ length: dept.products.length }, () => []);
+
       groupKeys.forEach((key, gIdx) => {
-        const pIdx = gIdx % dept.products.length;
-        prodSlots[pIdx].push(...shelfGroups.get(key));
+        const groupSlots = shelfGroups.get(key);
+        const sectionId = groupSlots[0]?.sectionId;
+        const targetCat =
+          sectionId && productsByCat.has(sectionId)
+            ? sectionId
+            : catKeys[gIdx % catKeys.length];
+        const catProdIndices = productsByCat.get(targetCat) || [gIdx % dept.products.length];
+        const cursor = catProductCursors[targetCat] || 0;
+        const pIdx = catProdIndices[cursor % catProdIndices.length];
+        catProductCursors[targetCat] = cursor + 1;
+        prodSlots[pIdx].push(...groupSlots);
       });
 
       const rightVec = new T.Vector3();

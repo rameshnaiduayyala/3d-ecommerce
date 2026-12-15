@@ -45,7 +45,7 @@ export function parseGlbHeaderAndJson(filePath) {
 
 export function collectManifestGlbUrls() {
   const urls = new Set();
-  for (const sub of ["fixtures", "interactive"]) {
+  for (const sub of ["architecture", "fixtures", "interactive"]) {
     const dir = path.join(PUBLIC_DIR, "models", sub);
     for (const file of walkGlbs(dir)) {
       urls.add("/" + path.relative(PUBLIC_DIR, file).replaceAll("\\", "/"));

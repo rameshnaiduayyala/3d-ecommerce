@@ -38,16 +38,7 @@ export const ASSET_MANIFEST = {
   fixtures: {
     gondolaDouble: { url: "/models/fixtures/gondola-double.glb", type: "glb" },
     wallRack: { url: "/models/fixtures/wall-rack.glb", type: "glb" },
-    produceBinWood: { url: "/models/fixtures/produce-bin-wood.glb", type: "glb" },
-    produceStandAngled: { url: "/models/fixtures/produce-stand-angled.glb", type: "glb" },
     bakeryShelfWood: { url: "/models/fixtures/bakery-shelf-wood.glb", type: "glb" },
-    bakeryCounterGlass: { url: "/models/fixtures/bakery-counter-glass.glb", type: "glb" },
-    dairyFridge: { url: "/models/fixtures/dairy-fridge.glb", type: "glb" },
-    beverageChiller: { url: "/models/fixtures/beverage-chiller.glb", type: "glb" },
-    chestFreezer: { url: "/models/fixtures/chest-freezer.glb", type: "glb" },
-    endcapPromo: { url: "/models/fixtures/endcap-promo.glb", type: "glb" },
-    palletDisplay: { url: "/models/fixtures/pallet-display.glb", type: "glb" },
-    pegboardRack: { url: "/models/fixtures/pegboard-rack.glb", type: "glb" },
     checkoutCounter: { url: "/models/fixtures/checkout-counter.glb", type: "glb" },
   },
 };
