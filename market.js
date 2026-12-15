@@ -140,14 +140,16 @@ export function createMarket(host, ui, catalog) {
     shelfDebugGroup = null;
 
   const storeBounds = {
-    minX: -19.5,
-    maxX: 19.5,
-    minZ: -24.5,
-    maxZ: 34.5,
-    doorZMin: 24.5,
-    doorZMax: 25.2,
-    doorHalfWidth: 1.45,
+    minX: -5.85,
+    maxX: 5.85,
+    minZ: -7.85,
+    maxZ: 12.8,
+    doorZMin: 7.7,
+    doorZMax: 8.3,
+    doorHalfWidth: 1.15,
   };
+  let isExpressStore = true;
+  let trolleyStationPos = { x: 3.8, z: 9.2 };
 
   // Subtle outline box around currently targeted product
   const outlineBox = new T.LineSegments(
@@ -241,7 +243,7 @@ export function createMarket(host, ui, catalog) {
   }
 
   // Start outside the automatic sliding glass entrance doors on the exterior plaza
-  const rig = group(scene, ex, 0, 31.5);
+  const rig = group(scene, ex, 0, 10.5);
   rig.rotation.y = pi;
   const shopper = createShopper(rig);
   const { arms } = shopper;
@@ -268,6 +270,7 @@ export function createMarket(host, ui, catalog) {
   const urlParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
   const deptParam = urlParams ? urlParams.get("dept") : null;
   const densityParam = urlParams ? urlParams.get("density") : null;
+  const layoutParam = urlParams ? urlParams.get("layout") : null;
   const refCamParam = urlParams ? urlParams.get("refcam") : null;
   const departmentsFilter = deptParam
     ? deptParam.split(",").map((s) => s.trim().toUpperCase()).filter(Boolean)
@@ -287,11 +290,35 @@ export function createMarket(host, ui, catalog) {
     doorController,
     departmentsFilter,
     productDensity: densityParam || "MEDIUM",
+    layoutUrl: layoutParam === "large" ? "/models/layout.json" : "/models/layout-express.json",
     onProgress: (info) => ui.onLoadProgress?.(info),
     onShellReady: (shellInfo) => {
       ex = shellInfo.ex;
       ez = shellInfo.ez;
       updateDoors = shellInfo.updateDoors;
+      isExpressStore = !!shellInfo.isExpressStore;
+      if (shellInfo.trolleyStation) trolleyStationPos = shellInfo.trolleyStation;
+      if (isExpressStore) {
+        Object.assign(storeBounds, {
+          minX: -5.85,
+          maxX: 5.85,
+          minZ: -7.85,
+          maxZ: 12.8,
+          doorZMin: ez - 0.3,
+          doorZMax: ez + 0.3,
+          doorHalfWidth: 1.15,
+        });
+      } else {
+        Object.assign(storeBounds, {
+          minX: -19.5,
+          maxX: 19.5,
+          minZ: -24.5,
+          maxZ: 34.5,
+          doorZMin: 24.5,
+          doorZMax: 25.2,
+          doorHalfWidth: 1.45,
+        });
+      }
     },
     onTrolleyLoaded: (trolleyGltf, trolleyWheels, steerPivots = []) => {
       for (const ch of [...cart.children]) ch.visible = false;
@@ -542,6 +569,21 @@ export function createMarket(host, ui, catalog) {
       destinations.set(bay.department.id, v(bay.x, 0, bay.z + 1.6));
 
   function locationName() {
+    if (isExpressStore) {
+      if (rig.position.z > 8.6) return "Store entrance plaza";
+      if (rig.position.z > 6.8 && Math.abs(rig.position.x) < 2.2) return "Store entrance";
+      if (rig.position.z > 2.2 && rig.position.x < -1.5) return "Checkout lane";
+      if (rig.position.z < -5.2 && rig.position.x < 0.0) return "Dairy aisle";
+      if (rig.position.z < -5.2 && rig.position.x >= 0.0) return "Frozen Foods aisle";
+      if (rig.position.x > 1.8 && rig.position.z > 2.8) return "Produce aisle";
+      if (rig.position.x > 3.2 && rig.position.z > -1.0) return "Bakery aisle";
+      if (rig.position.x > 3.2) return "Beverages aisle";
+      if (rig.position.x < -3.2 && rig.position.z > -1.8) return "Household aisle";
+      if (rig.position.x < -3.2) return "Grocery aisle";
+      if (rig.position.x > 0.0 && rig.position.z > -4.2 && rig.position.z < 0.0) return "Snacks aisle";
+      if (rig.position.x <= 0.0 && rig.position.z > -4.2 && rig.position.z < 0.0) return "Grocery aisle";
+      return "Market floor";
+    }
     if (rig.position.z > 25.5) return "Store entrance plaza";
     if (rig.position.z > 22.0 && Math.abs(rig.position.x) < 4.5) return "Store entrance";
     if (rig.position.z > 18.0 && rig.position.x < -7.0) return "Checkout lanes";
@@ -1144,10 +1186,10 @@ export function createMarket(host, ui, catalog) {
         x: rig.position.x,
         z: rig.position.z,
         yaw: rig.rotation.y,
-        back: -25.0,
+        back: storeBounds.minZ,
         bounds: storeBounds,
         entrance: { x: ex, z: ez },
-        trolleyStation: { x: 6.9, z: 26.75 },
+        trolleyStation: trolleyStationPos,
         path: path.map((p) => ({ x: p.x, z: p.z })),
         departments: [...destinations.entries()].map(([id, vec]) => ({
           id,

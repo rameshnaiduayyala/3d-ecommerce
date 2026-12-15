@@ -64,6 +64,7 @@ export async function loadBlenderStore({
   doorController = null,
   departmentsFilter = null,
   productDensity = DEFAULT_PRODUCT_DENSITY,
+  layoutUrl = "/models/layout.json",
   onProgress,
   onShellReady,
   onTrolleyLoaded,
@@ -75,17 +76,22 @@ export async function loadBlenderStore({
 
   report(5, "Loading layout manifest & architectural shell...");
 
-  const [layoutData, productManifest, bakedMaps] = await Promise.all([
-    assets.loadJSON("/models/layout.json"),
+  const [layoutData, productManifest] = await Promise.all([
+    assets.loadJSON(layoutUrl),
     assets.loadJSON("/models/products/product-asset-manifest.json"),
-    loadBakedMaps(assets),
   ]);
 
   if (!layoutData?.objects?.length) {
-    const msg = "Missing or invalid /models/layout.json";
+    const msg = `Missing or invalid ${layoutUrl}`;
     report(100, "Failed to load layout", msg);
     return { error: msg };
   }
+
+  const isExpressStore = Boolean(layoutData.dimensions?.width && layoutData.dimensions.width <= 15);
+  const bakedMaps = await loadBakedMaps(
+    assets,
+    isExpressStore ? "/assets/lightmaps/lightmap-manifest-express.json" : "/assets/lightmaps/lightmap-manifest.json",
+  );
 
   // 1. Load 40m x 50m Architectural Shell
   const shellUrl = layoutData.shellAssetUrl || assets.manifest.architecture.shell.url;
@@ -143,6 +149,7 @@ export async function loadBlenderStore({
     rig.position.set(playerSpawnPos.x, 0, playerSpawnPos.z);
   }
 
+  const doorOpenDelta = isExpressStore ? 1.15 : 1.35;
   let doorOpenAmount = 0;
   if (doorController && doorLeft && doorRight) {
     doorController.registerDoor({
@@ -151,7 +158,7 @@ export async function loadBlenderStore({
       mesh: doorLeft,
       mode: "slide",
       axis: "x",
-      openDelta: -1.35,
+      openDelta: -doorOpenDelta,
       openSpeed: 6.5,
       closeSpeed: 4.5,
       autoProximity: 3.4,
@@ -162,7 +169,7 @@ export async function loadBlenderStore({
       mesh: doorRight,
       mode: "slide",
       axis: "x",
-      openDelta: 1.35,
+      openDelta: doorOpenDelta,
       openSpeed: 6.5,
       closeSpeed: 4.5,
       autoProximity: 3.4,
@@ -176,16 +183,21 @@ export async function loadBlenderStore({
     const dist = Math.hypot(pos.x - entrancePos.x, pos.z - entrancePos.z);
     const targetOpen = dist < 3.4 ? 1 : 0;
     doorOpenAmount += (targetOpen - doorOpenAmount) * Math.min(1, dt * 6.5);
-    if (doorLeft) doorLeft.position.x = doorLeftClosedX - doorOpenAmount * 1.35;
-    if (doorRight) doorRight.position.x = doorRightClosedX + doorOpenAmount * 1.35;
+    if (doorLeft) doorLeft.position.x = doorLeftClosedX - doorOpenAmount * doorOpenDelta;
+    if (doorRight) doorRight.position.x = doorRightClosedX + doorOpenAmount * doorOpenDelta;
     return doorOpenAmount > 0.75;
   }
+
+  const trolleyStation = layoutData.trolleyStation || { x: 6.9, z: 26.75 };
 
   onShellReady?.({
     ex: entrancePos.x,
     ez: entrancePos.z,
     updateDoors,
     playerSpawnPos,
+    dimensions: layoutData.dimensions || { width: 40, depth: 50, height: 5 },
+    trolleyStation,
+    isExpressStore,
   });
 
   // 2. Filter & Incrementally Load Department Fixtures (GROCERIES first, then rest)
@@ -1266,21 +1278,22 @@ export async function loadBlenderStore({
     trolleyGltf.position.set(0, 0, 0.42);
     onTrolleyLoaded?.(trolleyGltf, trolleyWheels, trolleySteerPivots);
 
-    // Populate Trolley_Station corral with 4 nested parked trolleys
+    // Populate Trolley_Station corral with parked trolleys
     const stationGroup = new T.Group();
     stationGroup.name = "Parked_Trolleys";
     set.add(stationGroup);
-    for (let i = 0; i < 4; i++) {
+    const parkedCount = isExpressStore ? 2 : 4;
+    for (let i = 0; i < parkedCount; i++) {
       const parked = await assets.cloneCachedGLB(trolleyUrl);
       if (!parked) break;
       parked.userData.assetUrl = trolleyUrl;
       parked.userData.assetCategory = "interactive";
       tuneSupermarketMaterials(parked);
       parked.name = `Parked_Trolley_${String(i + 1).padStart(2, "0")}`;
-      parked.position.set(6.9, 0, 26.0 + i * 0.46);
+      parked.position.set(trolleyStation.x, 0, trolleyStation.z - 0.5 + i * 0.46);
       stationGroup.add(parked);
     }
-    solid(6.9, 26.75, 1.2, 2.2);
+    solid(trolleyStation.x, trolleyStation.z, 1.2, isExpressStore ? 1.5 : 2.2);
   } else {
     const detail = assets.getLoadError?.(trolleyUrl);
     warnings.push(`Missing or invalid trolley GLB: ${trolleyUrl}${detail ? ` (${detail})` : ""}`);

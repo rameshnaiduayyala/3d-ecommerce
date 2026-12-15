@@ -45,17 +45,19 @@ export function parseGlbHeaderAndJson(filePath) {
 
 export function collectManifestGlbUrls() {
   const urls = new Set();
-  const layoutPath = path.join(PUBLIC_DIR, "models", "layout.json");
-  if (fs.existsSync(layoutPath)) {
-    const layout = JSON.parse(fs.readFileSync(layoutPath, "utf8"));
-    if (layout.shellAssetUrl) urls.add(layout.shellAssetUrl);
-    if (layout.interactiveAssets) {
-      for (const u of Object.values(layout.interactiveAssets)) {
-        if (typeof u === "string" && u.endsWith(".glb")) urls.add(u);
+  for (const layoutFile of ["layout.json", "layout-express.json"]) {
+    const layoutPath = path.join(PUBLIC_DIR, "models", layoutFile);
+    if (fs.existsSync(layoutPath)) {
+      const layout = JSON.parse(fs.readFileSync(layoutPath, "utf8"));
+      if (layout.shellAssetUrl) urls.add(layout.shellAssetUrl);
+      if (layout.interactiveAssets) {
+        for (const u of Object.values(layout.interactiveAssets)) {
+          if (typeof u === "string" && u.endsWith(".glb")) urls.add(u);
+        }
       }
-    }
-    for (const obj of layout.objects || []) {
-      if (obj.assetUrl) urls.add(obj.assetUrl);
+      for (const obj of layout.objects || []) {
+        if (obj.assetUrl) urls.add(obj.assetUrl);
+      }
     }
   }
 

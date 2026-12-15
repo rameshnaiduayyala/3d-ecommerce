@@ -65,7 +65,7 @@ export function tuneSupermarketMaterials(root, bakedMaps = null) {
   if (!root) return;
   root.traverse((obj) => {
     if (!obj.isMesh || !obj.material) return;
-    if(["Mat_PorcelainTile","Mat_ExteriorPavement"].includes(obj.material.name))finishFloor(obj,obj.material.name==="Mat_ExteriorPavement");
+    if(["Mat_PorcelainTile","Mat_CommercialFloor","Mat_ExteriorPavement"].includes(obj.material.name))finishFloor(obj,obj.material.name==="Mat_ExteriorPavement");
     // The exported canopy frame is a solid bevelled slab wrapped around the
     // glass. Keep its perimeter and let the existing pane show through.
     if(obj.name==="Entrance_Canopy_Frame"){
@@ -85,10 +85,10 @@ export function tuneSupermarketMaterials(root, bakedMaps = null) {
         mat.transparent=true;mat.opacity=name==="Mat_ArchitecturalGlass"?.105:.16;
         mat.color.set("#aecacd");mat.roughness=.13;mat.metalness=.08;mat.envMapIntensity=.7;
         mat.depthWrite=false;obj.castShadow=false;
-      } else if(name.startsWith("Mat_LED_")){
+      } else if(name.startsWith("Mat_LED_") || name === "Mat_LinearLED"){
         mat.emissiveIntensity=name.includes("Warm")?1.8:1.45;
-      } else if(name==="Mat_PorcelainTile" || name==="Mat_ExteriorPavement"){
-        if(name==="Mat_PorcelainTile" && obj.geometry?.attributes?.uv1){
+      } else if(name==="Mat_PorcelainTile" || name==="Mat_CommercialFloor" || name==="Mat_ExteriorPavement"){
+        if((name==="Mat_PorcelainTile" || name==="Mat_CommercialFloor") && obj.geometry?.attributes?.uv1){
           if(bakedMaps?.floorAO){
             mat.aoMap=bakedMaps.floorAO;
             mat.aoMapIntensity=bakedMaps.aoMapIntensity ?? 0.75;
@@ -170,9 +170,9 @@ export function applyGraphicsQuality(renderer, sun, quality = "auto", extras = {
   return tier;
 }
 
-export async function loadBakedMaps(assets) {
-  const manifest = await assets?.loadJSON?.("/assets/lightmaps/lightmap-manifest.json");
-  const entry = manifest?.assets?.Floor_PorcelainTiles;
+export async function loadBakedMaps(assets, manifestUrl = "/assets/lightmaps/lightmap-manifest.json") {
+  const manifest = await assets?.loadJSON?.(manifestUrl);
+  const entry = manifest?.assets?.Floor_PorcelainTiles || manifest?.assets?.Floor_Commercial;
   if (!entry) return null;
   const loader = new T.TextureLoader();
   const loadTex = (url, colorSpace) =>

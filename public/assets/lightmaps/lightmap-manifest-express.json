@@ -1,0 +1,13 @@
+{
+  "assets": {
+    "Floor_Commercial": {
+      "material": "Mat_CommercialFloor",
+      "uvChannel": 1,
+      "uvLayerName": "UVMap_Lightmap",
+      "aoMap": "/assets/lightmaps/express_floor_ao_1k.png",
+      "lightMap": "/assets/lightmaps/express_floor_lightmap_1k.png",
+      "aoMapIntensity": 0.75,
+      "lightMapIntensity": 0.85
+    }
+  }
+}
