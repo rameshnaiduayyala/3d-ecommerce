@@ -1,241 +1,296 @@
 import * as T from "three";
 
-/**
- * Lightweight Web Audio procedural & distance-aware supermarket ambience engine.
- * Starts strictly on first user gesture and requires zero external audio files.
- */
+const clamp01 = (value) => Math.max(0, Math.min(1, Number(value) || 0));
+
+/** Small, file-free soundscape that starts only after a shopper gesture. */
 export function createStoreAudio(cam) {
   let listener = null;
-
   let ctx = null;
   let master = null;
   let sfxBus = null;
   let musicBus = null;
-  let ambientGain = null;
+  let insideBus = null;
+  let outsideBus = null;
   let rollGain = null;
-  let muted = false;
+  let noiseBuffer = null;
   let started = false;
+  let disposed = false;
+  let muted = false;
+  let inside = false;
+  let checkoutDistance = Infinity;
   let sfxVolume = 0.7;
   let musicVolume = 0.25;
-  let insideFactor = 0.45;
+  let stepToggle = false;
+  let lastDoorTime = -Infinity;
+  let lastStepTime = -Infinity;
+  let lastRollTarget = 0;
+  let ambienceTimer = null;
   let musicTimer = null;
-  let stepToggle = 0;
+  const loops = [];
 
   function applyGains() {
-    if (!ctx || !master) return;
+    if (!ctx) return;
     const now = ctx.currentTime;
-    master.gain.setTargetAtTime(muted ? 0 : 0.65, now, 0.05);
-    if (sfxBus) sfxBus.gain.setTargetAtTime(sfxVolume, now, 0.05);
-    if (musicBus) musicBus.gain.setTargetAtTime(musicVolume * 0.14, now, 0.08);
-    if (ambientGain) ambientGain.gain.setTargetAtTime(0.028 * insideFactor, now, 0.2);
+    master.gain.setTargetAtTime(muted || document.hidden ? 0 : 0.68, now, 0.04);
+    sfxBus.gain.setTargetAtTime(sfxVolume, now, 0.04);
+    musicBus.gain.setTargetAtTime(musicVolume * (inside ? 1 : 0.03), now, 0.1);
+    insideBus.gain.setTargetAtTime(inside ? 1 : 0.025, now, 0.5);
+    outsideBus.gain.setTargetAtTime(inside ? 0.035 : 1, now, 0.5);
+  }
+
+  function makeNoiseBuffer() {
+    const buffer = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    return buffer;
+  }
+
+  function loopNoise(output, type, frequency, q, volume) {
+    const source = ctx.createBufferSource();
+    source.buffer = noiseBuffer;
+    source.loop = true;
+    const filter = ctx.createBiquadFilter();
+    filter.type = type;
+    filter.frequency.value = frequency;
+    filter.Q.value = q;
+    const gain = ctx.createGain();
+    gain.gain.value = volume;
+    source.connect(filter).connect(gain).connect(output);
+    source.start();
+    loops.push(source);
+    return gain;
+  }
+
+  function loopHum(output, frequency, volume) {
+    const oscillator = ctx.createOscillator();
+    oscillator.type = "sine";
+    oscillator.frequency.value = frequency;
+    const gain = ctx.createGain();
+    gain.gain.value = volume;
+    oscillator.connect(gain).connect(output);
+    oscillator.start();
+    loops.push(oscillator);
+  }
+
+  function tone(frequency, duration, volume, type = "sine", delay = 0, output = sfxBus) {
+    if (!started || muted || sfxVolume <= 0.01 || !ctx) return;
+    const at = ctx.currentTime + delay;
+    const oscillator = ctx.createOscillator();
+    oscillator.type = type;
+    oscillator.frequency.setValueAtTime(frequency, at);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.linearRampToValueAtTime(volume, at + Math.min(0.008, duration / 3));
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + duration);
+    oscillator.connect(gain).connect(output);
+    oscillator.onended = () => { oscillator.disconnect(); gain.disconnect(); };
+    oscillator.start(at);
+    oscillator.stop(at + duration + 0.01);
+  }
+
+  function noiseBurst({ duration = 0.12, volume = 0.05, frequency = 500, type = "bandpass", q = 0.8, delay = 0, output = sfxBus } = {}) {
+    if (!started || muted || sfxVolume <= 0.01 || !ctx) return;
+    const at = ctx.currentTime + delay;
+    const source = ctx.createBufferSource();
+    source.buffer = noiseBuffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = type;
+    filter.frequency.value = frequency;
+    filter.Q.value = q;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.linearRampToValueAtTime(volume, at + Math.min(0.018, duration / 3));
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + duration);
+    source.connect(filter).connect(gain).connect(output);
+    source.onended = () => { source.disconnect(); filter.disconnect(); gain.disconnect(); };
+    source.start(at, Math.random() * 1.5);
+    source.stop(at + duration + 0.01);
+  }
+
+  function playScanner(volume = 0.11, output = sfxBus) {
+    tone(1460, 0.085, volume, "square", 0, output);
+    tone(1730, 0.055, volume * 0.35, "sine", 0.018, output);
+  }
+
+  function scheduleDistantCheckout() {
+    if (disposed) return;
+    if (started && inside && !muted && checkoutDistance < 18) {
+      const distanceGain = Math.max(0.12, 1 - checkoutDistance / 20);
+      playScanner(0.018 * distanceGain, insideBus);
+      if (Math.random() < 0.22) {
+        noiseBurst({ duration: 0.07, volume: 0.012 * distanceGain, frequency: 800, delay: 0.24, output: insideBus });
+      }
+    }
+    ambienceTimer = setTimeout(scheduleDistantCheckout, 5500 + Math.random() * 10500);
   }
 
   function scheduleMusicPad() {
-    if (!ctx || !musicBus || muted || musicVolume <= 0.01) return;
+    if (!started || muted || musicVolume <= 0.01 || document.hidden) return;
     const chords = [
-      [261.63, 329.63, 392.0, 493.88], // Cmaj7
-      [220.0, 261.63, 329.63, 392.0],  // Am7
-      [174.61, 220.0, 261.63, 329.63], // Fmaj7
-      [196.0, 246.94, 293.66, 392.0],  // G6
+      [174.61, 220.0, 261.63],
+      [196.0, 246.94, 293.66],
+      [164.81, 220.0, 261.63],
+      [174.61, 220.0, 293.66],
     ];
-    const chord = chords[Math.floor(ctx.currentTime / 6) % chords.length];
-    const now = ctx.currentTime;
-    for (const freq of chord) {
-      const osc = ctx.createOscillator();
-      const g = ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(freq, now);
-      g.gain.setValueAtTime(0.0001, now);
-      g.gain.linearRampToValueAtTime(0.18, now + 1.6);
-      g.gain.linearRampToValueAtTime(0.0001, now + 5.8);
-      osc.connect(g);
-      g.connect(musicBus);
-      osc.start(now);
-      osc.stop(now + 5.9);
+    const chord = chords[Math.floor(ctx.currentTime / 8) % chords.length];
+    const at = ctx.currentTime;
+    for (const frequency of chord) {
+      const oscillator = ctx.createOscillator();
+      oscillator.type = "sine";
+      oscillator.frequency.value = frequency;
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, at);
+      gain.gain.linearRampToValueAtTime(0.012, at + 1.6);
+      gain.gain.linearRampToValueAtTime(0.0001, at + 7.6);
+      oscillator.connect(gain).connect(musicBus);
+      oscillator.onended = () => { oscillator.disconnect(); gain.disconnect(); };
+      oscillator.start(at);
+      oscillator.stop(at + 7.7);
     }
   }
 
   function ensureStarted() {
+    if (disposed) return;
     if (started) {
-      if (ctx?.state === "suspended") ctx.resume().catch(() => {});
+      if (ctx.state === "suspended") ctx.resume().catch(() => {});
       return;
     }
     try {
-      if (!listener && typeof window !== "undefined") {
-        listener = new T.AudioListener();
-        cam?.add?.(listener);
-      }
-      ctx = listener?.context;
-      if (!ctx) return;
+      listener = new T.AudioListener();
+      cam?.add?.(listener);
+      ctx = listener.context;
       if (ctx.state === "suspended") ctx.resume().catch(() => {});
-
       master = ctx.createGain();
-      master.gain.value = muted ? 0 : 0.65;
-      master.connect(ctx.destination);
-
       sfxBus = ctx.createGain();
-      sfxBus.gain.value = sfxVolume;
-      sfxBus.connect(master);
-
       musicBus = ctx.createGain();
-      musicBus.gain.value = musicVolume * 0.14;
-      const musicFilter = ctx.createBiquadFilter();
-      musicFilter.type = "lowpass";
-      musicFilter.frequency.value = 900;
-      musicFilter.connect(musicBus);
+      insideBus = ctx.createGain();
+      outsideBus = ctx.createGain();
+      master.connect(ctx.destination);
+      sfxBus.connect(master);
       musicBus.connect(master);
+      insideBus.connect(sfxBus);
+      outsideBus.connect(sfxBus);
+      noiseBuffer = makeNoiseBuffer();
 
-      // Quiet commercial air-conditioning airflow + subtle 64Hz hum
-      const hvacBufSize = ctx.sampleRate * 2;
-      const hvacBuf = ctx.createBuffer(1, hvacBufSize, ctx.sampleRate);
-      const hvacData = hvacBuf.getChannelData(0);
-      let lastOut = 0;
-      for (let i = 0; i < hvacBufSize; i++) {
-        const white = Math.random() * 2 - 1;
-        lastOut = (lastOut + 0.04 * white) / 1.04;
-        hvacData[i] = lastOut * 2.2;
-      }
-      const hvacSrc = ctx.createBufferSource();
-      hvacSrc.buffer = hvacBuf;
-      hvacSrc.loop = true;
-      const hvacFilter = ctx.createBiquadFilter();
-      hvacFilter.type = "lowpass";
-      hvacFilter.frequency.value = 320;
-      ambientGain = ctx.createGain();
-      ambientGain.gain.value = 0.028 * insideFactor;
-      hvacSrc.connect(hvacFilter);
-      hvacFilter.connect(ambientGain);
-      ambientGain.connect(sfxBus);
-      hvacSrc.start();
-
-      // Trolley wheel rolling noise
-      const rollBufSize = ctx.sampleRate * 1.5;
-      const rollBuf = ctx.createBuffer(1, rollBufSize, ctx.sampleRate);
-      const rollData = rollBuf.getChannelData(0);
-      for (let i = 0; i < rollBufSize; i++) rollData[i] = Math.random() * 2 - 1;
-      const rollSrc = ctx.createBufferSource();
-      rollSrc.buffer = rollBuf;
-      rollSrc.loop = true;
-      const rollFilter = ctx.createBiquadFilter();
-      rollFilter.type = "bandpass";
-      rollFilter.frequency.value = 240;
-      rollFilter.Q.value = 1.6;
-      rollGain = ctx.createGain();
-      rollGain.gain.value = 0;
-      rollSrc.connect(rollFilter);
-      rollFilter.connect(rollGain);
-      rollGain.connect(sfxBus);
-      rollSrc.start();
+      // Air-conditioning, refrigerator motor, and low indistinct shop activity.
+      loopNoise(insideBus, "lowpass", 260, 0.5, 0.05);
+      const murmur = loopNoise(insideBus, "bandpass", 680, 0.45, 0.018);
+      const murmurLfo = ctx.createOscillator();
+      murmurLfo.frequency.value = 0.21;
+      const murmurDepth = ctx.createGain();
+      murmurDepth.gain.value = 0.008;
+      murmurLfo.connect(murmurDepth).connect(murmur.gain);
+      murmurLfo.start();
+      loops.push(murmurLfo);
+      loopHum(insideBus, 58, 0.006);
+      loopHum(insideBus, 116, 0.002);
+      // Open-air plaza ambience outside the entrance.
+      loopNoise(outsideBus, "lowpass", 520, 0.5, 0.04);
+      // Rolling wheels are a separate loop so they stop with movement.
+      rollGain = loopNoise(sfxBus, "bandpass", 420, 0.85, 0);
 
       started = true;
+      applyGains();
       scheduleMusicPad();
-      musicTimer = setInterval(scheduleMusicPad, 5600);
+      musicTimer = setInterval(scheduleMusicPad, 7800);
+      ambienceTimer = setTimeout(scheduleDistantCheckout, 6000 + Math.random() * 6000);
+      document.addEventListener("visibilitychange", applyGains);
     } catch {
-      // AudioContext unavailable in headless/restricted environments
+      // Audio can be unavailable in headless browsers or restricted contexts.
+      if (ambienceTimer) clearTimeout(ambienceTimer);
+      if (musicTimer) clearInterval(musicTimer);
+      for (const source of loops.splice(0)) {
+        try { source.stop(); } catch { /* already stopped */ }
+        source.disconnect();
+      }
+      master?.disconnect();
+      listener?.gain?.disconnect();
+      if (listener) cam?.remove?.(listener);
+      listener = null;
+      ctx = null;
+      master = null;
+      started = false;
     }
-  }
-
-  function tone(freq, duration = 0.11, volume = 0.14, type = "sine") {
-    if (muted || !ctx || !sfxBus || sfxVolume <= 0.01) return;
-    const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const g = ctx.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(freq, now);
-    g.gain.setValueAtTime(volume, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + duration);
-    osc.connect(g);
-    g.connect(sfxBus);
-    osc.start(now);
-    osc.stop(now + duration);
   }
 
   function playPickup() {
     ensureStarted();
-    tone(587.33, 0.08, 0.11, "triangle");
-    setTimeout(() => tone(880, 0.1, 0.09, "triangle"), 55);
+    noiseBurst({ duration: 0.12, volume: 0.07, frequency: 1150 });
+    tone(155, 0.085, 0.045, "sine", 0.055);
   }
 
   function playReturn() {
     ensureStarted();
-    tone(740, 0.07, 0.08, "triangle");
-    setTimeout(() => tone(523.25, 0.09, 0.07, "triangle"), 50);
+    noiseBurst({ duration: 0.1, volume: 0.045, frequency: 900 });
+    tone(125, 0.085, 0.055, "sine", 0.035);
   }
 
-  function playClick() {
-    ensureStarted();
-    tone(980, 0.025, 0.08, "sine", 0);
+  function playDoor(distance = 0) {
+    if (!started || !ctx || ctx.currentTime - lastDoorTime < 0.65) return;
+    lastDoorTime = ctx.currentTime;
+    const gain = Math.max(0.15, 1 - distance / 14);
+    noiseBurst({ duration: 0.33, volume: 0.05 * gain, frequency: 650, q: 0.5 });
+    tone(880, 0.1, 0.055 * gain, "sine", 0.06);
+    tone(1175, 0.14, 0.04 * gain, "sine", 0.13);
   }
 
-  function playSuccess() {
-    ensureStarted();
-    tone(523.25, 0.08, 0.14, "triangle", 0);
-    tone(659.25, 0.08, 0.14, "triangle", 0.06);
-    tone(783.99, 0.12, 0.14, "triangle", 0.12);
+  function dispose() {
+    disposed = true;
+    if (ambienceTimer) clearTimeout(ambienceTimer);
+    if (musicTimer) clearInterval(musicTimer);
+    document.removeEventListener("visibilitychange", applyGains);
+    for (const source of loops) {
+      try { source.stop(); } catch { /* already stopped */ }
+      source.disconnect();
+    }
+    master?.disconnect();
+    listener?.gain?.disconnect();
+    if (listener) cam?.remove?.(listener);
   }
 
   return {
     unlock: ensureStarted,
-    setEnvironment({ inside = true } = {}) {
-      insideFactor = inside ? 1.0 : 0.42;
-      if (ambientGain && ctx) {
-        ambientGain.gain.setTargetAtTime(0.028 * insideFactor, ctx.currentTime, 0.25);
-      }
+    setEnvironment({ inside: nextInside = false, checkoutDistance: nextDistance = Infinity } = {}) {
+      const changed = inside !== nextInside;
+      inside = nextInside;
+      checkoutDistance = nextDistance;
+      if (changed && started) applyGains();
     },
     setMoving(isMoving, speedNorm = 1) {
       if (!rollGain || !ctx) return;
-      const target = isMoving && !muted ? Math.min(0.045, 0.02 + 0.025 * speedNorm) : 0;
-      rollGain.gain.setTargetAtTime(target, ctx.currentTime, 0.08);
+      const target = isMoving ? 0.025 + 0.018 * clamp01(speedNorm) : 0;
+      if (Math.abs(target - lastRollTarget) < 0.003) return;
+      lastRollTarget = target;
+      rollGain.gain.cancelScheduledValues(ctx.currentTime);
+      rollGain.gain.setTargetAtTime(target, ctx.currentTime, 0.07);
     },
     playFootstep(speedNorm = 0.7) {
-      if (muted || !started || !ctx || !sfxBus || sfxVolume <= 0.01) return;
-      stepToggle = 1 - stepToggle;
-      const freq = stepToggle ? 118 : 132;
-      tone(freq, 0.045, 0.028 * Math.max(0.4, Math.min(1, speedNorm)), "triangle");
+      if (!started || !ctx || ctx.currentTime - lastStepTime < 0.24) return;
+      lastStepTime = ctx.currentTime;
+      stepToggle = !stepToggle;
+      const strength = Math.max(0.4, clamp01(speedNorm));
+      noiseBurst({ duration: 0.09, volume: 0.095 * strength, frequency: inside ? 190 : 125, q: 0.7 });
+      tone(stepToggle ? 92 : 104, 0.065, 0.018 * strength);
     },
     playPickup,
     playPick: playPickup,
     playReturn,
-    playClick,
-    playSuccess,
-    playDoor(distance = 0) {
+    playDoor,
+    playScanner: () => { ensureStarted(); playScanner(); },
+    playClick() {
       ensureStarted();
-      if (muted || !ctx || !sfxBus) return;
-      const atten = Math.max(0.2, 1 - distance / 14);
-      tone(523.25, 0.07, 0.12 * atten, "triangle", 0);
-      tone(659.25, 0.11, 0.10 * atten, "triangle", 0.06);
-      tone(150, 0.22, 0.08 * atten, "sine", 0.02);
+      noiseBurst({ duration: 0.025, volume: 0.045, frequency: 1700, q: 1.2 });
     },
-    setMuted(next) {
-      muted = !!next;
-      applyGains();
+    playSuccess() {
+      ensureStarted();
+      tone(523.25, 0.12, 0.09, "triangle");
+      tone(659.25, 0.12, 0.09, "triangle", 0.1);
+      tone(783.99, 0.18, 0.09, "triangle", 0.2);
     },
-    setSfxVolume(val) {
-      sfxVolume = Math.max(0, Math.min(1, Number(val) ?? 0.7));
-      applyGains();
-    },
-    setMusicVolume(val) {
-      musicVolume = Math.max(0, Math.min(1, Number(val) ?? 0.25));
-      applyGains();
-    },
-    getVolumes() {
-      function playClick() {
-    ensureStarted();
-    tone(980, 0.025, 0.08, "sine", 0);
-  }
-
-  function playSuccess() {
-    ensureStarted();
-    tone(523.25, 0.08, 0.14, "triangle", 0);
-    tone(659.25, 0.08, 0.14, "triangle", 0.06);
-    tone(783.99, 0.12, 0.14, "triangle", 0.12);
-  }
-
-  return { muted, sfxVolume, musicVolume, started };
-    },
-    dispose() {
-      if (musicTimer) clearInterval(musicTimer);
-      if (listener) cam?.remove?.(listener);
-    },
+    setMuted(next) { muted = !!next; if (started) applyGains(); },
+    setSfxVolume(value) { sfxVolume = clamp01(value); if (started) applyGains(); },
+    setMusicVolume(value) { musicVolume = clamp01(value); if (started) applyGains(); },
+    getVolumes: () => ({ muted, sfxVolume, musicVolume, started }),
+    dispose,
   };
 }

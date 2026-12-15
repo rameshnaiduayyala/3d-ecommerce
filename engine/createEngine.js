@@ -437,14 +437,20 @@ export function createEngine(host, ui, catalog) {
       if (focused && !job) collect(focused);
       else if (focusedDoor) doorController.toggleDoor(focusedDoor);
       else if (focusedBanner) activateBanner(focusedBanner);
-      else if (focusedMonitor) ui.onOpenCart?.();
+      else if (focusedMonitor) {
+        audio.playClick();
+        ui.onOpenCart?.();
+      }
     },
     inspect: () => {
       if (!paused && !job) {
         if (focused) ui.onOpenInspector?.(focused);
         else if (focusedDoor) doorController.toggleDoor(focusedDoor);
         else if (focusedBanner) activateBanner(focusedBanner);
-        else if (focusedMonitor) ui.onOpenCart?.();
+        else if (focusedMonitor) {
+          audio.playClick();
+          ui.onOpenCart?.();
+        }
       }
     },
     cancelRoute: () => {
@@ -553,7 +559,13 @@ export function createEngine(host, ui, catalog) {
       audio.playDoor(Math.hypot(rig.position.x - ex, rig.position.z - ez));
     }
     doorsHaveClearance = doorsOpen || rig.position.z < ez - 0.35;
-    audio.setEnvironment({ inside: rig.position.z < ez });
+    const checkoutPoint = checkouts[0]?.point;
+    audio.setEnvironment({
+      inside: rig.position.z < ez,
+      checkoutDistance: checkoutPoint
+        ? Math.hypot(rig.position.x - checkoutPoint.x, rig.position.z - checkoutPoint.z)
+        : Infinity,
+    });
 
     if (!paused) {
       input.update(dt);
@@ -801,6 +813,7 @@ export function createEngine(host, ui, catalog) {
       const i = physical.findIndex((p) => p.id === id);
       if (i >= 0) {
         const [removed] = physical.splice(i, 1);
+        audio.playReturn();
         const animationIndex=pickupAnims.findIndex(a=>a.mesh===removed.mesh);
         if(animationIndex>=0)pickupAnims.splice(animationIndex,1);
         const start=removed.mesh.getWorldPosition(new T.Vector3());
