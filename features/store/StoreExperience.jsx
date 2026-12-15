@@ -297,6 +297,11 @@ function ShoppingSession({ catalog, storeSettings = null, categoryTree = [] }) {
                 )}
                 <div>Main: {renderDebug.calls} calls | {renderDebug.triangles?.toLocaleString?.() ?? renderDebug.triangles} tris</div>
                 <div>Textures: {renderDebug.textures} | Geos: {renderDebug.geometries}</div>
+                {renderDebug.pickDebug && (
+                  <div>
+                    Pick: c={renderDebug.chunkStats?.pickStats?.candidateChunks ?? 0} m={renderDebug.chunkStats?.pickStats?.candidateMeshes ?? 0} hit={renderDebug.pickDebug.hitId || "none"} d={renderDebug.pickDebug.dist ?? "—"}
+                  </div>
+                )}
               </div>
             )}
           </div>

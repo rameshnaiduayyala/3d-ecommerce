@@ -408,6 +408,7 @@ export function createEngine(host, ui, catalog) {
   let focusedDoor = null;
   let focusedBanner = null;
   let focusedMonitor = null;
+  let lastPickDebug = { hitId: null, doorBlocked: false, dist: null };
   const _tmpPickCamPos = new T.Vector3();
   const _tmpApproachDir = new T.Vector3();
   let frame = 0;
@@ -583,7 +584,15 @@ export function createEngine(host, ui, catalog) {
       rig.position,
       Math.max(MOVEMENT_CONFIG.reachDistance, 6.0),
     );
-    if (hit?.placement && (!hit.placement.doorGroupId || doorController.isGroupAccessible(hit.placement.doorGroupId))) {
+    const doorAccessible = !hit?.placement?.doorGroupId || doorController.isGroupAccessible(hit.placement.doorGroupId);
+    lastPickDebug = {
+      hitId: hit?.placement?.id || null,
+      doorBlocked: Boolean(hit?.placement && !doorAccessible),
+      dist: hit ? Number(hit.distance.toFixed(2)) : null,
+      pointerX: Number(input.pointer.x.toFixed(2)),
+      pointerY: Number(input.pointer.y.toFixed(2)),
+    };
+    if (hit?.placement && doorAccessible) {
       const pl = hit.placement;
       if (focused !== pl.id) {
         focused = pl.id;
@@ -1067,6 +1076,7 @@ export function createEngine(host, ui, catalog) {
     getRenderDebug: () => ({
       ...perfMonitor.getSnapshot(renderer, lighting),
       chunkStats: getChunkStats(),
+      pickDebug: lastPickDebug,
       stockSummary: getStockSummary(),
       fallbacks: assets.getFallbacks(),
     }),
