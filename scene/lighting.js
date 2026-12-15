@@ -206,6 +206,8 @@ export async function setupCinematicLighting({ renderer, scene, assets, quality 
   renderer.toneMapping = T.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
   renderer.outputColorSpace = T.SRGBColorSpace;
+  // Render shadow map once per frame (prevents GTAOPass's override render from duplicating shadow passes)
+  renderer.shadowMap.autoUpdate = false;
 
   let envTarget = null;
   let outdoorEnvTarget = null;
@@ -364,9 +366,12 @@ export async function setupCinematicLighting({ renderer, scene, assets, quality 
       renderer.getSize(sizeVec);
       const w = Math.max(1, sizeVec.x);
       const h = Math.max(1, sizeVec.y);
+      const maxSamples = renderer.capabilities.isWebGL2
+        ? Math.min(4, renderer.capabilities.maxSamples || 2)
+        : 0;
       const rt = new T.WebGLRenderTarget(w, h, {
         type: T.HalfFloatType,
-        samples: renderer.capabilities.isWebGL2 ? 2 : 0,
+        samples: activeTier === "ultra" ? maxSamples : Math.min(2, maxSamples),
       });
       composer = new EffectComposer(renderer, rt);
       composer.setPixelRatio(renderer.getPixelRatio());
@@ -380,13 +385,13 @@ export async function setupCinematicLighting({ renderer, scene, assets, quality 
         distanceExponent: 1.5,
         thickness: 1.0,
         scale: 1.0,
-        samples: activeTier === "ultra" ? 8 : 6,
+        samples: activeTier === "ultra" ? 8 : 4,
       }, {
-        rings: 1,
-        samples: 4,
+        rings: activeTier === "ultra" ? 2 : 1,
+        samples: activeTier === "ultra" ? 12 : 8,
       });
       gtaoPass.output = GTAOPass.OUTPUT.Default;
-      gtaoPass.blendIntensity = 0.42;
+      gtaoPass.blendIntensity = activeTier === "ultra" ? 0.44 : 0.38;
       const origGtaoSetSize = gtaoPass.setSize.bind(gtaoPass);
       gtaoPass.setSize = (gw, gh) => {
         origGtaoSetSize(
@@ -425,7 +430,12 @@ export async function setupCinematicLighting({ renderer, scene, assets, quality 
     const usePost = (tier === "high" || tier === "ultra") && !postFailed;
     if (gtaoPass) {
       gtaoPass.enabled = featureOverrides.gtao !== null ? featureOverrides.gtao : usePost;
-      gtaoPass.updateGtaoMaterial({ samples: tier === "ultra" ? 8 : 6 });
+      gtaoPass.blendIntensity = tier === "ultra" ? 0.44 : 0.38;
+      gtaoPass.updateGtaoMaterial({ samples: tier === "ultra" ? 8 : 4 });
+      gtaoPass.updatePdMaterial({
+        rings: tier === "ultra" ? 2 : 1,
+        samples: tier === "ultra" ? 12 : 8,
+      });
     }
     if (bloomPass) {
       bloomPass.enabled = featureOverrides.bloom !== null ? featureOverrides.bloom : tier === "ultra";
@@ -570,6 +580,9 @@ export async function setupCinematicLighting({ renderer, scene, assets, quality 
       const prevAutoReset = renderer.info.autoReset;
       renderer.info.autoReset = false;
       renderer.info.reset();
+      if (renderer.shadowMap.enabled) {
+        renderer.shadowMap.needsUpdate = true;
+      }
 
       const anyPostOverride =
         featureOverrides.gtao === true ||

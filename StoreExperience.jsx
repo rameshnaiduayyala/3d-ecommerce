@@ -342,8 +342,9 @@ function ShoppingSession({ catalog }) {
                 <div style={{ borderTop: "1px solid rgba(255,255,255,0.15)", paddingTop: 6, fontSize: 11, opacity: 0.9 }}>
                   <div>Mode: {String(renderDebug.selectedMode || quality).toUpperCase()} → {String(renderDebug.activeTier || "").toUpperCase()}</div>
                   <div>FPS: {renderDebug.fps} ({renderDebug.frameMs}ms{renderDebug.gpuMs != null ? ` | GPU ${renderDebug.gpuMs}ms` : ""})</div>
-                  <div>Main: {renderDebug.calls} calls | {renderDebug.triangles?.toLocaleString?.() ?? renderDebug.triangles} tris</div>
-                  <div>Shadow: {renderDebug.shadowCalls ?? 0} calls | {(renderDebug.shadowTriangles ?? 0).toLocaleString()} tris</div>
+                  <div>Main: {renderDebug.calls} calls | {renderDebug.triangles?.toLocaleString?.() ?? renderDebug.triangles} tris{renderDebug.passMs ? ` (${renderDebug.passMs.main?.toFixed?.(1) ?? 0}ms)` : ""}</div>
+                  <div>Shadow: {renderDebug.shadowCalls ?? 0} calls | {(renderDebug.shadowTriangles ?? 0).toLocaleString()} tris{renderDebug.passMs ? ` (${renderDebug.passMs.shadow?.toFixed?.(1) ?? 0}ms)` : ""}</div>
+                  <div>GTAO: {renderDebug.gtaoCalls ?? 0} calls | {(renderDebug.gtaoTriangles ?? 0).toLocaleString()} tris{renderDebug.passMs ? ` (${renderDebug.passMs.gtao?.toFixed?.(1) ?? 0}ms)` : ""}</div>
                   <div>Post: {renderDebug.postCalls ?? 0} calls | {(renderDebug.postTriangles ?? 0).toLocaleString()} tris</div>
                   <div>Lights: {renderDebug.activeLights} | Shadow: {renderDebug.shadows ? renderDebug.shadowMapSize : "off"}</div>
                   <div>Textures: {renderDebug.textures} | Geos: {renderDebug.geometries}</div>

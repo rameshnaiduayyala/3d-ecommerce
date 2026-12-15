@@ -17,9 +17,9 @@ const DEPT_MAP = {
 
 export const SPATIAL_CHUNK_CONFIG = {
   chunkSize: 5.0,
-  lod0Dist: 4.5,
-  lod1Dist: 13.0,
-  hysteresis: 0.8,
+  lod0Dist: 2.4,
+  lod1Dist: 9.0,
+  hysteresis: 0.6,
 };
 
 /**
