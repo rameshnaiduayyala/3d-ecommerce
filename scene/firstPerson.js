@@ -4,7 +4,7 @@ const keys = {
   ShiftLeft: "sprint", ShiftRight: "sprint",
 };
 
-export function firstPersonControls(canvas, { canMove, interact, cancelRoute, onCapture, onCaptureError }) {
+export function firstPersonControls(canvas, { canMove, interact, cancelRoute, onCapture, onCaptureError, allowJump = false }) {
   const keyboard = new Set(), touch = new Set();
   const events = new AbortController(), options = {signal: events.signal};
   let turn = 0, pitch = -.17, crouched = false, jump = false, drag = null, lastMouse = null;
@@ -84,7 +84,7 @@ export function firstPersonControls(canvas, { canMove, interact, cancelRoute, on
       e.preventDefault();if(!e.repeat)interact();
     } else if(e.code==="KeyC"){
       if(!e.repeat){cancelRoute();crouched=!crouched;}
-    } else if(e.code==="Space" && !e.target.closest?.("button,a")){
+    } else if(allowJump && e.code==="Space" && !e.target.closest?.("button,a")){
       e.preventDefault();if(!e.repeat){cancelRoute();jump=true;crouched=false;}
     } else if(e.code==="KeyQ" || e.code==="KeyR")look(e.code==="KeyQ"?-22:22,0);
   }, options);

@@ -1,11 +1,60 @@
-import React from "react";
+import React, { useState } from "react";
 import { money } from "../catalog.js";
 import { Icon } from "./Icon.jsx";
-export function Directory({ departments, images, visit, collect, busy }) {
+
+export function Directory({ departments, images, visit, collect, inspect, busy }) {
+  const [query, setQuery] = useState("");
+  const [deptFilter, setDeptFilter] = useState("all");
+
+  const q = query.trim().toLowerCase();
+  const visibleDepartments = departments
+    .filter((d) => deptFilter === "all" || d.id === deptFilter)
+    .map((d) => ({
+      ...d,
+      products: d.products.filter(
+        (p) =>
+          !q ||
+          p.name.toLowerCase().includes(q) ||
+          d.name.toLowerCase().includes(q) ||
+          p.unit.toLowerCase().includes(q),
+      ),
+    }))
+    .filter((d) => !q || d.products.length > 0);
+
   return (
     <>
-      {!departments.length && <p>No departments are available yet.</p>}
-      {departments.map((d) => (
+      <div className="directoryTools">
+        <input
+          type="search"
+          className="searchInput"
+          placeholder="Search products or departments…"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          aria-label="Search products"
+        />
+        <div className="deptPills">
+          <button
+            className={deptFilter === "all" ? "pill active" : "pill"}
+            onClick={() => setDeptFilter("all")}
+          >
+            All ({departments.length})
+          </button>
+          {departments.map((d) => (
+            <button
+              key={d.id}
+              className={deptFilter === d.id ? "pill active" : "pill"}
+              onClick={() => setDeptFilter(d.id)}
+            >
+              {d.name}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {!visibleDepartments.length && (
+        <p>No matching products or departments found.</p>
+      )}
+      {visibleDepartments.map((d) => (
         <section className="department" key={d.id}>
           <header>
             <h3>{d.name}</h3>
@@ -23,6 +72,16 @@ export function Directory({ departments, images, visit, collect, busy }) {
                   {p.unit} · {money(p.price)}
                 </small>
               </div>
+              {inspect && (
+                <button
+                  disabled={busy}
+                  aria-label={"Inspect " + p.name}
+                  title="Inspect 3D product"
+                  onClick={() => inspect(p.id)}
+                >
+                  3D
+                </button>
+              )}
               <button
                 disabled={busy}
                 aria-label={"Collect " + p.name}

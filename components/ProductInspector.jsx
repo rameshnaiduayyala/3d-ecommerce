@@ -1,0 +1,122 @@
+import React, { useEffect, useRef } from "react";
+import * as T from "three";
+import { stock } from "../scene/models.js";
+import { money } from "../catalog.js";
+
+export function ProductInspector({ product, department, onAdd, busy }) {
+  const mountRef = useRef(null);
+
+  useEffect(() => {
+    const el = mountRef.current;
+    if (!el || !product) return;
+
+    const renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+    renderer.setSize(el.clientWidth || 320, el.clientHeight || 240);
+    renderer.toneMapping = T.ACESFilmicToneMapping;
+    el.innerHTML = "";
+    el.append(renderer.domElement);
+
+    const scene = new T.Scene();
+    scene.add(new T.HemisphereLight(0xfff9ee, 0x7c8a78, 2.2));
+    const key = new T.DirectionalLight(0xfff2db, 2.4);
+    key.position.set(1.8, 2.6, 2.4);
+    scene.add(key);
+
+    const cam = new T.PerspectiveCamera(42, (el.clientWidth || 320) / (el.clientHeight || 240), 0.05, 20);
+    let dist = 0.88;
+    let rotY = 0.45;
+    let rotX = 0.22;
+
+    const pivot = new T.Group();
+    const mesh = stock(pivot, product, 0, -0.18, 0, 1.0);
+    scene.add(pivot);
+
+    let dragging = false;
+    let lastX = 0;
+    let lastY = 0;
+    const dom = renderer.domElement;
+
+    const onDown = (e) => {
+      dragging = true;
+      lastX = e.clientX;
+      lastY = e.clientY;
+    };
+    const onMove = (e) => {
+      if (!dragging) return;
+      rotY += (e.clientX - lastX) * 0.012;
+      rotX = Math.max(-0.8, Math.min(0.8, rotX + (e.clientY - lastY) * 0.01));
+      lastX = e.clientX;
+      lastY = e.clientY;
+    };
+    const onUp = () => {
+      dragging = false;
+    };
+    const onWheel = (e) => {
+      e.preventDefault();
+      dist = Math.max(0.5, Math.min(1.5, dist + e.deltaY * 0.001));
+    };
+
+    dom.addEventListener("pointerdown", onDown);
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    dom.addEventListener("wheel", onWheel, { passive: false });
+
+    let frame = 0;
+    const renderLoop = () => {
+      if (!dragging) rotY += 0.006;
+      pivot.rotation.set(rotX, rotY, 0);
+      cam.position.set(0, 0.05, dist);
+      cam.lookAt(0, 0, 0);
+      renderer.render(scene, cam);
+      frame = requestAnimationFrame(renderLoop);
+    };
+    frame = requestAnimationFrame(renderLoop);
+
+    return () => {
+      cancelAnimationFrame(frame);
+      dom.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      dom.removeEventListener("wheel", onWheel);
+      renderer.dispose();
+      mesh.clear?.();
+    };
+  }, [product]);
+
+  if (!product) return null;
+  const dimsText = product.dims
+    ? `${Math.round(product.dims[0] * 100)} × ${Math.round(product.dims[1] * 100)} × ${Math.round(product.dims[2] * 100)} cm`
+    : "Standard shelf pack";
+
+  return (
+    <div className="inspector">
+      <div className="inspectorCanvas" ref={mountRef} title="Drag to rotate · Scroll to zoom" />
+      <p className="inspectorHint">Drag to rotate 360° · Scroll to zoom</p>
+      <div className="inspectorMeta">
+        <div>
+          <small>{department?.name || "Department"}</small>
+          <h3>{product.name}</h3>
+        </div>
+        <strong className="inspectorPrice">{money(product.price)}</strong>
+      </div>
+      <dl className="inspectorSpecs">
+        <div>
+          <dt>Pack size</dt>
+          <dd>{product.unit || "1 unit"}</dd>
+        </div>
+        <div>
+          <dt>Dimensions</dt>
+          <dd>{dimsText}</dd>
+        </div>
+        <div>
+          <dt>Barcode</dt>
+          <dd>{product.barcode}</dd>
+        </div>
+      </dl>
+      <button className="action" disabled={busy} onClick={() => onAdd(product.id)}>
+        Add to trolley · {money(product.price)}
+      </button>
+    </div>
+  );
+}

@@ -1,7 +1,9 @@
 import React from "react";
 import { Icon } from "./Icon.jsx";
 import { TouchPad } from "./TouchPad.jsx";
+import { MiniMap } from "./MiniMap.jsx";
 import { money } from "../catalog.js";
+
 export function StoreHUD({
   count,
   total,
@@ -15,6 +17,13 @@ export function StoreHUD({
   panel,
   world,
   location,
+  cameraMode,
+  onToggleCamera,
+  quality,
+  onCycleQuality,
+  muted,
+  onToggleMute,
+  onInspectProduct,
 }) {
   return (
     <>
@@ -27,10 +36,31 @@ export function StoreHUD({
             <strong>
               Market Lane<span>.</span>
             </strong>
-            <small>VIRTUAL MARKET</small>
+            <small>VIRTUAL SUPERMARKET</small>
           </div>
         </div>
         <div className="toolbar">
+          <button
+            className="glass"
+            onClick={onToggleCamera}
+            title="Switch First-Person / Third-Person (V)"
+          >
+            {cameraMode === "tpp" ? "3rd Person" : "1st Person"}
+          </button>
+          <button
+            className="glass"
+            onClick={onCycleQuality}
+            title="Graphics Quality"
+          >
+            GFX: {quality.toUpperCase()}
+          </button>
+          <button
+            className="glass"
+            onClick={onToggleMute}
+            title={muted ? "Unmute Store Audio" : "Mute Store Audio"}
+          >
+            {muted ? "Muted" : "Audio"}
+          </button>
           <button
             className="cartButton"
             onClick={() => open("trolley")}
@@ -58,9 +88,17 @@ export function StoreHUD({
         </div>
       )}
       {product && !panel && (
-        <button className="context" onClick={() => world.current?.interact()}>
-          <kbd>F</kbd> Collect {product.name} <b>{money(product.price)}</b>
-        </button>
+        <div className="contextGroup">
+          <button className="context" onClick={() => world.current?.interact()}>
+            <kbd>F</kbd> Collect {product.name} <b>{money(product.price)}</b>
+          </button>
+          <button
+            className="context inspectBtn"
+            onClick={() => onInspectProduct(product.id)}
+          >
+            <kbd>I</kbd> Inspect 3D
+          </button>
+        </div>
       )}
       <div className="hudBottom">
         <section className="location">
@@ -69,7 +107,7 @@ export function StoreHUD({
           </small>
           <h1>{location}</h1>
           <button className="directory" onClick={() => open("directory")}>
-            <Icon n="guide" /> Aisle guide <Icon n="arrow" />
+            <Icon n="guide" /> Search &amp; Aisles <Icon n="arrow" />
           </button>
         </section>
         <div className="bindings">
@@ -82,13 +120,20 @@ export function StoreHUD({
           </span>
           <i />
           <span>
+            <kbd>V</kbd> Camera
+          </span>
+          <i />
+          <span>
             <kbd>E</kbd> Collect
           </span>
         </div>
         <TouchPad world={world} />
-        <button className="help glass" onClick={() => open("controls")}>
-          <Icon n="help" /> Controls
-        </button>
+        <div className="hudRight">
+          <MiniMap world={world} />
+          <button className="help glass" onClick={() => open("controls")}>
+            <Icon n="help" /> Controls
+          </button>
+        </div>
       </div>
     </>
   );

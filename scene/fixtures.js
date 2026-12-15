@@ -1,122 +1,154 @@
-import { box, label, stock } from "./models.js";
-const pine = "#c59359",
-  edge = "#986a42",
-  green = "#355d49";
-// The fixture supplies its shelf heights and depth. Product identity belongs to the catalog.
-export function createShelf(
+import { box, stock, label } from "./models.js";
+
+function shelfUnit({
   set,
-  { x, z, width, levels, depth, fixture, name },
-) {
-  const cold = fixture === "chiller",
-    frame = cold ? green : edge,
-    board = cold ? "#c9d5c5" : pine;
-  const top = levels.at(-1) + 0.55;
-  box(
-    set,
-    cold ? "#486859" : "#ae8b64",
-    x,
-    top / 2,
-    z - depth * 0.44,
-    width,
-    top,
-    0.12,
-  );
-  box(set, frame, x, 0.12, z, width, 0.23, depth);
-  for (const side of [-1, 1]) {
-    const end = x + side * (width / 2 - 0.04);
-    box(set, frame, end, top / 2, z - depth * 0.44, 0.085, top, 0.12);
-    if (fixture === "wood")
-      box(set, edge, end, top * 0.4, z + depth * 0.43, 0.075, top * 0.8, 0.075);
-    if (cold) box(set, green, end, top / 2, z, 0.12, top, depth);
-  }
+  solid,
+  x,
+  z,
+  w,
+  d,
+  levels,
+  frame,
+  board,
+  backColor,
+  doubleSided = false,
+}) {
+  solid(x, z, w, d);
+  for (const sx of [-w / 2 + 0.04, w / 2 - 0.04])
+    box(set, frame, x + sx, 0.96, z, 0.055, 1.92, d);
+  box(set, frame, x, 0.06, z, w, 0.12, d);
+  box(set, backColor, x, 0.97, z - (doubleSided ? 0 : d / 2 - 0.03), w - 0.06, 1.84, 0.045);
   for (const y of levels) {
-    box(set, board, x, y, z, width, 0.105, depth);
-    box(
-      set,
-      cold ? "#698278" : fixture === "wood" ? "#e6c491" : green,
-      x,
-      y,
-      z + depth / 2,
-      width,
-      0.08,
-      0.04,
-    );
+    box(set, board, x, y, z, w - 0.05, 0.048, d);
+    // Price-tag rail strip
+    box(set, "#2b4d3c", x, y - 0.005, z + d / 2 + 0.006, w - 0.06, 0.028, 0.012);
   }
-  box(set, green, x, top + 0.05, z - depth * 0.42, width, 0.24, 0.13);
+}
+
+function produceBins({ set, solid, x, z, w, d }) {
+  solid(x, z, w, d);
+  const wood = "#c7935b",
+    dark = "#8e6238";
+  box(set, dark, x, 0.34, z, w - 0.08, 0.68, d - 0.08);
+  box(set, wood, x, 0.72, z, w, 0.12, d);
+  box(set, "#4d3c28", x, 0.79, z, w - 0.12, 0.04, d - 0.12);
+}
+
+function freezerIsland({ set, solid, x, z, w, d }) {
+  solid(x, z, w, d);
+  box(set, "#dce3e0", x, 0.45, z, w, 0.9, d);
+  box(set, "#2d4c3e", x, 0.14, z, w + 0.02, 0.16, d + 0.02);
+  // Frosted glass top rim & interior ice tray
+  box(set, "#bfe1e6", x, 0.91, z, w - 0.1, 0.04, d - 0.1);
+  box(set, "#eef7fa", x, 0.78, z, w - 0.14, 0.08, d - 0.14);
+}
+
+function chillerCabinet({ set, solid, x, z, w, d, levels }) {
+  solid(x, z, w, d);
+  box(set, "#dce3df", x, 1.05, z, w, 2.1, d);
+  box(set, "#f0f7f8", x, 1.04, z + 0.04, w - 0.12, 1.85, d - 0.08);
+  box(set, "#2d5140", x, 2.04, z + d / 2 + 0.02, w, 0.16, 0.06);
+  for (const y of levels) {
+    box(set, "#cfe0e2", x, y, z + 0.04, w - 0.14, 0.036, d - 0.1);
+  }
+}
+
+export function furnishBay({ set, solid, identify }, bay) {
+  const { department, products, x, z, width: w, number } = bay;
+  const fixture = department.fixture;
+  const d = fixture === "bins" || fixture === "freezer" ? 0.92 : 0.76;
+
+  let levels = [0.42, 0.9, 1.38];
+  if (fixture === "bins") {
+    produceBins({ set, solid, x, z, w, d });
+    levels = [0.81];
+  } else if (fixture === "freezer") {
+    freezerIsland({ set, solid, x, z, w, d });
+    levels = [0.82];
+  } else if (fixture === "chiller") {
+    chillerCabinet({ set, solid, x, z, w, d, levels });
+  } else if (fixture === "wood") {
+    shelfUnit({
+      set,
+      solid,
+      x,
+      z,
+      w,
+      d,
+      levels,
+      frame: "#7b5635",
+      board: "#c69258",
+      backColor: "#ab7a47",
+    });
+  } else if (fixture === "gondola") {
+    shelfUnit({
+      set,
+      solid,
+      x,
+      z,
+      w,
+      d,
+      levels,
+      frame: "#3e4d46",
+      board: "#eae5d6",
+      backColor: "#d5d1c3",
+      doubleSided: true,
+    });
+  } else {
+    shelfUnit({
+      set,
+      solid,
+      x,
+      z,
+      w,
+      d,
+      levels,
+      frame: "#375a47",
+      board: "#d8c19e",
+      backColor: "#e6ddca",
+    });
+  }
+
+  // Promotional end-cap pedestal on the inner aisle end
+  const endX = x + (x < 0 ? w / 2 + 0.36 : -w / 2 - 0.36);
+  box(set, "#2b4d3c", endX, 0.45, z, 0.56, 0.9, 0.62);
+  box(set, "#e6a05b", endX, 0.92, z, 0.6, 0.05, 0.66);
+  solid(endX, z, 0.6, 0.66);
+
   label(
     set,
-    name.toUpperCase(),
+    "AISLE " + number + " · " + department.name.toUpperCase(),
     x,
-    top + 0.05,
-    z - depth * 0.42 + 0.07,
-    width * 0.78,
-    0.17,
+    fixture === "bins" || fixture === "freezer" ? 1.15 : 2.15,
+    z + d / 2 + 0.03,
+    Math.min(w - 0.3, 2.8),
+    0.26,
+    "#1f4232",
+    "#fff6de",
   );
-}
-export function createCrateStand(set, { x, z, width, name }) {
-  box(set, edge, x, 0.46, z, width, 0.88, 1.42);
-  for (let i = 0; i < 17; i++)
-    box(
-      set,
-      i % 3 ? pine : "#b38351",
-      x - width / 2 + ((i + 0.5) * width) / 17,
-      0.46,
-      z + 0.72,
-      width / 17 - 0.02,
-      0.8,
-      0.045,
-    );
-  for (const side of [-1, 1])
-    box(set, pine, x, 0.93, z + side * 0.72, width + 0.04, 0.16, 0.08);
-  for (let i = 0; i <= 4; i++)
-    box(set, pine, x - width / 2 + (i * width) / 4, 1.02, z, 0.05, 0.18, 1.4);
-  label(set, name.toUpperCase(), x, 0.52, z + 0.75, width * 0.61, 0.33);
-}
-export function furnishBay({ set, solid, identify }, bay) {
-  const { x, z, width, products, department } = bay,
-    { name, fixture } = department;
-  const bins = fixture === "bins",
-    depth = bins ? 1.48 : fixture === "chiller" ? 1.2 : 1.05;
-  const levels = bins
-    ? [0.9]
-    : fixture === "chiller"
-      ? [0.28, 0.95, 1.62]
-      : [0.22, 0.82, 1.42];
-  solid(x, z, width, depth);
-  if (bins) createCrateStand(set, { x, z, width, name });
-  else createShelf(set, { x, z, width, levels, depth, fixture, name });
-  const facing = width / Math.max(products.length, 1);
-  products.forEach((product, index) => {
-    const center = x - width / 2 + facing * (index + 0.5),
-      columns = Math.max(
-        1,
-        Math.floor(facing / (product.model === "bread" ? 0.49 : 0.33)),
-      );
+
+  if (!products.length) return;
+  const facing = (w - 0.24) / Math.max(1, products.length);
+  products.forEach((product, idx) => {
+    const center = x - (w - 0.24) / 2 + (idx + 0.5) * facing;
     for (const y of levels) {
-      for (let col = 0; col < columns; col++) {
-        const xx = center - facing / 2 + ((col + 0.5) * facing) / columns;
-        for (let row = 0; row < (bins ? 4 : 2); row++)
-          stock(
-            set,
-            product,
-            xx,
-            y + 0.066,
-            z + (bins ? 0.46 : 0.23) - row * 0.31,
-            0.88,
-          );
+      const cols = Math.max(2, Math.floor(facing / 0.34));
+      for (let c = 0; c < cols; c++) {
+        const px = center - ((cols - 1) * 0.28) / 2 + c * 0.28;
+        stock(set, product, px, y + 0.025, z + 0.14, 0.72);
+        if (d > 0.7) stock(set, product, px, y + 0.025, z - 0.12, 0.72);
       }
-      if (!bins)
-        label(
-          set,
-          product.price.toFixed(2),
-          center,
-          y,
-          z + depth / 2 + 0.024,
-          0.21,
-          0.07,
-          "#fff2c9",
-          "#304530",
-        );
+      label(
+        set,
+        product.name.slice(0, 14) + "  $" + product.price.toFixed(2),
+        center,
+        y - 0.005,
+        z + d / 2 + 0.015,
+        Math.min(facing - 0.06, 0.85),
+        0.068,
+        "#fff7e2",
+        "#1f372a",
+      );
     }
     const height = levels.at(-1) + 0.55;
     identify(
@@ -124,10 +156,10 @@ export function furnishBay({ set, solid, identify }, bay) {
       center,
       height / 2,
       z,
-      facing * 0.99,
+      facing * 0.98,
       height,
-      depth + 0.04,
-      [center, z + depth / 2 + 0.94],
+      d + 0.06,
+      [center, z + d / 2 + 0.98],
     );
   });
 }

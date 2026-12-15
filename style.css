@@ -491,3 +491,177 @@ dialog::backdrop {
   background: #f1eddf;
   color: #284734;
 }
+
+.contextGroup {
+  position: absolute;
+  left: 50%;
+  bottom: clamp(92px, 14vh, 130px);
+  transform: translateX(-50%);
+  display: flex;
+  gap: 8px;
+  pointer-events: auto;
+}
+.contextGroup .context {
+  position: static;
+  transform: none;
+}
+.inspectBtn {
+  background: #1b362bd9;
+  color: #f6eed9;
+}
+.hudRight {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+}
+.minimap {
+  background: #152b23d9;
+  border: 1px solid #ffffff36;
+  border-radius: 11px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  pointer-events: auto;
+  backdrop-filter: blur(8px);
+}
+.minimap canvas {
+  border-radius: 6px;
+  cursor: pointer;
+  display: block;
+}
+.minimap span {
+  font: 700 9px/1 "Courier New", monospace;
+  letter-spacing: 1.6px;
+  color: #dfecce;
+}
+.directoryTools {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.searchInput {
+  width: 100%;
+  padding: 10px 13px;
+  border-radius: 9px;
+  border: 1px solid #2847343b;
+  background: #fffdf6;
+  color: #1f3328;
+  font: inherit;
+}
+.deptPills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pill {
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: #e7e1ce;
+  color: #263f31;
+  font-size: 12px;
+  font-weight: 600;
+}
+.pill.active {
+  background: #234a39;
+  color: #fff6de;
+}
+.inspector {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.inspectorCanvas {
+  width: 100%;
+  height: 230px;
+  border-radius: 12px;
+  background: radial-gradient(circle at 50% 45%, #edf1e6, #cfd8ca);
+  cursor: grab;
+  overflow: hidden;
+}
+.inspectorCanvas:active {
+  cursor: grabbing;
+}
+.inspectorHint {
+  margin: 0;
+  text-align: center;
+  font-size: 12px;
+  opacity: 0.72;
+}
+.inspectorMeta {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+}
+.inspectorMeta h3 {
+  margin: 2px 0 0;
+}
+.inspectorPrice {
+  font-size: 20px;
+}
+.inspectorSpecs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 0;
+  padding: 10px;
+  border-radius: 9px;
+  background: #ede7d6;
+}
+.inspectorSpecs dt {
+  font-size: 11px;
+  opacity: 0.7;
+}
+.inspectorSpecs dd {
+  margin: 2px 0 0;
+  font-weight: 650;
+  font-size: 13px;
+}
+.checkoutActions {
+  display: flex;
+  gap: 8px;
+}
+.checkoutActions .action {
+  flex: 1;
+}
+.action.secondary {
+  background: #e5decb;
+  color: #233b2d;
+}
+.scannerBox {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.scannerList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.scanRow {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #ede7d6;
+  font-size: 13px;
+}
+.scanRow.scanned {
+  background: #d9ebd8;
+}
+.scanRow small {
+  font-family: "Courier New", monospace;
+  opacity: 0.75;
+}
+@media (max-width: 720px) {
+  .minimap {
+    display: none;
+  }
+}

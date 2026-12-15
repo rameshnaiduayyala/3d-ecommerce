@@ -1,7 +1,16 @@
 import React from "react";
 import { money } from "../catalog.js";
 import { Icon } from "./Icon.jsx";
-export function Trolley({ goods, basket, images, busy, remove, checkout }) {
+
+export function Trolley({
+  goods,
+  basket,
+  images,
+  busy,
+  remove,
+  checkout,
+  counterCheckout,
+}) {
   const items = goods.filter((p) => basket.includes(p.id));
   const total = basket.reduce(
     (s, id) => s + goods.find((p) => p.id === id).price,
@@ -36,13 +45,22 @@ export function Trolley({ goods, basket, images, busy, remove, checkout }) {
       <div className="subtotal">
         Subtotal <b>{money(total)}</b>
       </div>
-      <button
-        className="action"
-        disabled={!items.length || busy}
-        onClick={checkout}
-      >
-        Checkout <Icon n="arrow" />
-      </button>
+      <div className="checkoutActions">
+        <button
+          className="action"
+          disabled={!items.length || busy}
+          onClick={counterCheckout}
+        >
+          Scan at Counter <Icon n="arrow" />
+        </button>
+        <button
+          className="action secondary"
+          disabled={!items.length || busy}
+          onClick={checkout}
+        >
+          Quick Checkout
+        </button>
+      </div>
     </>
   );
 }

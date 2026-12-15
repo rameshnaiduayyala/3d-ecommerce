@@ -18,12 +18,19 @@ function records(rows, kind, normalize) {
     });
   });
 }
+const VALID_FIXTURES = [
+  "bins",
+  "wood",
+  "chiller",
+  "shelf",
+  "freezer",
+  "gondola",
+  "promo",
+];
 export function parseCatalog(data) {
   const departments = records(data?.departments, "departments", (d) => ({
     ...d,
-    fixture: ["bins", "wood", "chiller", "shelf"].includes(d.fixture)
-      ? d.fixture
-      : "shelf",
+    fixture: VALID_FIXTURES.includes(d.fixture) ? d.fixture : "shelf",
   }));
   const byDepartment = new Map(departments.map((d) => [d.id, []]));
   const products = records(data?.products, "products", (p) => {
@@ -35,6 +42,11 @@ export function parseCatalog(data) {
       ...p,
       model: typeof p.model === "string" ? p.model : "box",
       unit: typeof p.unit === "string" ? p.unit : "",
+      dims: Array.isArray(p.dims) && p.dims.length === 3 ? p.dims : null,
+      barcode:
+        typeof p.barcode === "string"
+          ? p.barcode
+          : "890" + String(Math.abs(p.id.split("").reduce((a, c) => a * 31 + c.charCodeAt(0), 7)) % 1000000000).padStart(9, "0"),
     };
     byDepartment.get(p.departmentId).push(product);
     return product;

@@ -7,8 +7,9 @@ const geo = {
   tube: new T.CylinderGeometry(0.5, 0.5, 1, 16),
   cone: new T.ConeGeometry(0.5, 1, 12),
 };
-const clay = new T.MeshStandardMaterial({ roughness: 0.8 });
-// Grain follows the fixtures and the speckled finish follows each floor tile.
+const clay = new T.MeshStandardMaterial({ roughness: 0.62, metalness: 0.04, envMapIntensity: 0.9 });
+// Grain follows the fixtures, speckled terrazzo finish follows floor tiles,
+// and subtle contact AO darkens lower shelf/floor seams.
 clay.onBeforeCompile = (shader) => {
   shader.vertexShader =
     "varying vec3 fixturePoint;\n" +
@@ -25,7 +26,15 @@ clay.onBeforeCompile = (shader) => {
  float timber=step(diffuseColor.g*1.22,diffuseColor.r)*step(diffuseColor.b*1.65,diffuseColor.g);
  float fleck=fract(sin(dot(floor(fixturePoint.xz*150.0),vec2(12.9898,78.233)))*43758.545);
  diffuseColor.rgb*=1.0+grain*.054*timber;
- if(fixturePoint.y<.001 && fixturePoint.y>-.09)diffuseColor.rgb*=.955+.055*fleck;
+ if(fixturePoint.y<.001 && fixturePoint.y>-.09)diffuseColor.rgb*=.94+.065*fleck;
+ float ao=smoothstep(-0.02,0.22,fixturePoint.y);
+ diffuseColor.rgb*=mix(0.88,1.0,ao);
+ `,
+    )
+    .replace(
+      "#include <roughnessmap_fragment>",
+      `#include <roughnessmap_fragment>
+ if(fixturePoint.y<.001 && fixturePoint.y>-.09)roughnessFactor=0.22;
  `,
     );
 };
@@ -128,9 +137,20 @@ function stock(p, product, x, y, z, s = 1) {
   const g = group(p, x, y, z);
   g.scale.setScalar(s);
   g.userData.stockId = product.id;
-  if (!["tomato", "orange", "roll", "bread", "milk", "yogurt"].includes(id))
+  if (!["tomato", "orange", "roll", "bread", "milk", "yogurt", "tub", "bottle", "bag"].includes(id))
     printedPackage(g, product);
-  else if (id === "tomato" || id === "orange") {
+  else if (id === "bottle") {
+    const col = product.color || "#3a788b";
+    tube(g, col, 0, 0.16, 0, 0.17, 0.32, 0.17);
+    tube(g, col, 0, 0.36, 0, 0.08, 0.1, 0.08);
+    tube(g, "#f2efe4", 0, 0.43, 0, 0.086, 0.04, 0.086);
+    tube(g, "#fff8e8", 0, 0.17, 0, 0.174, 0.14, 0.174);
+  } else if (id === "bag") {
+    const col = product.color || "#c95b3c";
+    box(g, col, 0, 0.21, 0, 0.28, 0.4, 0.11);
+    box(g, "#f5ecd7", 0, 0.22, 0.058, 0.22, 0.22, 0.008);
+    box(g, col, 0, 0.42, 0, 0.29, 0.025, 0.03);
+  } else if (id === "tomato" || id === "orange") {
     const tom = id === "tomato";
     ball(
       g,

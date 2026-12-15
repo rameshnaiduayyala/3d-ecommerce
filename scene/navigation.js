@@ -2,10 +2,10 @@ import { v } from "./models.js";
 export function createNavigation({ layout, ex, blocks }) {
   function pointClear(x, z, r) {
     if (
-      x < -5.89 + r ||
-      x > 5.93 - r ||
-      z < layout.back + 0.09 + r ||
-      z > 5.82 - r
+      x < -7.25 + r ||
+      x > 7.25 - r ||
+      z < layout.back + 0.12 + r ||
+      z > 12.2 - r
     )
       return false;
     if (z > 4.06 - r && z < 4.52 + r && Math.abs(x - ex) > 1.24 - r)

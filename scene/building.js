@@ -5,18 +5,34 @@ import { createEntrance } from "./entrance.js";
 import { furnishBay } from "./fixtures.js";
 import { solidWall } from "./walls.js";
 import { furnishInterior } from "./interior.js";
+
 export function buildStore({ set, scene, solid, targets, hits, layout }) {
   const { extension, back, bays } = layout;
   tiledFloor(set, layout);
-  solidWall(set, { x: 0, z: back - 0.08, length: 12.3 });
+
+  // Back wall
+  solidWall(set, { x: 0, z: back - 0.08, length: 15.2, height: 4.1 });
+  // Left wall with daylight windows
   solidWall(set, {
-    x: -6.06,
+    x: -7.52,
     z: -extension / 2,
-    length: 8.25 + extension,
+    length: 8.6 + extension,
     angle: Math.PI / 2,
+    height: 4.1,
     windows: true,
   });
-  label(set, "MARKET  LANE", -0.8, 2.71, back + 0.12, 4.65, 0.62);
+  // Right wall
+  solidWall(set, {
+    x: 7.52,
+    z: -extension / 2,
+    length: 8.6 + extension,
+    angle: -Math.PI / 2,
+    height: 4.1,
+    windows: true,
+  });
+
+  label(set, "MARKET  LANE", -0.8, 3.05, back + 0.14, 5.2, 0.65, "#1f4232", "#fff6de");
+
   function identify(id, x, y, z, w, h, d, approach) {
     const proxy = new T.Mesh(
       geo.box,
@@ -32,18 +48,33 @@ export function buildStore({ set, scene, solid, targets, hits, layout }) {
       approach: v(approach[0], 0, approach[1]),
     };
   }
+
   const fixture = { set, solid, identify };
   for (const bay of bays) furnishBay(fixture, bay);
-  const { ex, ez } = createEntrance(set, solid);
+
+  const { ex, ez, updateDoors, checkouts } = createEntrance(set, scene, solid);
+
+  // Front glass curtain-wall storefront flanking the automatic entrance doors
   for (const [cx, width] of [
-    [-2.78, 6.36],
-    [4.83, 2.34],
+    [-3.5, 8.0],
+    [5.5, 4.0],
   ]) {
-    box(set, "#aab9a2", cx, 0.19, 4.03, width, 0.38, 0.18);
-    box(set, "#d8c3a1", cx, 0.4, 4.03, width + 0.03, 0.065, 0.23);
+    box(set, "#a7b3a1", cx, 0.22, 4.28, width, 0.44, 0.18);
+    box(set, "#49544e", cx, 3.92, 4.28, width, 0.32, 0.2);
+    const glass = new T.Mesh(
+      new T.BoxGeometry(width - 0.12, 3.25, 0.04),
+      new T.MeshPhysicalMaterial({
+        color: "#cbe2dc",
+        transparent: true,
+        opacity: 0.35,
+        roughness: 0.08,
+      }),
+    );
+    glass.position.set(cx, 2.08, 4.28);
+    scene.add(glass);
   }
-  box(set, "#aab9a2", 6, 0.19, 0.02, 0.18, 0.38, 8.16);
-  box(set, "#d8c3a1", 6, 0.4, 0.02, 0.23, 0.065, 8.2);
-  furnishInterior(set, scene, layout);
-  return { ex, ez };
+
+  furnishInterior(set, scene, solid, layout);
+
+  return { ex, ez, updateDoors, checkouts };
 }

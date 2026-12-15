@@ -1,104 +1,285 @@
 {
   "departments": [
-    {
-      "id": "produce",
-      "name": "Produce",
-      "fixture": "bins"
-    },
-    {
-      "id": "pantry",
-      "name": "Pantry",
-      "fixture": "shelf"
-    },
-    {
-      "id": "bakery",
-      "name": "Bakery",
-      "fixture": "wood"
-    },
-    {
-      "id": "dairy",
-      "name": "Dairy",
-      "fixture": "chiller"
-    }
+    { "id": "produce", "name": "Produce", "fixture": "bins" },
+    { "id": "grocery", "name": "Grocery", "fixture": "gondola" },
+    { "id": "bakery", "name": "Bakery", "fixture": "wood" },
+    { "id": "dairy", "name": "Dairy", "fixture": "chiller" },
+    { "id": "frozen", "name": "Frozen Foods", "fixture": "freezer" },
+    { "id": "beverages", "name": "Beverages", "fixture": "chiller" },
+    { "id": "snacks", "name": "Snacks", "fixture": "gondola" },
+    { "id": "personal-care", "name": "Personal Care", "fixture": "gondola" },
+    { "id": "household", "name": "Household", "fixture": "shelf" }
   ],
   "products": [
     {
-      "id": "oats",
-      "name": "Rolled oats",
-      "unit": "500 g",
-      "price": 3.1,
-      "departmentId": "pantry",
-      "model": "box"
-    },
-    {
-      "id": "pasta",
-      "name": "Penne pasta",
-      "unit": "450 g",
-      "price": 2.5,
-      "departmentId": "pantry",
-      "model": "box"
-    },
-    {
-      "id": "beans",
-      "name": "Cannellini beans",
-      "unit": "400 g",
-      "price": 1.85,
-      "departmentId": "pantry",
-      "model": "can"
-    },
-    {
       "id": "tomato",
-      "name": "Vine tomatoes",
+      "name": "Vine Tomatoes",
       "unit": "500 g",
       "price": 2.8,
       "color": "#d84b28",
       "departmentId": "produce",
-      "model": "tomato"
+      "model": "tomato",
+      "dims": [0.16, 0.1, 0.14]
+    },
+    {
+      "id": "orange",
+      "name": "Navel Oranges",
+      "unit": "4 pack",
+      "price": 3.2,
+      "color": "#ec8628",
+      "departmentId": "produce",
+      "model": "orange",
+      "dims": [0.18, 0.11, 0.16]
+    },
+    {
+      "id": "apple",
+      "name": "Honeycrisp Apples",
+      "unit": "6 pack",
+      "price": 4.1,
+      "color": "#c93b2b",
+      "departmentId": "produce",
+      "model": "orange",
+      "dims": [0.19, 0.11, 0.16]
+    },
+    {
+      "id": "oats",
+      "name": "Rolled Oats",
+      "unit": "500 g",
+      "price": 3.1,
+      "color": "#e4c28e",
+      "departmentId": "grocery",
+      "model": "box",
+      "dims": [0.17, 0.24, 0.08]
+    },
+    {
+      "id": "pasta",
+      "name": "Penne Pasta",
+      "unit": "450 g",
+      "price": 2.5,
+      "color": "#d9a94c",
+      "departmentId": "grocery",
+      "model": "box",
+      "dims": [0.15, 0.22, 0.07]
+    },
+    {
+      "id": "beans",
+      "name": "Cannellini Beans",
+      "unit": "400 g",
+      "price": 1.85,
+      "color": "#d65d41",
+      "departmentId": "grocery",
+      "model": "can",
+      "dims": [0.08, 0.12, 0.08]
+    },
+    {
+      "id": "olive-oil",
+      "name": "Extra Virgin Olive Oil",
+      "unit": "750 ml",
+      "price": 7.9,
+      "color": "#557a3c",
+      "departmentId": "grocery",
+      "model": "bottle",
+      "dims": [0.08, 0.27, 0.08]
     },
     {
       "id": "bread",
-      "name": "Country sourdough",
+      "name": "Country Sourdough",
       "unit": "1 loaf",
       "price": 4.5,
       "color": "#c58342",
       "departmentId": "bakery",
-      "model": "bread"
+      "model": "bread",
+      "dims": [0.24, 0.12, 0.14]
+    },
+    {
+      "id": "croissant",
+      "name": "Butter Croissants",
+      "unit": "4 pack",
+      "price": 3.9,
+      "color": "#d99b43",
+      "departmentId": "bakery",
+      "model": "roll",
+      "dims": [0.2, 0.09, 0.15]
     },
     {
       "id": "milk",
-      "name": "Whole milk",
+      "name": "Whole Milk",
       "unit": "1 litre",
       "price": 2.4,
-      "color": "#6092a7",
+      "color": "#5289a3",
       "departmentId": "dairy",
-      "model": "milk"
-    },
-    {
-      "id": "orange",
-      "name": "Navel oranges",
-      "unit": "4 pack",
-      "price": 3.2,
-      "color": "#ed942b",
-      "departmentId": "produce",
-      "model": "orange"
-    },
-    {
-      "id": "roll",
-      "name": "Sesame rolls",
-      "unit": "2 pack",
-      "price": 2.25,
-      "color": "#db9e50",
-      "departmentId": "bakery",
-      "model": "roll"
+      "model": "milk",
+      "dims": [0.08, 0.23, 0.08]
     },
     {
       "id": "yogurt",
-      "name": "Plain yogurt",
-      "unit": "400 g",
-      "price": 2.1,
-      "color": "#9fb678",
+      "name": "Greek Yogurt",
+      "unit": "500 g",
+      "price": 3.6,
+      "color": "#3d6b8e",
       "departmentId": "dairy",
-      "model": "yogurt"
+      "model": "tub",
+      "dims": [0.11, 0.12, 0.11]
+    },
+    {
+      "id": "butter",
+      "name": "Cultured Butter",
+      "unit": "250 g",
+      "price": 3.4,
+      "color": "#e9c968",
+      "departmentId": "dairy",
+      "model": "box",
+      "dims": [0.13, 0.06, 0.07]
+    },
+    {
+      "id": "gelato",
+      "name": "Vanilla Bean Gelato",
+      "unit": "475 ml",
+      "price": 5.2,
+      "color": "#ebe2c8",
+      "departmentId": "frozen",
+      "model": "tub",
+      "dims": [0.11, 0.13, 0.11]
+    },
+    {
+      "id": "berries",
+      "name": "Frozen Mixed Berries",
+      "unit": "600 g",
+      "price": 4.8,
+      "color": "#6f335c",
+      "departmentId": "frozen",
+      "model": "bag",
+      "dims": [0.18, 0.24, 0.07]
+    },
+    {
+      "id": "peas",
+      "name": "Garden Green Peas",
+      "unit": "500 g",
+      "price": 2.3,
+      "color": "#4f8d4e",
+      "departmentId": "frozen",
+      "model": "bag",
+      "dims": [0.17, 0.22, 0.06]
+    },
+    {
+      "id": "sparkling",
+      "name": "Sparkling Mineral Water",
+      "unit": "1 litre",
+      "price": 1.9,
+      "color": "#2f7c8a",
+      "departmentId": "beverages",
+      "model": "bottle",
+      "dims": [0.08, 0.28, 0.08]
+    },
+    {
+      "id": "oj",
+      "name": "Cold-Pressed Orange Juice",
+      "unit": "1 litre",
+      "price": 4.4,
+      "color": "#eb8a2f",
+      "departmentId": "beverages",
+      "model": "milk",
+      "dims": [0.08, 0.23, 0.08]
+    },
+    {
+      "id": "espresso",
+      "name": "Iced Oat Latte",
+      "unit": "250 ml",
+      "price": 2.95,
+      "color": "#734e38",
+      "departmentId": "beverages",
+      "model": "can",
+      "dims": [0.065, 0.14, 0.065]
+    },
+    {
+      "id": "chips",
+      "name": "Sea Salt Kettle Chips",
+      "unit": "165 g",
+      "price": 3.25,
+      "color": "#c95b3c",
+      "departmentId": "snacks",
+      "model": "bag",
+      "dims": [0.18, 0.26, 0.07]
+    },
+    {
+      "id": "almonds",
+      "name": "Roasted Almonds",
+      "unit": "200 g",
+      "price": 4.75,
+      "color": "#9b6b43",
+      "departmentId": "snacks",
+      "model": "can",
+      "dims": [0.09, 0.14, 0.09]
+    },
+    {
+      "id": "chocolate",
+      "name": "70% Dark Chocolate",
+      "unit": "100 g",
+      "price": 2.9,
+      "color": "#452d26",
+      "departmentId": "snacks",
+      "model": "box",
+      "dims": [0.17, 0.09, 0.02]
+    },
+    {
+      "id": "handwash",
+      "name": "Botanical Hand Wash",
+      "unit": "300 ml",
+      "price": 4.2,
+      "color": "#588c73",
+      "departmentId": "personal-care",
+      "model": "bottle",
+      "dims": [0.08, 0.19, 0.08]
+    },
+    {
+      "id": "shampoo",
+      "name": "Cedarwood Shampoo",
+      "unit": "400 ml",
+      "price": 6.5,
+      "color": "#3d5e58",
+      "departmentId": "personal-care",
+      "model": "bottle",
+      "dims": [0.08, 0.22, 0.06]
+    },
+    {
+      "id": "soap",
+      "name": "Shea Moisture Soap",
+      "unit": "2 pack",
+      "price": 3.5,
+      "color": "#d9c8ab",
+      "departmentId": "personal-care",
+      "model": "box",
+      "dims": [0.12, 0.08, 0.06]
+    },
+    {
+      "id": "detergent",
+      "name": "Eco Laundry Liquid",
+      "unit": "1.5 litre",
+      "price": 8.4,
+      "color": "#3a788b",
+      "departmentId": "household",
+      "model": "bottle",
+      "dims": [0.12, 0.28, 0.09]
+    },
+    {
+      "id": "towels",
+      "name": "Recycled Paper Towels",
+      "unit": "2 rolls",
+      "price": 3.8,
+      "color": "#d7d3c5",
+      "departmentId": "household",
+      "model": "tub",
+      "dims": [0.22, 0.24, 0.12]
+    },
+    {
+      "id": "dishsoap",
+      "name": "Lemon Dish Liquid",
+      "unit": "500 ml",
+      "price": 2.75,
+      "color": "#c9b33e",
+      "departmentId": "household",
+      "model": "bottle",
+      "dims": [0.08, 0.22, 0.06]
     }
   ]
 }

@@ -12,13 +12,13 @@ export function planStore(departments) {
       bays.push({
         department,
         products: department.products.slice(offset, offset + 4),
-        x: i % 2 ? 2.82 : -2.72,
-        z: 1.09 - row * 3.6 - (i % 2 ? 0.47 : 0),
-        width: 3.98,
+        x: i % 2 ? 3.25 : -3.15,
+        z: 0.6 - row * 3.6 - (i % 2 ? 0.45 : 0),
+        width: 4.1,
         number: i + 1,
       });
     }
   }
-  const extension = Math.max(0, Math.ceil(bays.length / 2) - 2) * 4;
-  return { bays, extension, back: -4 - extension };
+  const extension = Math.max(0, Math.ceil(bays.length / 2) - 2) * 3.8;
+  return { bays, extension, back: -4.2 - extension };
 }
