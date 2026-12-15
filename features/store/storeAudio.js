@@ -5,8 +5,7 @@ import * as T from "three";
  * Starts strictly on first user gesture and requires zero external audio files.
  */
 export function createStoreAudio(cam) {
-  const listener = new T.AudioListener();
-  cam?.add?.(listener);
+  let listener = null;
 
   let ctx = null;
   let master = null;
@@ -62,7 +61,11 @@ export function createStoreAudio(cam) {
       return;
     }
     try {
-      ctx = listener.context;
+      if (!listener && typeof window !== "undefined") {
+        listener = new T.AudioListener();
+        cam?.add?.(listener);
+      }
+      ctx = listener?.context;
       if (!ctx) return;
       if (ctx.state === "suspended") ctx.resume().catch(() => {});
 
@@ -197,7 +200,7 @@ export function createStoreAudio(cam) {
     },
     dispose() {
       if (musicTimer) clearInterval(musicTimer);
-      cam?.remove?.(listener);
+      if (listener) cam?.remove?.(listener);
     },
   };
 }

@@ -71,11 +71,12 @@ export function createCameraManager({ defaultFov = 68 } = {}) {
     if (camBlend > 0.05) {
       camTarget
         .copy(rig.position)
-        .add(new T.Vector3(0, 1.38 + Math.sin(pitch) * 1.4, 0))
+        .add(eyeOffset.set(0, 1.38 + Math.sin(pitch) * 1.4, 0))
         .addScaledVector(forwardVec, 3.2);
       cam.lookAt(camTarget);
     } else {
-      cam.lookAt(cam.position.clone().add(forwardVec));
+      camTarget.copy(cam.position).add(forwardVec);
+      cam.lookAt(camTarget);
     }
 
     return walkTime;

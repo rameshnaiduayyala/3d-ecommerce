@@ -362,6 +362,8 @@ export function createEngine(host, ui, catalog) {
   let currentLoc = "Store entrance plaza";
   let prevYaw = rig.rotation.y;
   let lastStepIndex = 0;
+  const _handleLVec = new T.Vector3();
+  const _handleRVec = new T.Vector3();
 
   function tick(now) {
     const dt = Math.min(0.05, (now - last) / 1000);
@@ -496,6 +498,7 @@ export function createEngine(host, ui, catalog) {
       }
     }
 
+    const blend = cameraMgr.getBlend();
     shopper.updatePose({
       moving,
       walkTime,
@@ -503,6 +506,10 @@ export function createEngine(host, ui, catalog) {
       bend: input.crouched ? 1 : 0,
       pushing: trolleyAttached,
     });
+    if (blend > 0.01 && trolleyHandleL && trolleyHandleR) {
+      trolleyHandleL.getWorldPosition(_handleLVec);
+      trolleyHandleR.getWorldPosition(_handleRVec);
+    }
 
     const tRay0 = performance.now();
     if (!paused && !job) {
