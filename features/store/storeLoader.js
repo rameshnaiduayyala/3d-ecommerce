@@ -1211,10 +1211,10 @@ export async function loadBlenderStore({
         if (slotCursor >= promoSlots.length) break;
         const count = Math.min(slotsPerEntry, promoSlots.length - slotCursor);
         const { prod, mDeptId } = entry;
-        const uvRect = textureAtlas.uvRectById.get(prod.id) || [0, 0, 1, 1];
-        const pageIndex = textureAtlas.pageIndexById.get(prod.id) ?? 0;
-        const sideColor = textureAtlas.sideColorById.get(prod.id) || toPackagingSideColor(prod.color);
-        const aspect = textureAtlas.aspectById.get(prod.id) ?? null;
+        const uvRect = atlas.uvRectById.get(prod.id) || [0, 0, 1, 1];
+        const pageIndex = atlas.pageIndexById.get(prod.id) ?? 0;
+        const sideColor = atlas.sideColorById.get(prod.id) || toPackagingSideColor(prod.color);
+        const aspect = atlas.aspectById.get(prod.id) ?? null;
         const dims = computeAspectBoxDimensions(prod.dims, aspect);
         const [tw, th, td] = dims;
 
