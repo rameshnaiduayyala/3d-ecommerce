@@ -1,0 +1,6 @@
+node_modules/
+dist/
+blender/
+.env
+.env.local
+.checkout-data/
