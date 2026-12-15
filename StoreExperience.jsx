@@ -351,8 +351,15 @@ function ShoppingSession({ catalog }) {
                   {renderDebug.chunkStats && (
                     <div style={{ borderTop: "1px solid rgba(255,255,255,0.12)", marginTop: 4, paddingTop: 4 }}>
                       <div>Chunks ({renderDebug.chunkStats.chunkSize}m): {renderDebug.chunkStats.totalChunks} total | {renderDebug.chunkStats.visibleChunks} vis | {renderDebug.chunkStats.culledChunks} culled</div>
-                      <div>Prod Inst: {renderDebug.chunkStats.visibleProductInstances?.toLocaleString()} vis | {renderDebug.chunkStats.submittedProductInstances?.toLocaleString()} submitted</div>
+                      <div>Prod Inst: {renderDebug.chunkStats.visibleProductInstances?.toLocaleString()} vis | {renderDebug.chunkStats.submittedProductInstances?.toLocaleString()} submitted | {(renderDebug.chunkStats.submittedTriangleCount ?? 0).toLocaleString()} tris</div>
+                      <div>Stock: {(renderDebug.chunkStats.logicalStockCount ?? 0).toLocaleString()} logical | {(renderDebug.chunkStats.physicalStockCount ?? 0).toLocaleString()} physical | {(renderDebug.chunkStats.virtualReserveCount ?? 0).toLocaleString()} reserve</div>
                       <div>LODs: L0 {renderDebug.chunkStats.lod0Count?.toLocaleString()} ({renderDebug.chunkStats.lod0Chunks}c) | L1 {renderDebug.chunkStats.lod1Count?.toLocaleString()} ({renderDebug.chunkStats.lod1Chunks}c) | L2 {renderDebug.chunkStats.lod2Count?.toLocaleString()} ({renderDebug.chunkStats.lod2Chunks}c)</div>
+                      {renderDebug.chunkStats.pickStats && (
+                        <div>Picking: {renderDebug.chunkStats.pickStats.candidateChunks} chunks | {renderDebug.chunkStats.pickStats.candidateMeshes} meshes | {renderDebug.chunkStats.pickStats.lastPickMs.toFixed(2)}ms | {renderDebug.chunkStats.pickStats.proxyMeshCount} proxies</div>
+                      )}
+                      {renderDebug.chunkStats.fixtureStats && (
+                        <div>Fixtures: {renderDebug.chunkStats.fixtureStats.instancedBatches} batches ({renderDebug.chunkStats.fixtureStats.fixtureChunks}c) from {renderDebug.chunkStats.fixtureStats.originalStaticMeshes} meshes | Gondolas: {renderDebug.chunkStats.fixtureStats.gondolaInstancedBatches} from {renderDebug.chunkStats.fixtureStats.gondolaOriginalMeshes}</div>
+                      )}
                     </div>
                   )}
                   <div>Passes: {renderDebug.postPasses?.join(", ")}</div>

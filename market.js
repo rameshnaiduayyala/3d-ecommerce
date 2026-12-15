@@ -129,7 +129,11 @@ export function createMarket(host, ui, catalog) {
     ez = 24.87,
     updateDoors = () => false,
     updateSpatialChunks = () => {},
+    pickProduct = () => null,
     setProductInstanceTaken = () => {},
+    consumeReserve = () => false,
+    returnReserve = () => {},
+    getStockSummary = () => null,
     getChunkStats = () => null,
     shelfDebugGroup = null;
 
@@ -188,9 +192,16 @@ export function createMarket(host, ui, catalog) {
         b.position.distanceToSquared(hand) - a.position.distanceToSquared(hand),
     );
     const item = available.pop();
-    if (item.userData.batch) {
+    let replenished = false;
+    if (item.batch || item.userData?.batch) {
       setProductInstanceTaken(item, true);
-    } else if (item.userData.instances) {
+      replenished = !!consumeReserve(id);
+      if (replenished) {
+        // Replenish front-facing slot from virtual reserve while keeping logical stock consistent
+        setProductInstanceTaken(item, false);
+        available.push(item);
+      }
+    } else if (item.userData?.instances) {
       const zeroMat = new T.Matrix4().makeScale(0, 0, 0);
       item.userData.savedMatrices = item.userData.instances.map(({ m, i }) => {
         const mat = new T.Matrix4();
@@ -200,16 +211,24 @@ export function createMarket(host, ui, catalog) {
         return { m, i, mat };
       });
     }
-    (takenStack[id] ??= []).push(item);
+    (takenStack[id] ??= []).push({ item, replenished });
     return item.position.clone();
   }
 
   function restoreStock(id) {
-    const item = takenStack[id]?.pop();
-    if (!item) return;
-    if (item.userData.batch) {
-      setProductInstanceTaken(item, false);
-    } else if (item.userData.savedMatrices) {
+    const entry = takenStack[id]?.pop();
+    if (!entry) return;
+    const item = entry.item || entry;
+    const replenished = !!entry.replenished;
+    if (item.batch || item.userData?.batch) {
+      if (replenished) {
+        returnReserve(id);
+      } else {
+        setProductInstanceTaken(item, false);
+        (inventory[id] ??= []).push(item);
+      }
+      return;
+    } else if (item.userData?.savedMatrices) {
       for (const { m, i, mat } of item.userData.savedMatrices) {
         m.setMatrixAt(i, mat);
         m.instanceMatrix.needsUpdate = true;
@@ -289,9 +308,13 @@ export function createMarket(host, ui, catalog) {
       }
       if (res?.shelfDebugGroup) shelfDebugGroup = res.shelfDebugGroup;
       if (res?.updateSpatialChunks) updateSpatialChunks = res.updateSpatialChunks;
+      if (res?.pickProduct) pickProduct = res.pickProduct;
       if (res?.setProductInstanceTaken) setProductInstanceTaken = res.setProductInstanceTaken;
+      if (res?.consumeReserve) consumeReserve = res.consumeReserve;
+      if (res?.returnReserve) returnReserve = res.returnReserve;
+      if (res?.getStockSummary) getStockSummary = res.getStockSummary;
       if (res?.getChunkStats) getChunkStats = res.getChunkStats;
-      updateSpatialChunks(cam);
+      updateSpatialChunks(cam, focusedPlacementId);
       if(!basketCleared)for(const id of ui.initialBasket||[]){
         if(inventory[id]?.length)takeStock(id);
         const mesh=spawnPickupMesh(id,v(0,0,0));cart.add(mesh);
@@ -540,6 +563,7 @@ export function createMarket(host, ui, catalog) {
   };
 
   let focused = null;
+  let focusedPlacementId = null;
   let focusedDoor = null;
 
   const input = firstPersonControls(canvas, {
@@ -636,18 +660,34 @@ export function createMarket(host, ui, catalog) {
     cam.rotation.set(pitch, yaw - pi, 0, "YXZ");
 
     cam.updateMatrixWorld();
-    ray.setFromCamera(input.pointer, cam);
-    ray.far = MOVEMENT_CONFIG.reachDistance + camBlend * 3.0;
-    const hit = ray.intersectObjects(hits, false)[0];
-    const doorHit = ray.intersectObjects(doorController.doorHits, false)[0];
-    let id =
-      hit && hit.point.distanceTo(rig.position) <= MOVEMENT_CONFIG.reachDistance
-        ? hit.object.userData.id
-        : null;
+    let hit = null;
+    let doorHit = null;
+    let id = null;
+    let targetPlacement = null;
+
+    if (!job && !paused) {
+      ray.setFromCamera(input.pointer, cam);
+      ray.far = MOVEMENT_CONFIG.reachDistance + camBlend * 3.0;
+      const picked = pickProduct(ray, cam.position, rig.position, MOVEMENT_CONFIG.reachDistance);
+      if (picked) {
+        hit = picked;
+        targetPlacement = picked.placement;
+        id = targetPlacement.id;
+      } else if (hits.length) {
+        const legacyHit = ray.intersectObjects(hits, false)[0];
+        if (legacyHit && legacyHit.point.distanceTo(rig.position) <= MOVEMENT_CONFIG.reachDistance) {
+          hit = legacyHit;
+          targetPlacement = legacyHit.object.userData;
+          id = targetPlacement.id;
+        }
+      }
+      doorHit = ray.intersectObjects(doorController.doorHits, false)[0] || null;
+    }
+
     if (
       id &&
-      hit.object.userData.doorGroupId &&
-      !doorController.isGroupAccessible(hit.object.userData.doorGroupId)
+      targetPlacement?.doorGroupId &&
+      !doorController.isGroupAccessible(targetPlacement.doorGroupId)
     ) {
       id = null;
     }
@@ -663,7 +703,6 @@ export function createMarket(host, ui, catalog) {
       })
     )
       id = null;
-    if (job || paused) id = null;
 
     focusedDoor =
       !id &&
@@ -678,9 +717,12 @@ export function createMarket(host, ui, catalog) {
       focused = id;
       ui.onInspect(id);
     }
+    focusedPlacementId = id && hit?.placement ? hit.placement.placementId : null;
     if (id && hit) {
-      outlineBox.position.copy(hit.object.position);
-      outlineBox.scale.copy(hit.object.scale).addScalar(0.025);
+      const boxPos = hit.placement ? hit.placement.position : hit.object.position;
+      const boxScale = hit.placement ? hit.placement.scale : hit.object.scale;
+      outlineBox.position.copy(boxPos);
+      outlineBox.scale.copy(boxScale).addScalar(0.025);
       outlineBox.visible = true;
     } else {
       outlineBox.visible = false;
@@ -974,7 +1016,7 @@ export function createMarket(host, ui, catalog) {
       cam.lookAt(0.0, 1.45, -1.0);
       cam.updateMatrixWorld(true);
     }
-    updateSpatialChunks(cam);
+    updateSpatialChunks(cam, focusedPlacementId);
     const renderStart = performance.now();
     if (lighting) lighting.render(scene, cam);
     else renderer.render(scene, cam);
@@ -1146,6 +1188,7 @@ export function createMarket(host, ui, catalog) {
         cpuCamRayMs: +perfTiming.avgCamRayMs.toFixed(2),
         cpuRenderMs: +perfTiming.avgRenderMs.toFixed(2),
         chunkStats: getChunkStats(),
+        stockSummary: getStockSummary(),
         fallbacks: assets.getFallbacks(),
       };
     },
@@ -1169,6 +1212,7 @@ export function createMarket(host, ui, catalog) {
       const seenGeometries = new Set();
       const seenTransparentMats = new Set();
 
+      let totalSceneObjects = 0;
       let totalMeshes = 0;
       let instancedMeshCount = 0;
       let totalProductInstances = 0;
@@ -1183,19 +1227,6 @@ export function createMarket(host, ui, catalog) {
       let fixtureMeshes = 0;
       let fixtureTris = 0;
 
-      const fixtureGroup = scene.getObjectByName("MarketLane_Fixtures");
-      if (fixtureGroup) {
-        fixtureCount = fixtureGroup.children.length;
-        fixtureGroup.traverse((o) => {
-          if (o.isMesh && o.geometry) {
-            fixtureMeshes++;
-            const g = o.geometry;
-            const tri = g.index ? g.index.count / 3 : (g.attributes.position?.count || 0) / 3;
-            fixtureTris += tri * (o.isInstancedMesh ? o.count : 1);
-          }
-        });
-      }
-
       const isObjVisible = (obj) => {
         let cur = obj;
         while (cur) {
@@ -1205,7 +1236,32 @@ export function createMarket(host, ui, catalog) {
         return true;
       };
 
+      const fixtureGroup = scene.getObjectByName("MarketLane_Fixtures");
+      if (fixtureGroup) {
+        fixtureCount = fixtureGroup.children.length;
+        fixtureGroup.traverse((o) => {
+          if (o.isMesh && o.geometry && isObjVisible(o)) {
+            fixtureMeshes++;
+            const g = o.geometry;
+            const tri = g.index ? g.index.count / 3 : (g.attributes.position?.count || 0) / 3;
+            fixtureTris += tri * (o.isInstancedMesh ? o.count : 1);
+          }
+        });
+      }
+      const fixtureChunkGroup = scene.getObjectByName("MarketLane_FixtureChunks");
+      if (fixtureChunkGroup) {
+        fixtureChunkGroup.traverse((o) => {
+          if (o.isMesh && o.geometry && isObjVisible(o)) {
+            fixtureMeshes++;
+            const g = o.geometry;
+            const tri = g.index ? g.index.count / 3 : (g.attributes.position?.count || 0) / 3;
+            fixtureTris += tri * (o.isInstancedMesh ? o.count : 1);
+          }
+        });
+      }
+
       scene.traverse((obj) => {
+        totalSceneObjects++;
         if (!obj.isMesh || !obj.geometry) return;
         totalMeshes++;
         seenGeometries.add(obj.geometry.uuid);
@@ -1280,6 +1336,7 @@ export function createMarket(host, ui, catalog) {
           drawingBufferPx: `${gl.drawingBufferWidth}x${gl.drawingBufferHeight}`,
         },
         scene: {
+          totalSceneObjects,
           totalMeshes,
           hiddenMeshes,
           visibleMeshes,
@@ -1350,6 +1407,7 @@ export function createMarket(host, ui, catalog) {
       let contactShadowCount = 0;
 
       scene.traverse((obj) => {
+        totalSceneObjects++;
         if (!obj.isMesh || !obj.geometry) return;
         const meta = findAssetMeta(obj);
         if (meta.url === "procedural:productRaycastProxy") raycastProxyCount++;

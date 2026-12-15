@@ -26,16 +26,76 @@ export const SHELF_PLACEMENT_SPEC = {
   maxDepthThreshold: 0.18,
 };
 
+export const FIXTURE_STOCKING_PROFILES = {
+  "produce-bin": {
+    maxPhysicalDepthRows: 2,
+    preserveDepth: true,
+  },
+  "refrigerated-glass": {
+    maxPhysicalDepthRows: 2,
+    preserveDepth: true,
+  },
+  "gondola-shelf": {
+    maxPhysicalDepthRows: 1,
+    preserveDepth: false,
+  },
+};
+
 /**
- * Computes shelf placement offsets and facing/depth counts from product dimensions.
+ * Classifies a fixture slot into a stocking profile so open produce bins and
+ * transparent refrigerators retain visible depth while ordinary gondola shelves
+ * render only visible front-facing rows and track rear stock virtually.
  */
-export function computeStockingGrid(targetDimensions) {
+export function classifyFixtureStockingProfile({ fixtureAssetUrl = "", departmentId = "" } = {}) {
+  const url = String(fixtureAssetUrl).toLowerCase();
+  const dept = String(departmentId).toUpperCase();
+  if (
+    url.includes("produce-bin") ||
+    url.includes("produce-stand") ||
+    url.includes("pallet-display") ||
+    dept === "PRODUCE"
+  ) {
+    return "produce-bin";
+  }
+  if (
+    url.includes("dairy-fridge") ||
+    url.includes("beverage-chiller") ||
+    url.includes("bakery-counter-glass") ||
+    url.includes("chest-freezer") ||
+    dept === "DAIRY" ||
+    dept === "FROZEN"
+  ) {
+    return "refrigerated-glass";
+  }
+  return "gondola-shelf";
+}
+
+/**
+ * Computes shelf placement offsets and facing/depth counts from product dimensions
+ * and fixture stocking rules.
+ */
+export function computeStockingGrid(targetDimensions, fixtureContext = null) {
   const [tw, th, td] = targetDimensions;
   const facingStep = Math.max(tw + SHELF_PLACEMENT_SPEC.facingGap, SHELF_PLACEMENT_SPEC.minFacingStep);
   const depthStep = Math.max(td + SHELF_PLACEMENT_SPEC.depthGap, SHELF_PLACEMENT_SPEC.minDepthStep);
   const facings = tw < SHELF_PLACEMENT_SPEC.maxFacingWidthThreshold ? 2 : 1;
   const depthRows = td < SHELF_PLACEMENT_SPEC.maxDepthThreshold ? 2 : 1;
-  return { tw, th, td, facingStep, depthStep, facings, depthRows };
+  const fixtureProfile = classifyFixtureStockingProfile(fixtureContext || {});
+  const profileCfg = FIXTURE_STOCKING_PROFILES[fixtureProfile] || FIXTURE_STOCKING_PROFILES["gondola-shelf"];
+  const physicalDepthRows = Math.min(depthRows, profileCfg.maxPhysicalDepthRows);
+  const reserveDepthRows = Math.max(0, depthRows - physicalDepthRows);
+  return {
+    tw,
+    th,
+    td,
+    facingStep,
+    depthStep,
+    facings,
+    depthRows,
+    physicalDepthRows,
+    reserveDepthRows,
+    fixtureProfile,
+  };
 }
 
 /**

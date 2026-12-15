@@ -130,13 +130,16 @@ export const ASSET_MANIFEST = {
 
 export function createAssetManager({ dracoPath = null } = {}) {
   const gltfCache = new Map();
+  const gltfMetaCache = new Map();
+  const loadErrors = new Map();
   const texCache = new Map();
   const fallbacks = new Map();
   const gltfLoader = new GLTFLoader();
   const texLoader = new T.TextureLoader();
   let draco = null;
+  let dracoReady = Promise.resolve();
   if (dracoPath) {
-    import("three/examples/jsm/loaders/DRACOLoader.js").then(({ DRACOLoader }) => {
+    dracoReady = import("three/examples/jsm/loaders/DRACOLoader.js").then(({ DRACOLoader }) => {
       draco = new DRACOLoader();
       draco.setDecoderPath(dracoPath);
       gltfLoader.setDRACOLoader(draco);
@@ -171,15 +174,34 @@ export function createAssetManager({ dracoPath = null } = {}) {
     return tex;
   }
 
+  function getLoadError(url) {
+    return loadErrors.get(url) || null;
+  }
+
+  function getLoadErrors() {
+    return [...loadErrors.entries()].map(([url, error]) => ({ url, error }));
+  }
+
   async function tryLoadGLB(url) {
-    if (gltfCache.has(url)) return gltfCache.get(url);
     try {
-      const res = await fetch(url, { method: "HEAD" });
-      if (!res.ok) {
+      await dracoReady;
+      const res = await fetch(url, { method: "HEAD", cache: "no-cache" });
+      const contentType = res.headers.get("content-type") || "";
+      if (!res.ok || contentType.includes("text/html")) {
+        const reason = !res.ok
+          ? `HTTP ${res.status} ${res.statusText || ""}`.trim()
+          : `Unexpected content-type "${contentType}" (asset missing or SPA fallback)`;
+        loadErrors.set(url, reason);
         gltfCache.set(url, null);
-        if (import.meta.env?.DEV) console.warn(`[MarketLane Missing GLB] ${url} (${res.status})`);
+        console.error(`[MarketLane Missing GLB] ${url}: ${reason}`);
         return null;
       }
+
+      const sig = `${res.headers.get("etag") || ""}|${res.headers.get("last-modified") || ""}|${res.headers.get("content-length") || ""}`;
+      if (gltfCache.has(url) && gltfMetaCache.get(url) === sig) {
+        return gltfCache.get(url);
+      }
+
       const gltf = await gltfLoader.loadAsync(url);
       gltf.scene.traverse((obj) => {
         if (obj.isMesh) {
@@ -187,10 +209,15 @@ export function createAssetManager({ dracoPath = null } = {}) {
           obj.receiveShadow = true;
         }
       });
+      loadErrors.delete(url);
       gltfCache.set(url, gltf);
+      gltfMetaCache.set(url, sig);
       return gltf;
-    } catch {
+    } catch (err) {
+      const reason = err?.message || String(err);
+      loadErrors.set(url, reason);
       gltfCache.set(url, null);
+      console.error(`[MarketLane GLB Load Error] ${url}: ${reason}`, err);
       return null;
     }
   }
@@ -292,6 +319,8 @@ export function createAssetManager({ dracoPath = null } = {}) {
     for (const tex of texCache.values()) tex.dispose();
     texCache.clear();
     gltfCache.clear();
+    gltfMetaCache.clear();
+    loadErrors.clear();
     jsonCache.clear();
     fallbacks.clear();
   }
@@ -303,6 +332,8 @@ export function createAssetManager({ dracoPath = null } = {}) {
     loadTexture,
     recordFallback,
     getFallbacks,
+    getLoadError,
+    getLoadErrors,
     loadJSON,
     tryLoadHDRI,
     preloadDepartment,
