@@ -232,10 +232,9 @@ export function createMarket(host, ui, catalog) {
     }
   });
 
-  const deptParam =
-    typeof window !== "undefined"
-      ? new URLSearchParams(window.location.search).get("dept")
-      : null;
+  const urlParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
+  const deptParam = urlParams ? urlParams.get("dept") : null;
+  const refCamParam = urlParams ? urlParams.get("refcam") : null;
   const departmentsFilter = deptParam
     ? deptParam.split(",").map((s) => s.trim().toUpperCase()).filter(Boolean)
     : null;
@@ -942,6 +941,11 @@ export function createMarket(host, ui, catalog) {
     if(laneSession && laneSession.phase!=="walking"){
       const station=laneSession.counter.station;
       cam.position.copy(station.localToWorld(v(-2.05,1.85,1.55)));cam.lookAt(station.localToWorld(v(0,.95,-.05)));
+    }
+    if (refCamParam === "1") {
+      cam.position.set(0.0, 1.65, 11.5);
+      cam.lookAt(0.0, 1.45, -1.0);
+      cam.updateMatrixWorld(true);
     }
     if (lighting) lighting.render(scene, cam);
     else renderer.render(scene, cam);
