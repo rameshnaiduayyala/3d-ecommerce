@@ -159,17 +159,32 @@ export function createEngine(host, ui, catalog) {
     }
   }
 
-  function addTrolleyUnits(id, count = 1) {
+  const pickupAnims = [];
+
+  function addTrolleyUnits(id, count = 1, startWorldPos = null) {
     for (let n = 0; n < count; n++) {
-      if (inventory[id]?.length) takeStock(id);
+      const takenItem = inventory[id]?.length ? takeStock(id) : null;
       const mesh = spawnPickupMesh(id, new T.Vector3(0, 0, 0));
-      cart.add(mesh);
-      mesh.position.set(
+      const endPos = new T.Vector3(
         ((physical.length % 2) - 0.5) * 0.22,
         0.48 + Math.floor(physical.length / 6) * 0.12,
         0.42 + ((Math.floor(physical.length / 2) % 3) - 1) * 0.13,
       );
       physical.push({ id, mesh });
+      if (startWorldPos && n === 0) {
+        mesh.position.copy(startWorldPos);
+        pickupAnims.push({
+          mesh,
+          startPos: startWorldPos.clone(),
+          endPos,
+          t: 0,
+          duration: 0.32,
+        });
+      } else {
+        cart.add(mesh);
+        mesh.position.copy(endPos);
+      }
+      void takenItem;
     }
   }
 
@@ -271,7 +286,7 @@ export function createEngine(host, ui, catalog) {
     const t = targets[id];
     if (!t) return;
     if (rig.position.distanceTo(t.point) <= MOVEMENT_CONFIG.reachDistance) {
-      addTrolleyUnits(id, 1);
+      addTrolleyUnits(id, 1, t.point);
       audio.playPick?.();
       ui.onCollect?.(id);
       return;
@@ -340,11 +355,27 @@ export function createEngine(host, ui, catalog) {
   }
 
   let currentLoc = "Store entrance plaza";
+  let prevYaw = rig.rotation.y;
 
   function tick(now) {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     const tSim0 = performance.now();
+
+    // Advance smooth shelf-to-trolley product pickup arcs
+    for (let i = pickupAnims.length - 1; i >= 0; i--) {
+      const a = pickupAnims[i];
+      a.t = Math.min(1, a.t + dt / a.duration);
+      const ease = 1 - Math.pow(1 - a.t, 3);
+      const worldTarget = a.endPos.clone().applyMatrix4(cart.matrixWorld);
+      a.mesh.position.lerpVectors(a.startPos, worldTarget, ease);
+      a.mesh.position.y += Math.sin(a.t * Math.PI) * 0.22;
+      if (a.t >= 1) {
+        cart.add(a.mesh);
+        a.mesh.position.copy(a.endPos);
+        pickupAnims.splice(i, 1);
+      }
+    }
 
     let moving = false;
     let speedNorm = 0;
@@ -419,11 +450,16 @@ export function createEngine(host, ui, catalog) {
             velZ *= 0.25;
           }
         }
-        const targetSteer = trolleyAttached ? Math.max(-0.45, Math.min(0.45, -lat * 0.45)) : 0;
-        frontSteerAngle += (targetSteer - frontSteerAngle) * Math.min(1, dt * 10);
+        const yawDelta = (rig.rotation.y - prevYaw) / Math.max(dt, 0.001);
+        prevYaw = rig.rotation.y;
+        const targetSteer = trolleyAttached
+          ? Math.max(-0.45, Math.min(0.45, -lat * 0.35 + yawDelta * 0.12))
+          : 0;
+        frontSteerAngle += (targetSteer - frontSteerAngle) * (1 - Math.exp(-10 * dt));
         for (const sp of trolleySteerPivots) sp.rotation.y = frontSteerAngle;
         if (trolleyAttached && moving) {
-          for (const w of wheels) w.rotation.x += curSpeed * dt * 8;
+          const wheelAngleDelta = (curSpeed * dt) / 0.06;
+          for (const w of wheels) w.rotation.x += wheelAngleDelta;
         }
       }
 
@@ -516,6 +552,7 @@ export function createEngine(host, ui, catalog) {
       shopper.setCameraMode(next);
       return next;
     },
+    setFov: (fov) => cameraMgr.setFov(fov),
     toggleTrolley,
     setSensitivity: (s) => input.setSensitivity(s),
     setHeadBob: (b) => {

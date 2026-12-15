@@ -122,7 +122,8 @@ export function createShopper(rig) {
   function syncHandsVisibility() {
     const isThird = currentMode === "tpp";
     person.visible = isThird;
-    fpHands.visible = !isThird && isPushing;
+    // Do not render procedural cartoon hands in first-person view without an authorized rigged hand asset
+    fpHands.visible = false;
   }
 
   function setCameraMode(mode) {

@@ -50,6 +50,7 @@ function ShoppingSession({ catalog, storeSettings = null, categoryTree = [] }) {
   const [cameraMode, setCameraMode] = useState("fpp");
   const [trolleyAttached, setTrolleyAttached] = useState(true);
   const [headBob, setHeadBob] = useState(true);
+  const [fov, setFov] = useState(68);
   const [sensitivity, setSensitivity] = useState(0.0022);
   const [quality, setQuality] = useState(loadSavedQuality);
   const [muted, setMuted] = useState(false);
@@ -328,6 +329,21 @@ function ShoppingSession({ catalog, storeSettings = null, categoryTree = [] }) {
                       const val = parseFloat(e.target.value);
                       setSensitivity(val);
                       world.current?.setSensitivity(val);
+                    }}
+                  />
+                </label>
+                <label className="settingRow">
+                  <span>Field of view ({fov}°)</span>
+                  <input
+                    type="range"
+                    min="55"
+                    max="85"
+                    step="1"
+                    value={fov}
+                    onChange={(e) => {
+                      const val = parseInt(e.target.value, 10);
+                      setFov(val);
+                      world.current?.setFov?.(val);
                     }}
                   />
                 </label>
