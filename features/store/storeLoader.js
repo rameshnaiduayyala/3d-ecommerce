@@ -923,7 +923,7 @@ export async function loadBlenderStore({
     const allCatalogProducts = activeDepts.flatMap((d) => d.products);
     const atlas = await buildProductTextureAtlas(allCatalogProducts);
     const sharedBoxGeo = createSharedProductBoxGeometry();
-    const sharedBoxMat = createInstancedProductBoxMaterial(atlas.atlasTexture);
+    const sharedBoxMats = atlas.pageTextures.map((tex) => createInstancedProductBoxMaterial(tex));
 
     const dummy = new T.Object3D();
 
@@ -984,6 +984,7 @@ export async function loadBlenderStore({
         const [tw, th, td] = dims;
         const baseGrid = computeStockingGrid(dims);
         const uvRect = atlas.uvRectById.get(prod.id) || [0, 0, 1, 1];
+        const pageIndex = atlas.pageIndexById.get(prod.id) ?? 0;
         const sideColor = atlas.sideColorById.get(prod.id) || [0.85, 0.83, 0.78];
 
         // Precompute full logical stocking candidates grouped by shelf level
@@ -1021,6 +1022,7 @@ export async function loadBlenderStore({
                 mDeptId,
                 dims,
                 uvRect,
+                pageIndex,
                 sideColor,
                 slot,
                 shelfKey,
@@ -1166,8 +1168,9 @@ export async function loadBlenderStore({
         for (const c of chosen) {
           const cx = Math.floor(c.pos.x / cs);
           const cz = Math.floor(c.pos.z / cs);
-          const cKey = `${cx},${cz}`;
-          if (!chunkBuckets.has(cKey)) chunkBuckets.set(cKey, { cx, cz, items: [] });
+          const pIdx = c.pageIndex ?? 0;
+          const cKey = `${cx},${cz}|p:${pIdx}`;
+          if (!chunkBuckets.has(cKey)) chunkBuckets.set(cKey, { cx, cz, pageIndex: pIdx, items: [] });
           chunkBuckets.get(cKey).items.push(c);
 
           const labelKey = `${c.slot.rackId}_${c.shelfKey}_${prod.id}`;
@@ -1185,7 +1188,7 @@ export async function loadBlenderStore({
         }
       }
 
-      for (const { cx, cz, items } of chunkBuckets.values()) {
+      for (const { cx, cz, pageIndex, items } of chunkBuckets.values()) {
         const chunk = getOrCreateChunk(cx, cz);
         chunk.currentLod = 1;
         const chunkGeo = sharedBoxGeo.clone();
@@ -1207,7 +1210,7 @@ export async function loadBlenderStore({
         chunkGeo.setAttribute("aUvRect", uvAttr);
         chunkGeo.setAttribute("aSideColor", colorAttr);
 
-        const im = new T.InstancedMesh(chunkGeo, sharedBoxMat, items.length);
+        const im = new T.InstancedMesh(chunkGeo, sharedBoxMats[pageIndex] || sharedBoxMats[0], items.length);
         im.userData.assetUrl = "procedural:productBoxAtlas";
         im.userData.assetCategory = "product";
         im.userData.productId = `chunk_${cx}_${cz}`;

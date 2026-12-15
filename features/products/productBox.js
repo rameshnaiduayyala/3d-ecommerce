@@ -1,8 +1,17 @@
 import * as T from "three";
+import { createRefCountedTextureCache, estimateTextureBytes } from "../../engine/textureCache.js";
 
 export const PRODUCT_BOX_TRIANGLES = 12;
 
+export const SHELF_TEXTURE_CONFIG = {
+  cellSize: 128,
+  maxPageSize: 1024,
+  pad: 4,
+  maxConcurrency: 6,
+};
+
 const imagePromiseCache = new Map();
+export const productTextureCache = createRefCountedTextureCache();
 
 /**
  * Returns the authorized product image URL for a catalog SKU (supports API primaryImage or local asset).
@@ -31,7 +40,6 @@ export function computeAspectBoxDimensions(baseDims, imageAspect = null) {
   if (!Number.isFinite(imageAspect) || imageAspect <= 0) {
     return [bw, bh, bd];
   }
-  // Preserve exact image aspect ratio (w / h === imageAspect) within shelf height budget
   let h = bh;
   let w = h * imageAspect;
   if (w > 0.24) {
@@ -63,9 +71,10 @@ export function createSharedProductBoxGeometry() {
 }
 
 /**
- * Creates a shared MeshStandardMaterial for instanced product boxes using a single
- * texture atlas (`aUvRect` = [u0, v0, uScale, vScale]) on the +Z front face and
- * matching packaging/neutral color (`aSideColor`) on the remaining 5 faces.
+ * Creates a shared MeshStandardMaterial for instanced product boxes using a bounded
+ * texture atlas page (`aUvRect` = [u0, v0, uScale, vScale]) on the +Z front face,
+ * matching packaging color (`aSideColor`) on the remaining 5 faces, and subtle
+ * bottom-edge contact shadow shading.
  */
 export function createInstancedProductBoxMaterial(atlasTexture) {
   const mat = new T.MeshStandardMaterial({
@@ -121,22 +130,28 @@ export function createInstancedProductBoxMaterial(atlasTexture) {
         diffuseColor.rgb *= mix(0.76, 1.0, smoothstep(0.0, 0.08, vLocalY));`,
       );
   };
-  mat.customProgramCacheKey = () => "MarketLane_ProductBoxAtlas_v1";
+  mat.customProgramCacheKey = () => "MarketLane_ProductBoxAtlas_v2";
   return mat;
 }
 
 /**
- * Loads an HTMLImageElement safely with CORS and caching; returns null in headless/Node environments.
+ * Loads and decodes an HTMLImageElement safely with CORS and caching.
  */
-function loadHtmlImage(url) {
+export function loadHtmlImage(url, loaderFn = null) {
+  if (loaderFn) return loaderFn(url);
   if (typeof Image === "undefined" || !url) return Promise.resolve(null);
   if (imagePromiseCache.has(url)) return imagePromiseCache.get(url);
   const p = new Promise((resolve) => {
     const img = new Image();
     img.crossOrigin = "anonymous";
     const timer = setTimeout(() => resolve(null), 8000);
-    img.onload = () => {
+    img.onload = async () => {
       clearTimeout(timer);
+      try {
+        if (typeof img.decode === "function") await img.decode();
+      } catch {
+        // Ignore decode errors on already-loaded image
+      }
       resolve(img);
     };
     img.onerror = () => {
@@ -150,6 +165,25 @@ function loadHtmlImage(url) {
 }
 
 /**
+ * Runs async tasks with a bounded concurrency limit to avoid decoding spikes.
+ */
+export async function runWithConcurrency(items, concurrency, worker) {
+  const results = new Array(items.length);
+  let nextIdx = 0;
+  const limit = Math.max(1, Math.min(concurrency || 6, items.length || 1));
+
+  async function runner() {
+    while (nextIdx < items.length) {
+      const idx = nextIdx++;
+      results[idx] = await worker(items[idx], idx);
+    }
+  }
+
+  await Promise.all(Array.from({ length: limit }, () => runner()));
+  return results;
+}
+
+/**
  * Softens a hex color slightly for clean neutral packaging side faces.
  */
 export function toPackagingSideColor(hex) {
@@ -158,50 +192,93 @@ export function toPackagingSideColor(hex) {
 }
 
 /**
- * Packs all catalog product images into a single shared CanvasTexture atlas
- * while preserving each image's original aspect ratio without stretching.
+ * Packs product images into bounded CanvasTexture atlas pages (max 1024x1024 by default),
+ * deduplicating identical image URLs, limiting concurrent loading/decoding, preserving
+ * aspect ratios, and preventing mipmap/linear atlas bleeding via padding + half-texel inset.
  */
-export async function buildProductTextureAtlas(products = []) {
-  const count = Math.max(1, products.length);
-  const cols = Math.ceil(Math.sqrt(count));
-  const rows = Math.ceil(count / cols);
-  const cellSize = 256;
-  const pad = 4;
-  const atlasW = cols * cellSize;
-  const atlasH = rows * cellSize;
+export async function buildProductTextureAtlas(
+  products = [],
+  {
+    cellSize = SHELF_TEXTURE_CONFIG.cellSize,
+    maxPageSize = SHELF_TEXTURE_CONFIG.maxPageSize,
+    pad = SHELF_TEXTURE_CONFIG.pad,
+    maxConcurrency = SHELF_TEXTURE_CONFIG.maxConcurrency,
+    imageLoader = null,
+    textureCache = productTextureCache,
+  } = {},
+) {
+  const t0 = typeof performance !== "undefined" ? performance.now() : Date.now();
+  const colsPerPage = Math.max(1, Math.floor(maxPageSize / cellSize));
+  const cellsPerPage = colsPerPage * colsPerPage;
 
-  const uvRectById = new Map();
-  const aspectById = new Map();
-  const sideColorById = new Map();
+  // Deduplicate identical image URLs so duplicate images share a single atlas cell
+  const uniqueCells = [];
+  const keyToCellIdx = new Map();
+  const productCellIdx = new Array(products.length);
 
-  const images = await Promise.all(
-    products.map((p) => loadHtmlImage(getProductImageUrl(p))),
-  );
-
-  let canvas = null;
-  let ctx = null;
-  if (typeof document !== "undefined" && document.createElement) {
-    canvas = document.createElement("canvas");
-    canvas.width = atlasW;
-    canvas.height = atlasH;
-    ctx = canvas.getContext?.("2d") || null;
+  for (let i = 0; i < products.length; i++) {
+    const p = products[i];
+    const url = getProductImageUrl(p);
+    const dedupeKey = url ? `url:${url}` : `missing:${p.id}`;
+    let cIdx = keyToCellIdx.get(dedupeKey);
+    if (cIdx === undefined) {
+      cIdx = uniqueCells.length;
+      keyToCellIdx.set(dedupeKey, cIdx);
+      uniqueCells.push({ dedupeKey, url, sampleProduct: p });
+    }
+    productCellIdx[i] = cIdx;
   }
 
-  if (ctx) {
-    ctx.fillStyle = "#f4f2ec";
-    ctx.fillRect(0, 0, atlasW, atlasH);
+  const images = await runWithConcurrency(
+    uniqueCells,
+    maxConcurrency,
+    (cell) => (cell.url ? loadHtmlImage(cell.url, imageLoader) : Promise.resolve(null)),
+  );
+
+  const pageCount = Math.max(1, Math.ceil(Math.max(1, uniqueCells.length) / cellsPerPage));
+  const pageDims = [];
+  const pageCanvases = [];
+  const pageContexts = [];
+
+  for (let page = 0; page < pageCount; page++) {
+    const remaining = Math.max(1, uniqueCells.length - page * cellsPerPage);
+    const countOnPage = Math.min(cellsPerPage, remaining);
+    const cols = pageCount > 1 ? colsPerPage : Math.min(colsPerPage, Math.ceil(Math.sqrt(countOnPage)));
+    const rows = Math.ceil(countOnPage / cols);
+    const pageW = cols * cellSize;
+    const pageH = rows * cellSize;
+    pageDims.push({ cols, rows, pageW, pageH });
+
+    let canvas = null;
+    let ctx = null;
+    if (typeof document !== "undefined" && document.createElement) {
+      canvas = document.createElement("canvas");
+      canvas.width = pageW;
+      canvas.height = pageH;
+      ctx = canvas.getContext?.("2d") || null;
+      if (ctx) {
+        ctx.fillStyle = "#f4f2ec";
+        ctx.fillRect(0, 0, pageW, pageH);
+      }
+    }
+    pageCanvases.push(canvas);
+    pageContexts.push(ctx);
   }
 
   const inner = cellSize - pad * 2;
-  for (let i = 0; i < products.length; i++) {
-    const p = products[i];
-    const img = images[i];
-    const col = i % cols;
-    const row = Math.floor(i / cols);
+  const cellMeta = new Array(uniqueCells.length);
+
+  for (let cIdx = 0; cIdx < uniqueCells.length; cIdx++) {
+    const pageIndex = Math.floor(cIdx / cellsPerPage);
+    const localIdx = cIdx % cellsPerPage;
+    const { cols, pageW, pageH } = pageDims[pageIndex];
+    const col = localIdx % cols;
+    const row = Math.floor(localIdx / cols);
     const cellX = col * cellSize;
     const cellY = row * cellSize;
-
-    sideColorById.set(p.id, toPackagingSideColor(p.color));
+    const ctx = pageContexts[pageIndex];
+    const p = uniqueCells[cIdx].sampleProduct;
+    const img = images[cIdx];
 
     let drawX = cellX + pad;
     let drawY = cellY + pad;
@@ -211,7 +288,6 @@ export async function buildProductTextureAtlas(products = []) {
 
     if (img && img.naturalWidth > 0 && img.naturalHeight > 0) {
       aspect = img.naturalWidth / img.naturalHeight;
-      aspectById.set(p.id, aspect);
       if (aspect >= 1) {
         drawW = inner;
         drawH = inner / aspect;
@@ -227,11 +303,10 @@ export async function buildProductTextureAtlas(products = []) {
         ctx.drawImage(img, drawX, drawY, drawW, drawH);
       }
     } else if (ctx) {
-      // Missing-image fallback card with product name
       ctx.fillStyle = p.color || "#e4e0d6";
       ctx.fillRect(cellX + pad, cellY + pad, inner, inner);
       ctx.fillStyle = "#2b3036";
-      ctx.font = "600 22px system-ui, -apple-system, sans-serif";
+      ctx.font = `600 ${Math.max(12, Math.round(cellSize * 0.11))}px system-ui, -apple-system, sans-serif`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       if (typeof ctx.fillText === "function") {
@@ -239,37 +314,93 @@ export async function buildProductTextureAtlas(products = []) {
       }
     }
 
-    // Canvas Y=0 is top; Three.js Texture (flipY=true) has V=1 at top
-    const u0 = drawX / atlasW;
-    const uScale = drawW / atlasW;
-    const vScale = drawH / atlasH;
-    const v0 = 1.0 - (drawY + drawH) / atlasH;
-    uvRectById.set(p.id, [u0, v0, uScale, vScale]);
+    // Half-texel inset prevents linear filtering / mipmap bleeding from adjacent cells
+    const halfU = 0.5 / pageW;
+    const halfV = 0.5 / pageH;
+    const u0 = drawX / pageW + halfU;
+    const uScale = Math.max(0.0001, drawW / pageW - halfU * 2);
+    const vScale = Math.max(0.0001, drawH / pageH - halfV * 2);
+    const v0 = 1.0 - (drawY + drawH) / pageH + halfV;
+    cellMeta[cIdx] = {
+      pageIndex,
+      uvRect: [u0, v0, uScale, vScale],
+      aspect,
+    };
   }
 
-  let atlasTexture = null;
-  if (canvas && ctx) {
-    atlasTexture = new T.CanvasTexture(canvas);
-    atlasTexture.colorSpace = T.SRGBColorSpace;
-    atlasTexture.flipY = true;
-    atlasTexture.anisotropy = 8;
-    atlasTexture.minFilter = T.LinearMipmapLinearFilter;
-    atlasTexture.magFilter = T.LinearFilter;
-    atlasTexture.needsUpdate = true;
+  const pageTextures = [];
+  const acquiredKeys = [];
+  let estimatedBytes = 0;
+
+  for (let page = 0; page < pageCount; page++) {
+    const { pageW, pageH } = pageDims[page];
+    estimatedBytes += estimateTextureBytes(pageW, pageH, { mipmaps: true });
+    const canvas = pageCanvases[page];
+    const ctx = pageContexts[page];
+    if (canvas && ctx) {
+      const cacheKey = `atlas:${page}:${pageW}x${pageH}:${uniqueCells.length}:${Date.now()}`;
+      const tex = textureCache.acquire(
+        cacheKey,
+        () => {
+          const t = new T.CanvasTexture(canvas);
+          t.colorSpace = T.SRGBColorSpace;
+          t.flipY = true;
+          t.anisotropy = 8;
+          t.minFilter = T.LinearMipmapLinearFilter;
+          t.magFilter = T.LinearFilter;
+          t.needsUpdate = true;
+          return t;
+        },
+        { width: pageW, height: pageH, mipmaps: true },
+      );
+      pageTextures.push(tex);
+      acquiredKeys.push(cacheKey);
+    } else {
+      pageTextures.push(null);
+    }
   }
+
+  const uvRectById = new Map();
+  const aspectById = new Map();
+  const sideColorById = new Map();
+  const pageIndexById = new Map();
+
+  for (let i = 0; i < products.length; i++) {
+    const p = products[i];
+    const meta = cellMeta[productCellIdx[i]];
+    uvRectById.set(p.id, meta.uvRect);
+    pageIndexById.set(p.id, meta.pageIndex);
+    if (meta.aspect != null) aspectById.set(p.id, meta.aspect);
+    sideColorById.set(p.id, toPackagingSideColor(p.color));
+  }
+
+  const t1 = typeof performance !== "undefined" ? performance.now() : Date.now();
 
   return {
-    atlasTexture,
+    pageTextures,
+    atlasTexture: pageTextures[0] || null,
+    pageDims,
+    pageIndexById,
     uvRectById,
     aspectById,
     sideColorById,
-    cellCount: products.length,
+    cellCount: uniqueCells.length,
+    productCount: products.length,
+    uniqueImageCount: uniqueCells.length,
+    duplicateCount: Math.max(0, products.length - uniqueCells.length),
+    pageCount,
+    shelfCellSize: cellSize,
+    estimatedBytes,
+    estimatedMB: +(estimatedBytes / (1024 * 1024)).toFixed(2),
+    loadDurationMs: +(t1 - t0).toFixed(1),
+    dispose() {
+      for (const key of acquiredKeys) textureCache.release(key);
+    },
   };
 }
 
 /**
- * Creates a lightweight 12-triangle 3D box mesh for held/trolley/inspector products
- * with the product's image on the +Z front face and matching packaging color on other faces.
+ * Creates a lightweight 12-triangle 3D box mesh for held/trolley products.
  */
 export function createSingleProductBoxMesh(product, sharedGeo, texture = null) {
   const sideMat = new T.MeshStandardMaterial({
@@ -283,11 +414,8 @@ export function createSingleProductBoxMesh(product, sharedGeo, texture = null) {
     roughness: 0.44,
     metalness: 0.04,
   });
-  // BoxGeometry group 4 is the +Z front face
   const mats = [sideMat, sideMat, sideMat, sideMat, frontMat, sideMat];
   const mesh = new T.Mesh(sharedGeo, mats);
-  const [w, h, d] = computeAspectBoxDimensions(product?.dims, null);
-  mesh.scale.set(w, h, d);
   mesh.castShadow = false;
   mesh.receiveShadow = true;
   return mesh;
