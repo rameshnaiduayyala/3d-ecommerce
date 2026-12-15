@@ -1004,9 +1004,9 @@ export async function loadBlenderStore({
             for (let d = 0; d < grid.depthRows; d++) {
               const zOff = -d * grid.depthStep;
               const seed = (sIdx * 31 + f * 7 + d * 13) % 17;
-              const jx = ((seed % 5) - 2) * 0.002;
-              const jz = (((seed >> 2) % 5) - 2) * 0.002;
-              const jYaw = ((seed % 7) - 3) * 0.012;
+              const jx = ((seed % 3) - 1) * 0.0008;
+              const jz = 0;
+              const jYaw = ((seed % 3) - 1) * 0.003;
               const pos = slot.pos.clone()
                 .addScaledVector(rightVec, xOff + jx)
                 .addScaledVector(fwdVec, zOff + jz);

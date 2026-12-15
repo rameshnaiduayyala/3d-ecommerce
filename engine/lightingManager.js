@@ -217,13 +217,13 @@ export async function setupCinematicLighting({ renderer, scene, assets, quality 
   pmrem.dispose();
   if (!envTarget) envTarget=buildProceduralEnvMap(renderer);
   scene.environment=envTarget.texture;
-  scene.environmentIntensity=.48;
+  scene.environmentIntensity=.42;
 
-  const hemi = new T.HemisphereLight(0xe3efff, 0xaba598, .91);
+  const hemi = new T.HemisphereLight(0xf6f8fb, 0xb8b2a8, .96);
   scene.add(hemi);
 
-  const sun = new T.DirectionalLight(0xffedcf, 1.65);
-  sun.position.set(-16, 24, 27);
+  const sun = new T.DirectionalLight(0xfff7ec, 1.45);
+  sun.position.set(-6, 12, 14);
   sun.castShadow = true;
   Object.assign(sun.shadow.camera, {
     left: -16,
@@ -390,7 +390,7 @@ export async function setupCinematicLighting({ renderer, scene, assets, quality 
       composer.addPass(renderPass);
       composer.addPass(gtaoPass);
 
-      bloomPass = instrumentPass(new UnrealBloomPass(new T.Vector2(w, h), 0.14, 0.3, 1.08), "bloom");
+      bloomPass = instrumentPass(new UnrealBloomPass(new T.Vector2(w, h), 0.08, 0.25, 1.12), "bloom");
       composer.addPass(bloomPass);
 
       smaaPass = instrumentPass(new SMAAPass(w * renderer.getPixelRatio(), h * renderer.getPixelRatio()), "smaa");
@@ -424,7 +424,7 @@ export async function setupCinematicLighting({ renderer, scene, assets, quality 
     }
     if (bloomPass) {
       bloomPass.enabled = featureOverrides.bloom !== null ? featureOverrides.bloom : tier === "ultra";
-      bloomPass.strength = tier === "ultra" ? 0.16 : 0.12;
+      bloomPass.strength = tier === "ultra" ? 0.09 : 0.06;
     }
     if (smaaPass) smaaPass.enabled = featureOverrides.smaa !== null ? featureOverrides.smaa : false;
   }

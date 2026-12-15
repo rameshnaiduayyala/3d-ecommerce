@@ -22,9 +22,9 @@ export function finishFloor(mesh,pavement){
  const geometry=mesh.geometry.clone(),position=geometry.attributes.position,uv=new Float32Array(position.count*2);
  for(let i=0;i<position.count;i++){uv[i*2]=position.getX(i)/(pavement?2.4:1.6);uv[i*2+1]=position.getZ(i)/(pavement?2.4:1.6)}
  geometry.setAttribute("uv",new T.BufferAttribute(uv,2));mesh.geometry=geometry;
- material.map=tileMap(pavement);material.color.set(0xffffff);material.roughness=pavement?.93:.57;material.metalness=0;
- if(material.isMeshPhysicalMaterial){material.clearcoat=.10;material.clearcoatRoughness=.48}
- material.envMapIntensity=pavement?.28:.45;material.needsUpdate=true;
+ material.map=tileMap(pavement);material.color.set(0xffffff);material.roughness=pavement?.92:.46;material.metalness=0;
+ if(material.isMeshPhysicalMaterial){material.clearcoat=.08;material.clearcoatRoughness=.46}
+ material.envMapIntensity=pavement?.24:.42;material.needsUpdate=true;
 }
 let contactMaterial;
 let contactGeo;

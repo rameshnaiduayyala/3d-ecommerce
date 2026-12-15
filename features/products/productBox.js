@@ -84,14 +84,16 @@ export function createInstancedProductBoxMaterial(atlasTexture) {
         attribute vec3 aSideColor;
         varying float vIsFront;
         varying vec4 vUvRect;
-        varying vec3 vSideColor;`,
+        varying vec3 vSideColor;
+        varying float vLocalY;`,
       )
       .replace(
         "#include <begin_vertex>",
         `#include <begin_vertex>
         vIsFront = aIsFront;
         vUvRect = aUvRect;
-        vSideColor = aSideColor;`,
+        vSideColor = aSideColor;
+        vLocalY = position.y;`,
       );
 
     shader.fragmentShader = shader.fragmentShader
@@ -100,7 +102,8 @@ export function createInstancedProductBoxMaterial(atlasTexture) {
         `#include <common>
         varying float vIsFront;
         varying vec4 vUvRect;
-        varying vec3 vSideColor;`,
+        varying vec3 vSideColor;
+        varying float vLocalY;`,
       )
       .replace(
         "#include <map_fragment>",
@@ -114,7 +117,8 @@ export function createInstancedProductBoxMaterial(atlasTexture) {
           }
         #else
           diffuseColor.rgb *= vSideColor;
-        #endif`,
+        #endif
+        diffuseColor.rgb *= mix(0.76, 1.0, smoothstep(0.0, 0.08, vLocalY));`,
       );
   };
   mat.customProgramCacheKey = () => "MarketLane_ProductBoxAtlas_v1";
@@ -248,7 +252,9 @@ export async function buildProductTextureAtlas(products = []) {
     atlasTexture = new T.CanvasTexture(canvas);
     atlasTexture.colorSpace = T.SRGBColorSpace;
     atlasTexture.flipY = true;
-    atlasTexture.anisotropy = 4;
+    atlasTexture.anisotropy = 8;
+    atlasTexture.minFilter = T.LinearMipmapLinearFilter;
+    atlasTexture.magFilter = T.LinearFilter;
     atlasTexture.needsUpdate = true;
   }
 
