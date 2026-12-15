@@ -6,7 +6,16 @@
       "uvLayerName": "UVMap_Lightmap",
       "aoMap": "/assets/lightmaps/express_floor_ao_1k.png",
       "lightMap": "/assets/lightmaps/express_floor_lightmap_1k.png",
-      "aoMapIntensity": 0.75,
+      "aoMapIntensity": 0.78,
+      "lightMapIntensity": 0.92
+    },
+    "Arch_Interior": {
+      "materials": ["Mat_InteriorWall", "Mat_WallLowerPanel", "Mat_FlatCeiling", "Mat_AcousticTile"],
+      "uvChannel": 1,
+      "uvLayerName": "UVMap_Lightmap",
+      "aoMap": "/assets/lightmaps/express_arch_ao_1k.png",
+      "lightMap": "/assets/lightmaps/express_arch_lightmap_1k.png",
+      "aoMapIntensity": 0.68,
       "lightMapIntensity": 0.85
     }
   }

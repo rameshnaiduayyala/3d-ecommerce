@@ -1413,7 +1413,7 @@ export async function loadBlenderStore({
           if (!chunkBuckets.has(cKey)) chunkBuckets.set(cKey, { cx, cz, pageIndex: pIdx, items: [] });
           chunkBuckets.get(cKey).items.push(c);
 
-          if (c.isPromo) promoShadowItems.push(c);
+          if (c.isFrontRow) promoShadowItems.push(c);
 
           const labelKey = `${c.slot.rackId}_${c.shelfKey}_${prod.id}`;
           if (!seenPriceLabels.has(labelKey)) {

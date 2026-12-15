@@ -61,19 +61,23 @@ export function detectDefaultQuality() {
 let _extAsphaltTex = null;
 let _extConcreteTex = null;
 let _wallNormalTex = null;
+let _wallRoughTex = null;
+let _ceilingPbr = null;
+let _powderPbr = null;
+
 function getWallNormalTex() {
   if (typeof document === "undefined" || !document.createElement) return null;
   if (_wallNormalTex) return _wallNormalTex;
   const c = document.createElement("canvas");
-  c.width = c.height = 128;
+  c.width = c.height = 256;
   const ctx = c.getContext("2d");
   if (!ctx) return null;
-  const img = ctx.createImageData(128, 128);
+  const img = ctx.createImageData(256, 256);
   let seed = 2049;
   const rnd = () => ((seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296);
-  for (let i = 0; i < 128 * 128 * 4; i += 4) {
-    img.data[i] = 128 + (rnd() - 0.5) * 18;
-    img.data[i + 1] = 128 + (rnd() - 0.5) * 18;
+  for (let i = 0; i < 256 * 256 * 4; i += 4) {
+    img.data[i] = 128 + (rnd() - 0.5) * 16;
+    img.data[i + 1] = 128 + (rnd() - 0.5) * 16;
     img.data[i + 2] = 255;
     img.data[i + 3] = 255;
   }
@@ -81,10 +85,142 @@ function getWallNormalTex() {
   const tex = new T.CanvasTexture(c);
   tex.colorSpace = T.NoColorSpace;
   tex.wrapS = tex.wrapT = T.RepeatWrapping;
-  tex.repeat.set(6, 4);
+  tex.repeat.set(8, 5);
   tex.needsUpdate = true;
   _wallNormalTex = tex;
   return tex;
+}
+
+function getWallRoughTex() {
+  if (typeof document === "undefined" || !document.createElement) return null;
+  if (_wallRoughTex) return _wallRoughTex;
+  const c = document.createElement("canvas");
+  c.width = c.height = 256;
+  const ctx = c.getContext("2d");
+  if (!ctx) return null;
+  const img = ctx.createImageData(256, 256);
+  let seed = 3191;
+  const rnd = () => ((seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296);
+  for (let y = 0; y < 256; y++) {
+    for (let x = 0; x < 256; x++) {
+      const idx = (y * 256 + x) * 4;
+      const patch = Math.sin(x * 0.049) * Math.cos(y * 0.049) * 10;
+      const v = Math.max(165, Math.min(228, Math.round(196 + patch + (rnd() - 0.5) * 18)));
+      img.data[idx] = img.data[idx + 1] = img.data[idx + 2] = v;
+      img.data[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = new T.CanvasTexture(c);
+  tex.colorSpace = T.NoColorSpace;
+  tex.wrapS = tex.wrapT = T.RepeatWrapping;
+  tex.repeat.set(6, 4);
+  tex.needsUpdate = true;
+  _wallRoughTex = tex;
+  return tex;
+}
+
+function getCeilingTilePbrMaps() {
+  if (typeof document === "undefined" || !document.createElement) return null;
+  if (_ceilingPbr) return _ceilingPbr;
+  const S = 256;
+  const cAlb = document.createElement("canvas");
+  const cNrm = document.createElement("canvas");
+  const cRgh = document.createElement("canvas");
+  cAlb.width = cAlb.height = cNrm.width = cNrm.height = cRgh.width = cRgh.height = S;
+  const ctxA = cAlb.getContext("2d");
+  const ctxN = cNrm.getContext("2d");
+  const ctxR = cRgh.getContext("2d");
+  if (!ctxA || !ctxN || !ctxR) return null;
+  const pA = ctxA.createImageData(S, S);
+  const pN = ctxN.createImageData(S, S);
+  const pR = ctxR.createImageData(S, S);
+  let seed = 4099;
+  const rnd = () => ((seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296);
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      const i = (y * S + x) * 4;
+      const border = x < 4 || y < 4 || x > S - 5 || y > S - 5;
+      const pinhole = !border && ((x * 7 + y * 13) % 29 === 0) && rnd() > 0.35;
+      const noise = (rnd() - 0.5) * 10;
+      const a = border ? 182 : pinhole ? 158 : 210 + noise;
+      pA.data[i] = a;
+      pA.data[i + 1] = a + 2;
+      pA.data[i + 2] = a + 4;
+      pA.data[i + 3] = 255;
+
+      let nx = 128 + noise * 1.4;
+      let ny = 128 + (rnd() - 0.5) * 14;
+      if (x === 4) nx = 160;
+      else if (x === S - 5) nx = 96;
+      if (y === 4) ny = 160;
+      else if (y === S - 5) ny = 96;
+      pN.data[i] = nx;
+      pN.data[i + 1] = ny;
+      pN.data[i + 2] = 255;
+      pN.data[i + 3] = 255;
+
+      const r = border ? 168 : pinhole ? 235 : Math.min(238, Math.max(195, 216 + noise));
+      pR.data[i] = pR.data[i + 1] = pR.data[i + 2] = r;
+      pR.data[i + 3] = 255;
+    }
+  }
+  ctxA.putImageData(pA, 0, 0);
+  ctxN.putImageData(pN, 0, 0);
+  ctxR.putImageData(pR, 0, 0);
+  const map = new T.CanvasTexture(cAlb);
+  map.colorSpace = T.SRGBColorSpace;
+  const normalMap = new T.CanvasTexture(cNrm);
+  normalMap.colorSpace = T.NoColorSpace;
+  const roughnessMap = new T.CanvasTexture(cRgh);
+  roughnessMap.colorSpace = T.NoColorSpace;
+  for (const t of [map, normalMap, roughnessMap]) {
+    t.wrapS = t.wrapT = T.RepeatWrapping;
+    t.repeat.set(16, 16);
+    t.needsUpdate = true;
+  }
+  _ceilingPbr = { map, normalMap, roughnessMap };
+  return _ceilingPbr;
+}
+
+function getPowderCoatPbrMaps() {
+  if (typeof document === "undefined" || !document.createElement) return null;
+  if (_powderPbr) return _powderPbr;
+  const S = 256;
+  const cNrm = document.createElement("canvas");
+  const cRgh = document.createElement("canvas");
+  cNrm.width = cNrm.height = cRgh.width = cRgh.height = S;
+  const ctxN = cNrm.getContext("2d");
+  const ctxR = cRgh.getContext("2d");
+  if (!ctxN || !ctxR) return null;
+  const pN = ctxN.createImageData(S, S);
+  const pR = ctxR.createImageData(S, S);
+  let seed = 8821;
+  const rnd = () => ((seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296);
+  for (let i = 0; i < S * S * 4; i += 4) {
+    const n1 = rnd() - 0.5;
+    const n2 = rnd() - 0.5;
+    pN.data[i] = Math.round(128 + n1 * 18);
+    pN.data[i + 1] = Math.round(128 + n2 * 18);
+    pN.data[i + 2] = 255;
+    pN.data[i + 3] = 255;
+    const r = Math.max(92, Math.min(136, Math.round(114 + n1 * 22)));
+    pR.data[i] = pR.data[i + 1] = pR.data[i + 2] = r;
+    pR.data[i + 3] = 255;
+  }
+  ctxN.putImageData(pN, 0, 0);
+  ctxR.putImageData(pR, 0, 0);
+  const normalMap = new T.CanvasTexture(cNrm);
+  normalMap.colorSpace = T.NoColorSpace;
+  const roughnessMap = new T.CanvasTexture(cRgh);
+  roughnessMap.colorSpace = T.NoColorSpace;
+  for (const t of [normalMap, roughnessMap]) {
+    t.wrapS = t.wrapT = T.RepeatWrapping;
+    t.repeat.set(3, 3);
+    t.needsUpdate = true;
+  }
+  _powderPbr = { normalMap, roughnessMap };
+  return _powderPbr;
 }
 function getExtNoiseTex(kind) {
   if (typeof document === "undefined" || !document.createElement) return null;
@@ -172,14 +308,48 @@ export function tuneSupermarketMaterials(root, bakedMaps = null) {
         mat.metalness = 0.02;
         mat.envMapIntensity = 0.22;
         mat.needsUpdate = true;
-      } else if(name.includes("Wall") || name.includes("Ceiling") || name.includes("Plaster")){
-        mat.roughness = Math.max(mat.roughness ?? 0.75, 0.72);
-        mat.envMapIntensity = 0.28;
-        if (name.includes("Wall") || name.includes("Plaster")) {
+      } else if(name.includes("Wall") || name.includes("Ceiling") || name.includes("Acoustic") || name.includes("Plaster")){
+        const isCeiling = name.includes("Ceiling") || name.includes("Acoustic");
+        mat.envMapIntensity = isCeiling ? 0.24 : 0.30;
+        if (isCeiling) {
+          const cp = getCeilingTilePbrMaps();
+          if (cp) {
+            if (!mat.map && name === "Mat_AcousticTile") {
+              mat.map = cp.map;
+              mat.color.set("#e2e5ea");
+            } else {
+              mat.color.multiplyScalar(Math.min(1.0, 0.84 / Math.max(0.01, mat.color.r, mat.color.g, mat.color.b)));
+            }
+            if (!mat.normalMap) {
+              mat.normalMap = cp.normalMap;
+              mat.normalScale?.set?.(0.24, 0.24);
+            }
+            if (!mat.roughnessMap) {
+              mat.roughnessMap = cp.roughnessMap;
+              mat.roughness = 1.0;
+            }
+          }
+        } else {
+          mat.roughness = 1.0;
           const nTex = getWallNormalTex();
+          const rTex = getWallRoughTex();
           if (nTex && !mat.normalMap) {
             mat.normalMap = nTex;
-            mat.normalScale?.set?.(0.18, 0.18);
+            mat.normalScale?.set?.(0.20, 0.20);
+          }
+          if (rTex && !mat.roughnessMap) mat.roughnessMap = rTex;
+          if (name === "Mat_InteriorWall") {
+            mat.color.set("#d8dce0");
+          }
+        }
+        if (obj.geometry?.attributes?.uv1) {
+          if (bakedMaps?.archAO) {
+            mat.aoMap = bakedMaps.archAO;
+            mat.aoMapIntensity = bakedMaps.archAoMapIntensity ?? 0.68;
+          }
+          if (bakedMaps?.archLightmap) {
+            mat.lightMap = bakedMaps.archLightmap;
+            mat.lightMapIntensity = bakedMaps.archLightMapIntensity ?? 0.85;
           }
         }
       } else if(name.endsWith("HeaderAcrylicSign")){
@@ -206,7 +376,21 @@ export function tuneSupermarketMaterials(root, bakedMaps = null) {
           mat.customProgramCacheKey = () => "MarketLane_PromoRackAO_v1";
         }
       } else if(name.startsWith("Gondola_") || name.startsWith("Wall_") || name.startsWith("Rack_")){
-        mat.envMapIntensity = 0.36;
+        const pc = getPowderCoatPbrMaps();
+        if (pc) {
+          if (!mat.normalMap) {
+            mat.normalMap = pc.normalMap;
+            mat.normalScale?.set?.(0.22, 0.22);
+          }
+          if (!mat.roughnessMap) {
+            mat.roughnessMap = pc.roughnessMap;
+            mat.roughness = 1.0;
+          }
+        }
+        // Prevent pure white blowouts on commercial racks
+        const peakCol = Math.max(mat.color.r, mat.color.g, mat.color.b);
+        if (peakCol > 0.78) mat.color.multiplyScalar(0.78 / peakCol);
+        mat.envMapIntensity = 0.44;
         if (!mat.userData._rackAoApplied) {
           mat.userData._rackAoApplied = true;
           mat.onBeforeCompile = (shader) => {
@@ -217,9 +401,9 @@ export function tuneSupermarketMaterials(root, bakedMaps = null) {
               .replace("#include <common>", "#include <common>\nvarying vec3 vRackLocalPos;\nvarying vec3 vRackLocalNorm;")
               .replace(
                 "#include <dithering_fragment>",
-                `float undersideAo = vRackLocalNorm.y < -0.5 ? 0.74 : 1.0;
-                float cornerAo = mix(0.84, 1.0, smoothstep(0.0, 0.22, abs(vRackLocalPos.z)));
-                float baseAo = mix(0.82, 1.0, smoothstep(0.0, 0.25, vRackLocalPos.y));
+                `float undersideAo = vRackLocalNorm.y < -0.5 ? 0.68 : 1.0;
+                float cornerAo = mix(0.80, 1.0, smoothstep(0.0, 0.24, abs(vRackLocalPos.z)));
+                float baseAo = mix(0.78, 1.0, smoothstep(0.0, 0.26, vRackLocalPos.y));
                 gl_FragColor.rgb *= undersideAo * cornerAo * baseAo;
                 #include <dithering_fragment>`,
               );
@@ -301,15 +485,16 @@ export function applyGraphicsQuality(renderer, sun, quality = "auto", extras = {
 export async function loadBakedMaps(assets, manifestUrl = "/assets/lightmaps/lightmap-manifest.json") {
   const manifest = await assets?.loadJSON?.(manifestUrl);
   const entry = manifest?.assets?.Floor_PorcelainTiles || manifest?.assets?.Floor_Commercial;
-  if (!entry) return null;
+  const archEntry = manifest?.assets?.Arch_Interior || null;
+  if (!entry && !archEntry) return null;
   const loader = new T.TextureLoader();
-  const loadTex = (url, colorSpace) =>
+  const loadTex = (url, colorSpace, uvChannel = 1) =>
     new Promise((resolve) => {
       if (!url) return resolve(null);
       loader.load(
         url,
         (tex) => {
-          tex.channel = entry.uvChannel ?? 1;
+          tex.channel = uvChannel;
           tex.flipY = false;
           tex.colorSpace = colorSpace;
           resolve(tex);
@@ -318,21 +503,27 @@ export async function loadBakedMaps(assets, manifestUrl = "/assets/lightmaps/lig
         () => resolve(null),
       );
     });
-  const [floorAO, floorLightmap] = await Promise.all([
-    loadTex(entry.aoMap, T.NoColorSpace),
-    loadTex(entry.lightMap, T.SRGBColorSpace),
+  const [floorAO, floorLightmap, archAO, archLightmap] = await Promise.all([
+    loadTex(entry?.aoMap, T.NoColorSpace, entry?.uvChannel ?? 1),
+    loadTex(entry?.lightMap, T.SRGBColorSpace, entry?.uvChannel ?? 1),
+    loadTex(archEntry?.aoMap, T.NoColorSpace, archEntry?.uvChannel ?? 1),
+    loadTex(archEntry?.lightMap, T.SRGBColorSpace, archEntry?.uvChannel ?? 1),
   ]);
   return {
     floorAO,
     floorLightmap,
-    aoMapIntensity: entry.aoMapIntensity ?? 0.75,
-    lightMapIntensity: entry.lightMapIntensity ?? 0.85,
+    aoMapIntensity: entry?.aoMapIntensity ?? 0.78,
+    lightMapIntensity: entry?.lightMapIntensity ?? 0.92,
+    archAO,
+    archLightmap,
+    archAoMapIntensity: archEntry?.aoMapIntensity ?? 0.68,
+    archLightMapIntensity: archEntry?.lightMapIntensity ?? 0.85,
   };
 }
 
 export async function setupCinematicLighting({ renderer, scene, assets, quality = "auto", bakedMapsUrl = null, lightingStrategyUrl = null }) {
   renderer.toneMapping = T.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.0;
+  renderer.toneMappingExposure = 0.96;
   renderer.outputColorSpace = T.SRGBColorSpace;
   // Render shadow map once per frame (prevents GTAOPass's override render from duplicating shadow passes)
   renderer.shadowMap.autoUpdate = false;
@@ -357,12 +548,12 @@ export async function setupCinematicLighting({ renderer, scene, assets, quality 
   pmrem.dispose();
   if (!envTarget) envTarget=buildProceduralEnvMap(renderer);
   scene.environment=envTarget.texture;
-  scene.environmentIntensity=.42;
+  scene.environmentIntensity=0.54;
 
-  const hemi = new T.HemisphereLight(0xf5f7fa, 0xbdb7ad, 0.94);
+  const hemi = new T.HemisphereLight(0xf3f6fa, 0x919498, 0.54);
   scene.add(hemi);
 
-  const sun = new T.DirectionalLight(0xfff8ef, 1.42);
+  const sun = new T.DirectionalLight(0xfff7ec, 1.48);
   sun.position.set(-6, 12, 14);
   sun.castShadow = true;
   Object.assign(sun.shadow.camera, {
@@ -790,6 +981,6 @@ export async function setupCinematicLighting({ renderer, scene, assets, quality 
         pendingGpuQuery = startedGpuQuery;
       }
     },
-    dispose(){composer?.dispose();envTarget.dispose();outdoorEnvTarget?.dispose();bakedMaps?.floorAO?.dispose();bakedMaps?.floorLightmap?.dispose();},
+    dispose(){composer?.dispose();envTarget.dispose();outdoorEnvTarget?.dispose();bakedMaps?.floorAO?.dispose();bakedMaps?.floorLightmap?.dispose();bakedMaps?.archAO?.dispose();bakedMaps?.archLightmap?.dispose();},
   };
 }

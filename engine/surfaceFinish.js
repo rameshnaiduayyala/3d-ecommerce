@@ -47,12 +47,12 @@ function tilePbrMaps(pavement) {
       pN.data[index + 2] = 255;
       pN.data[index + 3] = 255;
 
-      // Roughness map: honed porcelain variation (0.34-0.46) and matte grout (0.88)
+      // Roughness map: subtle honed commercial porcelain variation (0.29-0.37) and matte grout (0.89)
       const rVal = seam
-        ? 228
+        ? 226
         : pavement
           ? 220 + noise * 24
-          : 102 + noise * 18 + ((x >> 7) ^ (y >> 7)) * 8;
+          : 78 + noise * 16 + ((x >> 7) ^ (y >> 7)) * 7;
       pR.data[index] = rVal;
       pR.data[index + 1] = rVal;
       pR.data[index + 2] = rVal;
@@ -98,14 +98,14 @@ export function finishFloor(mesh, pavement) {
     material.normalScale?.set?.(pavement ? 0.45 : 0.25, pavement ? 0.45 : 0.25);
   }
   if (roughnessMap) material.roughnessMap = roughnessMap;
-  material.color.set(0xffffff);
+  material.color.set(pavement ? 0xffffff : 0xf4f5f6);
   material.roughness = 1.0;
-  material.metalness = 0;
+  material.metalness = pavement ? 0 : 0.04;
   if (material.isMeshPhysicalMaterial) {
-    material.clearcoat = pavement ? 0.0 : 0.08;
-    material.clearcoatRoughness = 0.44;
+    material.clearcoat = pavement ? 0.0 : 0.14;
+    material.clearcoatRoughness = 0.36;
   }
-  material.envMapIntensity = pavement ? 0.24 : 0.40;
+  material.envMapIntensity = pavement ? 0.24 : 0.66;
   material.needsUpdate = true;
 }
 
