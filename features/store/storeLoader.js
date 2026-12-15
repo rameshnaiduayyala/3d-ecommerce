@@ -7,9 +7,10 @@ import {
   computeAspectBoxDimensions,
   createInstancedProductBoxMaterial,
   createSharedProductBoxGeometry,
+  toPackagingSideColor,
 } from "../products/productBox.js";
 import { allocateRacksToCategories } from "./storeLayoutAllocator.js";
-import { buildDynamicStoreSignage, buildShelfPriceLabels } from "./dynamicSignage.js";
+import { buildDynamicStoreSignage, buildShelfPriceLabels, createTextSignTexture } from "./dynamicSignage.js";
 import { buildMerchandisingCollections } from "../../services/merchandising.service.js";
 import { allocatePromotionalPlacements, buildPromotionalSignage } from "./promotionalRackManager.js";
 import { createDigitalDisplayBoards } from "./digitalDisplays.js";
@@ -1094,6 +1095,111 @@ export async function loadBlenderStore({
           baseGrid,
           fullCandidates,
         });
+      }
+    }
+
+    // Load & populate dedicated Featured Products Display near the entrance when isFeatured === true products exist
+    const featuredEntries = preparedProducts.filter((e) => e.prod?.isFeatured);
+    if (featuredEntries.length > 0 && isExpressStore) {
+      const featUrl = "/models/fixtures/featured-display.glb";
+      const featGltf = await assets.tryLoadGLB(featUrl);
+      if (featGltf?.scene) {
+        const featInst = featGltf.scene.clone(true);
+        featInst.name = "FEATURED_DISPLAY_01";
+        featInst.userData.assetUrl = featUrl;
+        featInst.userData.assetCategory = "fixture";
+        featInst.position.set(2.6, 0, 5.4);
+        featInst.rotation.set(0, -0.45, 0);
+        featInst.traverse((o) => {
+          if (o.isMesh) {
+            o.castShadow = true;
+            o.receiveShadow = true;
+          }
+          if (o.name === "Featured_Header_Sign" && o.isMesh) {
+            const signTex = createTextSignTexture("FEATURED PRODUCTS", "CURATED PICKS", {
+              bg: "#14181e",
+              fg: "#faf8ef",
+              accent: "#d8ad48",
+              width: 512,
+              height: 112,
+            });
+            if (signTex) {
+              o.material = new T.MeshBasicMaterial({ map: signTex });
+            }
+          }
+        });
+        tuneSupermarketMaterials(featInst, bakedMaps);
+        set.add(featInst);
+        featInst.updateMatrixWorld(true);
+        contactShadow(set, 2.6, 0.012, 5.4, 1.85, 1.25);
+        solid(2.6, 5.4, 1.16, 0.56);
+
+        const featForward = new T.Vector3(0, 0, 1).applyQuaternion(featInst.quaternion).setY(0).normalize();
+        const flipY180 = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), Math.PI);
+        const featSlots = [];
+        featInst.traverse((ch) => {
+          if (ch.name.startsWith("Slot_Feat_")) {
+            ch.visible = false;
+            const wPos = new T.Vector3();
+            const wQuat = new T.Quaternion();
+            ch.getWorldPosition(wPos);
+            ch.getWorldQuaternion(wQuat);
+            const sFwd = new T.Vector3(0, 0, 1).applyQuaternion(wQuat).setY(0);
+            if (sFwd.dot(featForward) < 0) wQuat.multiply(flipY180);
+            featSlots.push({
+              pos: wPos,
+              quat: wQuat,
+              rackId: "FEATURED_DISPLAY_01",
+              slotName: ch.name,
+              fixtureAssetUrl: featUrl,
+              departmentId: "FEATURED",
+            });
+          }
+        });
+        featSlots.sort((a, b) => a.slotName.localeCompare(b.slotName));
+
+        // Arrange featured SKUs into closely grouped facings across the 4 display shelves
+        const slotsPerEntry = Math.max(1, Math.floor(featSlots.length / Math.min(featuredEntries.length, featSlots.length)));
+        let slotCursor = 0;
+        for (const entry of featuredEntries) {
+          if (slotCursor >= featSlots.length) break;
+          const count = Math.min(slotsPerEntry, featSlots.length - slotCursor);
+          const { prod, mDeptId } = entry;
+          const uvRect = textureAtlas.uvRectById.get(prod.id) || [0, 0, 1, 1];
+          const pageIndex = textureAtlas.pageIndexById.get(prod.id) ?? 0;
+          const sideColor = textureAtlas.sideColorById.get(prod.id) || toPackagingSideColor(prod.color);
+          const aspect = textureAtlas.aspectById.get(prod.id) ?? null;
+          const dims = computeAspectBoxDimensions(prod.dims, aspect);
+          const [tw, th, td] = dims;
+
+          for (let k = 0; k < count; k++) {
+            const slot = featSlots[slotCursor++];
+            const shelfLevel = slot.slotName.match(/S0\d/)?.[0] || "S01";
+            dummy.position.copy(slot.pos);
+            dummy.quaternion.copy(slot.quat);
+            dummy.scale.set(tw, th, td);
+            dummy.updateMatrix();
+            entry.fullCandidates.push({
+              prod,
+              mDeptId,
+              dims,
+              uvRect,
+              pageIndex,
+              sideColor,
+              slot,
+              shelfKey: `FEATURED_${shelfLevel}`,
+              fixtureProfile: "featured-display",
+              isFrontRow: true,
+              isPhysicalByProfile: true,
+              facingIndex: k,
+              depthIndex: 0,
+              pos: slot.pos.clone(),
+              quat: slot.quat.clone(),
+              matrix: dummy.matrix.clone(),
+              placementId: `${prod.id}|${slot.rackId}|${slot.slotName}|feat${k}`,
+            });
+          }
+        }
       }
     }
 

@@ -35,6 +35,7 @@ export const ASSET_MANIFEST = {
     wallRack: { url: "/models/fixtures/wall-rack.glb", type: "glb" },
     bakeryShelfWood: { url: "/models/fixtures/bakery-shelf-wood.glb", type: "glb" },
     refrigeratedUnit: { url: "/models/fixtures/refrigerated-unit.glb", type: "glb" },
+    featuredDisplay: { url: "/models/fixtures/featured-display.glb", type: "glb" },
     checkoutCounter: { url: "/models/fixtures/checkout-counter.glb", type: "glb" },
   },
   architecture: {
