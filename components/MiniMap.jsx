@@ -38,6 +38,23 @@ export function MiniMap({ world }) {
         ctx.fillRect(bx, bz, Math.max(2, bw), Math.max(2, bh));
       }
 
+      // Promotional Displays (Entrance Featured & Central Gondola Endcaps)
+      for (const p of snap.promoDisplays || []) {
+        const cx = mapX(p.x);
+        const cy = mapY(p.z);
+        const pw = Math.max(3, ((p.w ?? 0.88) / (maxX - minX)) * W);
+        const ph = Math.max(3, ((p.d ?? 0.44) / (maxZ - minZ)) * H);
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(-(p.rotY || 0));
+        ctx.fillStyle = p.accent || "#d8ad48";
+        ctx.fillRect(-pw * 0.5, -ph * 0.5, pw, ph);
+        ctx.strokeStyle = "#fff5d6";
+        ctx.lineWidth = 0.8;
+        ctx.strokeRect(-pw * 0.5, -ph * 0.5, pw, ph);
+        ctx.restore();
+      }
+
       // Checkouts
       for (const ch of snap.checkouts) {
         ctx.fillStyle = "#e6a05b";

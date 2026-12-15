@@ -69,4 +69,21 @@ test("layout-express.json promotionalZones maintain aisle clearance and do not o
       assert.equal(overlaps(promoBoxes[i].box, promoBoxes[j].box), false, `${promoBoxes[i].id} overlaps ${promoBoxes[j].id}`);
     }
   }
+
+  // Verify exact retail placement requirements (featured right of entrance, checkout left, front/rear gondola endcaps)
+  const byId = Object.fromEntries(zones.map((z) => [z.id, z]));
+  const checkout = layout.objects.find((o) => o.departmentId === "CHECKOUT");
+  assert.ok(checkout && checkout.position[0] < -2.5, "Billing desk stays on left side");
+  assert.ok(byId.featured.position[0] > 1.5 && byId.featured.position[2] > 4.0, "Featured sits on right side of entrance");
+  assert.ok(Math.abs(byId.trending.position[0]) === 1.7 && byId.trending.position[2] < -4.0, "Trending sits on rear gondola end");
+  assert.ok(Math.abs(byId["best-sellers"].position[0]) === 1.7 && byId["best-sellers"].position[2] < -4.0, "Best Sellers sits on rear gondola end");
+  assert.ok(Math.abs(byId["special-offers"].position[0]) === 1.7 && byId["special-offers"].position[2] > 0.8, "Special Offers sits on front gondola end");
+  assert.ok(Math.abs(byId["new-arrivals"].position[0]) === 1.7 && byId["new-arrivals"].position[2] > 0.8, "New Arrivals sits on front gondola end");
+
+  // Rear aisle clearance between rear wall racks and rear gondola endcaps (> 2.5m for trolley turning)
+  const rearWallMaxZ = Math.max(
+    ...layout.objects.filter((o) => o.objectId.startsWith("REAR_W_")).map((o) => o.collisionBounds.center[2] + o.collisionBounds.size[2] / 2),
+  );
+  const rearEndcapMinZ = Math.min(byId.trending.position[2] - byId.trending.collisionSize[1] / 2, byId["best-sellers"].position[2] - byId["best-sellers"].collisionSize[1] / 2);
+  assert.ok(rearEndcapMinZ - rearWallMaxZ >= 2.5, `Expected >= 2.5m rear aisle clearance, got ${(rearEndcapMinZ - rearWallMaxZ).toFixed(2)}m`);
 });

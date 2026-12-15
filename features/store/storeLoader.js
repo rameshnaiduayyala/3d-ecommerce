@@ -1098,8 +1098,12 @@ export async function loadBlenderStore({
       }
     }
 
-    // Shared helper to load and dynamically populate promotional displays (Featured / Trending)
+    const mountedPromoIds = new Set();
+    const promoDisplays = [];
+
+    // Shared helper to load and dynamically populate promotional displays (Featured / Trending / Best Sellers / New / Offers)
     async function mountPromotionalDisplay({
+      id: zoneId,
       flagKey,
       glbUrl,
       rackId,
@@ -1115,11 +1119,14 @@ export async function loadBlenderStore({
       shelfPrefix,
       fixtureProfile,
     }) {
-      const eligible = preparedProducts.filter((e) => e.prod?.[flagKey]);
+      const eligible = preparedProducts.filter(
+        (e) => e.prod?.[flagKey] && e.prod?.availability?.isAvailable !== false,
+      );
       if (!eligible.length || !isExpressStore) return;
 
       const gltf = await assets.tryLoadGLB(glbUrl);
       if (!gltf?.scene) return;
+      if (zoneId) mountedPromoIds.add(zoneId);
 
       const inst = gltf.scene.clone(true);
       inst.name = rackId;
@@ -1162,6 +1169,17 @@ export async function loadBlenderStore({
       inst.updateMatrixWorld(true);
       contactShadow(set, position[0], 0.012, position[2], shadowSize[0], shadowSize[1]);
       solid(position[0], position[2], collisionSize[0], collisionSize[1]);
+      promoDisplays.push({
+        id: zoneId || rackId,
+        rackId,
+        title,
+        accent,
+        x: position[0],
+        z: position[2],
+        w: collisionSize[0],
+        d: collisionSize[1],
+        rotY,
+      });
 
       const forwardVec = new T.Vector3(0, 0, 1).applyQuaternion(inst.quaternion).setY(0).normalize();
       const flipY180 = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), Math.PI);
@@ -1585,8 +1603,9 @@ export async function loadBlenderStore({
   });
 
   const merchandisingCollections = buildMerchandisingCollections(catalog?.products || []);
+  const unmountedCollections = merchandisingCollections.filter((c) => !mountedPromoIds.has(c.id));
   const promoAllocations = allocatePromotionalPlacements({
-    collections: merchandisingCollections,
+    collections: unmountedCollections,
     rackAssignments: rackAllocation?.rackAssignments || null,
   });
   if (promoAllocations.length) {
@@ -1608,6 +1627,7 @@ export async function loadBlenderStore({
     rackAllocation,
     merchandisingCollections,
     promoAllocations,
+    promoDisplays,
     deptCenters,
     digitalDisplays,
     neighborhood,

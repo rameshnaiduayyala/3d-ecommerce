@@ -82,6 +82,7 @@ export function createEngine(host, ui, catalog) {
   let getStockSummary = () => null;
   let getChunkStats = () => null;
   let digitalDisplays = null;
+  let promoDisplays = [];
   let neighborhood = null;
   let checkoutMonitor = null;
   const _trolleyWorldPos = new T.Vector3();
@@ -293,6 +294,7 @@ export function createEngine(host, ui, catalog) {
       if (res?.getStockSummary) getStockSummary = res.getStockSummary;
       if (res?.getChunkStats) getChunkStats = res.getChunkStats;
       if (res?.digitalDisplays) digitalDisplays = res.digitalDisplays;
+      if (Array.isArray(res?.promoDisplays)) promoDisplays = res.promoDisplays;
       if (res?.neighborhood) neighborhood = res.neighborhood;
       checkoutMonitor = createCheckoutMonitorManager({
         set,
@@ -927,6 +929,7 @@ export function createEngine(host, ui, catalog) {
       back: storeBounds.minZ,
       bounds: storeBounds,
       bays: blocks,
+      promoDisplays,
       checkouts: checkouts.map((c) => ({ x: c.point.x, z: c.point.z })),
       entrance: { x: ex, z: ez },
       trolleyStation: trolleyStationPos,
