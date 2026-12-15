@@ -23,6 +23,8 @@ import {
   getProductImageUrl,
 } from "../features/products/productBox.js";
 
+import { createCheckoutMonitorManager } from "../features/checkout/checkoutMonitorManager.js";
+
 export function createEngine(host, ui, catalog) {
   const goods = catalog.products || [];
   const assets = createAssetManager();
@@ -79,6 +81,8 @@ export function createEngine(host, ui, catalog) {
   let getStockSummary = () => null;
   let getChunkStats = () => null;
   let digitalDisplays = null;
+  let checkoutMonitor = null;
+  const _trolleyWorldPos = new T.Vector3();
   let doorsWereOpen = false;
   let doorsHaveClearance = false;
 
@@ -125,10 +129,9 @@ export function createEngine(host, ui, catalog) {
     scene.add(holder);
     const tex = assets.loadTexture(getProductImageUrl(product || id), { colorSpace: T.SRGBColorSpace, flipY: true });
     const mesh = createSingleProductBoxMesh(product, sharedBoxGeo, tex);
-    if (tex?.image?.width && tex?.image?.height) {
-      const [w, h, d] = computeAspectBoxDimensions(product?.dims, tex.image.width / tex.image.height);
-      mesh.scale.set(w, h, d);
-    }
+    const aspect = tex?.image?.width && tex?.image?.height ? tex.image.width / tex.image.height : 1;
+    const [w, h, d] = computeAspectBoxDimensions(product?.dims, aspect);
+    mesh.scale.set(Math.min(w, 0.22), Math.min(h, 0.26), Math.min(d, 0.14));
     holder.add(mesh);
     return holder;
   }
@@ -262,6 +265,14 @@ export function createEngine(host, ui, catalog) {
       if (res?.getStockSummary) getStockSummary = res.getStockSummary;
       if (res?.getChunkStats) getChunkStats = res.getChunkStats;
       if (res?.digitalDisplays) digitalDisplays = res.digitalDisplays;
+      checkoutMonitor = createCheckoutMonitorManager({
+        set,
+        checkouts,
+        storeName: ui.storeSettings?.storeName || "Market Lane",
+        catalog,
+        defaultCurrency: ui.storeSettings?.defaultCurrency || "USD",
+        getCartItems: ui.getCartItems || (() => physical.map((p) => ({ productId: p.id, quantity: 1 }))),
+      });
       if (res?.deptCenters) {
         for (const [deptId, vec] of res.deptCenters.entries()) {
           destinations.set(deptId, vec);
@@ -270,6 +281,10 @@ export function createEngine(host, ui, catalog) {
       updateSpatialChunks(cam, focusedPlacementId);
     routeVisuals.animate(now, cam);
     digitalDisplays?.update(dt);
+    if (checkoutMonitor) {
+      cart.getWorldPosition(_trolleyWorldPos);
+      checkoutMonitor.update(dt, rig.position, _trolleyWorldPos);
+    }
       ui.setLocation?.(currentLoc);
       for (const id of ui.initialBasket || []) addTrolleyUnits(id, 1);
     })
@@ -294,6 +309,7 @@ export function createEngine(host, ui, catalog) {
   let focusedPlacementId = null;
   let focusedDoor = null;
   let focusedBanner = null;
+  let focusedMonitor = null;
   let frame = 0;
   let last = performance.now();
   let tabHidden = typeof document !== "undefined" ? document.hidden : false;
@@ -422,6 +438,7 @@ export function createEngine(host, ui, catalog) {
       if (focused && !job) collect(focused);
       else if (focusedDoor) doorController.toggleDoor(focusedDoor);
       else if (focusedBanner) activateBanner(focusedBanner);
+      else if (focusedMonitor) ui.onOpenCart?.();
     },
     inspect: () => {
       if (!paused && !job) {
@@ -436,7 +453,7 @@ export function createEngine(host, ui, catalog) {
       ui.setBusy?.(false);
     },
     onCapture: ui.onCapture,
-    hasTarget: () => !!focused || !!focusedDoor || !!focusedBanner,
+    hasTarget: () => !!focused || !!focusedDoor || !!focusedBanner || !!focusedMonitor,
   });
 
   function activateBanner(screenMesh) {
@@ -675,6 +692,11 @@ export function createEngine(host, ui, catalog) {
         : null;
       focusedBanner = bannerHit && bannerHit.distance <= 8.0 ? bannerHit.object : null;
 
+      const monitorHit = checkoutMonitor?.screenMesh
+        ? ray.intersectObject(checkoutMonitor.screenMesh, false)[0] || null
+        : null;
+      focusedMonitor = monitorHit && monitorHit.distance <= 3.5 ? monitorHit.object : null;
+
       const hit = pickProduct(ray, Math.max(MOVEMENT_CONFIG.reachDistance, 6.0), rig.position);
       if (hit?.placement && (!hit.placement.doorGroupId || doorController.isGroupAccessible(hit.placement.doorGroupId))) {
         const pl = hit.placement;
@@ -701,6 +723,10 @@ export function createEngine(host, ui, catalog) {
     updateSpatialChunks(cam, focusedPlacementId);
     routeVisuals.animate(now, cam);
     digitalDisplays?.update(dt);
+    if (checkoutMonitor) {
+      cart.getWorldPosition(_trolleyWorldPos);
+      checkoutMonitor.update(dt, rig.position, _trolleyWorldPos);
+    }
 
     const tSim1 = performance.now();
     const tRen0 = performance.now();
@@ -751,6 +777,7 @@ export function createEngine(host, ui, catalog) {
     },
     collect,
     addTrolleyUnits,
+    refreshCheckoutMonitor: () => checkoutMonitor?.refreshCart(),
     remove(id) {
       const i = physical.findIndex((p) => p.id === id);
       if (i >= 0) {
@@ -848,6 +875,7 @@ export function createEngine(host, ui, catalog) {
       assets.dispose();
       routeVisuals.dispose();
       digitalDisplays?.dispose();
+      checkoutMonitor?.dispose();
       sharedBoxGeo.dispose();
       sceneMgr.dispose();
       rendererMgr.dispose();
