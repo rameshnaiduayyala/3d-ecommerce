@@ -261,8 +261,13 @@ function ShoppingSession({ catalog, storeSettings = null, categoryTree = [] }) {
               <span>Shadows</span>
             </label>
             {renderDebug.calls !== undefined && (
-              <div style={{ borderTop: "1px solid rgba(255,255,255,0.15)", paddingTop: 6, fontSize: 11, opacity: 0.9 }}>
+              <div style={{ borderTop: "1px solid rgba(255,255,255,0.15)", paddingTop: 6, fontSize: 11, opacity: 0.9, display: "grid", gap: 3 }}>
                 <div>FPS: {renderDebug.fps ?? "—"} ({renderDebug.frameMs ?? "—"}ms)</div>
+                <div>Scale: {Math.round((renderDebug.renderScale ?? 1) * 100)}% | DPR: {Number(renderDebug.dpr ?? 1).toFixed(2)}</div>
+                <div>Tier: {String(renderDebug.activeTier || quality).toUpperCase()} ({String(renderDebug.selectedMode || quality).toUpperCase()})</div>
+                {renderDebug.lastDecision && (
+                  <div style={{ opacity: 0.8 }}>{renderDebug.lastDecision}</div>
+                )}
                 <div>Main: {renderDebug.calls} calls | {renderDebug.triangles?.toLocaleString?.() ?? renderDebug.triangles} tris</div>
                 <div>Textures: {renderDebug.textures} | Geos: {renderDebug.geometries}</div>
               </div>

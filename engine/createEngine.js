@@ -277,6 +277,19 @@ export function createEngine(host, ui, catalog) {
   let focusedDoor = null;
   let frame = 0;
   let last = performance.now();
+  let tabHidden = typeof document !== "undefined" ? document.hidden : false;
+
+  const onVisibilityChange = () => {
+    tabHidden = typeof document !== "undefined" ? document.hidden : false;
+    if (!tabHidden) {
+      last = performance.now();
+    } else {
+      audio.setMoving(false, 0);
+    }
+  };
+  if (typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", onVisibilityChange);
+  }
 
   const ray = new T.Raycaster();
   const centerNdc = new T.Vector2(0, 0);
@@ -369,6 +382,10 @@ export function createEngine(host, ui, catalog) {
   const _handleRVec = new T.Vector3();
 
   function tick(now) {
+    if (tabHidden) {
+      frame = requestAnimationFrame(tick);
+      return;
+    }
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     const tSim0 = performance.now();
@@ -658,6 +675,9 @@ export function createEngine(host, ui, catalog) {
     getAssetTelemetry: () => ({ loadErrors: assets.getLoadErrors(), fallbacks: assets.getFallbacks() }),
     dispose() {
       cancelAnimationFrame(frame);
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", onVisibilityChange);
+      }
       canvas.removeEventListener("pointerdown", unlockAudioOnce);
       window.removeEventListener("keydown", unlockAudioOnce);
       input.dispose();

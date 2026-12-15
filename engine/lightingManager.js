@@ -1,4 +1,5 @@
-import {finishFloor} from "./surfaceFinish.js";
+import { finishFloor } from "./surfaceFinish.js";
+import { createAdaptiveQualityController } from "./adaptiveQuality.js";
 import * as T from "three";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
@@ -255,7 +256,13 @@ export async function setupCinematicLighting({ renderer, scene, assets, quality 
   }
 
   let selectedMode = quality;
-  let activeTier=applyGraphicsQuality(renderer,sun,quality,{zoneLights,scene});
+  let activeTier = applyGraphicsQuality(renderer, sun, quality, { zoneLights, scene });
+  const baseDpr = renderer.getPixelRatio();
+  const adaptive = createAdaptiveQualityController({
+    initialMode: quality,
+    initialLevelIndex: activeTier === "medium" ? 1 : 2,
+  });
+  let shadowFrameCounter = 0;
 
   let composer = null;
   let renderPass = null;
@@ -450,7 +457,11 @@ export async function setupCinematicLighting({ renderer, scene, assets, quality 
     get selectedMode(){return selectedMode},
     setQuality(next){
       selectedMode = next;
+      adaptive.setMode(next, performance.now());
       activeTier=applyGraphicsQuality(renderer,sun,next,{zoneLights,scene});
+      const st = adaptive.getState();
+      const targetDpr = Math.min(typeof devicePixelRatio === "number" ? devicePixelRatio : 1, 2.0) * st.renderScale;
+      renderer.setPixelRatio(targetDpr);
       slowFrames = 0;
       if (next === "high" || next === "ultra") {
         if (postFallbackReason.startsWith("AUTO")) {
@@ -466,9 +477,13 @@ export async function setupCinematicLighting({ renderer, scene, assets, quality 
     },
     getDebugParams(){
       const activeLights = (hemi.visible ? 1 : 0) + (sun.visible ? 1 : 0) + zoneLights.filter((l) => l.visible).length;
+      const adaptState = adaptive.getState();
       return {
         selectedMode,
         activeTier,
+        renderScale: adaptState.renderScale,
+        shadowUpdateInterval: adaptState.shadowUpdateInterval,
+        lastDecision: adaptState.lastDecision,
         dpr: renderer.getPixelRatio(),
         exposure: renderer.toneMappingExposure,
         envIntensity: scene.environmentIntensity,
@@ -519,6 +534,16 @@ export async function setupCinematicLighting({ renderer, scene, assets, quality 
       lastRenderTime = now;
       if (frameMs > 0 && frameMs < 500) {
         avgFrameMs = avgFrameMs * 0.9 + frameMs * 0.1;
+        const adaptRes = adaptive.recordFrame(frameMs, now);
+        if (adaptRes.changed && selectedMode === "auto") {
+          activeTier = applyGraphicsQuality(renderer, sun, adaptRes.level.tier, { zoneLights, scene });
+          const nextDpr = Math.max(0.5, baseDpr * adaptRes.level.renderScale);
+          renderer.setPixelRatio(nextDpr);
+          if (composer) {
+            composer.setPixelRatio(nextDpr);
+            syncComposerQuality(activeTier);
+          }
+        }
       }
 
       // Poll pending GPU timer query from previous frame(s)
@@ -565,8 +590,11 @@ export async function setupCinematicLighting({ renderer, scene, assets, quality 
       const prevAutoReset = renderer.info.autoReset;
       renderer.info.autoReset = false;
       renderer.info.reset();
-      if (renderer.shadowMap.enabled) {
-        renderer.shadowMap.needsUpdate = true;
+      const adaptState = adaptive.getState();
+      if (renderer.shadowMap.enabled && adaptState.shadowUpdateInterval > 0) {
+        if (shadowFrameCounter++ % adaptState.shadowUpdateInterval === 0) {
+          renderer.shadowMap.needsUpdate = true;
+        }
       }
 
       const anyPostOverride =
