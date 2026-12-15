@@ -54,7 +54,7 @@ export function detectDefaultQuality() {
   const coarse = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
   const cores = typeof navigator !== "undefined" ? navigator.hardwareConcurrency || 4 : 4;
   if (coarse || cores <= 4) return "medium";
-  return "high";
+  return "balanced";
 }
 
 /**
@@ -118,40 +118,51 @@ export function applyGraphicsQuality(renderer, sun, quality = "auto", extras = {
   if (tier === "low") {
     renderer.setPixelRatio(Math.min(dpr, 1));
     renderer.shadowMap.enabled = false;
-    
+
     for (const l of zoneLights) l.visible = false;
   } else if (tier === "medium") {
-    renderer.setPixelRatio(Math.min(dpr, 1.5));
+    renderer.setPixelRatio(Math.min(dpr, 1.25));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = T.PCFShadowMap;
-    
+
     for (const l of zoneLights) l.visible = true;
     if (sun) {
       sun.shadow.mapSize.set(1024, 1024);
       sun.shadow.map?.dispose();
       sun.shadow.map = null;
     }
-  } else if (tier === "ultra") {
-    renderer.setPixelRatio(Math.min(dpr, 2.5));
+  } else if (tier === "balanced") {
+    renderer.setPixelRatio(Math.min(dpr, 1.5));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = T.PCFShadowMap;
-    
+
     for (const l of zoneLights) l.visible = true;
     if (sun) {
-      const maxTex = Math.min(4096, renderer.capabilities?.maxTextureSize || 2048);
+      sun.shadow.mapSize.set(1536, 1536);
+      sun.shadow.map?.dispose();
+      sun.shadow.map = null;
+    }
+  } else if (tier === "ultra") {
+    renderer.setPixelRatio(Math.min(dpr, 2.0));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = T.PCFShadowMap;
+
+    for (const l of zoneLights) l.visible = true;
+    if (sun) {
+      const maxTex = Math.min(2048, renderer.capabilities?.maxTextureSize || 2048);
       sun.shadow.mapSize.set(maxTex, maxTex);
       sun.shadow.map?.dispose();
       sun.shadow.map = null;
     }
   } else {
     // high
-    renderer.setPixelRatio(Math.min(dpr, 2));
+    renderer.setPixelRatio(Math.min(dpr, 1.5));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = T.PCFShadowMap;
-    
+
     for (const l of zoneLights) l.visible = true;
     if (sun) {
-      sun.shadow.mapSize.set(2048, 2048);
+      sun.shadow.mapSize.set(1536, 1536);
       sun.shadow.map?.dispose();
       sun.shadow.map = null;
     }
@@ -225,12 +236,12 @@ export async function setupCinematicLighting({ renderer, scene, assets, quality 
   sun.position.set(-16, 24, 27);
   sun.castShadow = true;
   Object.assign(sun.shadow.camera, {
-    left: -26,
-    right: 26,
-    top: 32,
-    bottom: -32,
+    left: -16,
+    right: 16,
+    top: 18,
+    bottom: -18,
     near: 0.5,
-    far: 90,
+    far: 75,
   });
   sun.shadow.normalBias = 0.012;
   sun.shadow.bias = -0.0002;
@@ -355,31 +366,50 @@ export async function setupCinematicLighting({ renderer, scene, assets, quality 
       const h = Math.max(1, sizeVec.y);
       const rt = new T.WebGLRenderTarget(w, h, {
         type: T.HalfFloatType,
-        samples: renderer.capabilities.isWebGL2 ? 4 : 0,
+        samples: renderer.capabilities.isWebGL2 ? 2 : 0,
       });
       composer = new EffectComposer(renderer, rt);
       composer.setPixelRatio(renderer.getPixelRatio());
-      composer.setSize(w, h);
+
+      // Half-resolution GTAOPass (0.5x width/height = 25% pixel count for G-buffer, AO & denoise)
+      const aoScale = 0.5;
+      const aoW = Math.max(1, Math.round(w * renderer.getPixelRatio() * aoScale));
+      const aoH = Math.max(1, Math.round(h * renderer.getPixelRatio() * aoScale));
+      gtaoPass = new GTAOPass(scene, cam, aoW, aoH, undefined, {
+        radius: 0.35,
+        distanceExponent: 1.5,
+        thickness: 1.0,
+        scale: 1.0,
+        samples: activeTier === "ultra" ? 8 : 6,
+      }, {
+        rings: 1,
+        samples: 4,
+      });
+      gtaoPass.output = GTAOPass.OUTPUT.Default;
+      gtaoPass.blendIntensity = 0.42;
+      const origGtaoSetSize = gtaoPass.setSize.bind(gtaoPass);
+      gtaoPass.setSize = (gw, gh) => {
+        origGtaoSetSize(
+          Math.max(1, Math.round(gw * aoScale)),
+          Math.max(1, Math.round(gh * aoScale)),
+        );
+      };
+      instrumentPass(gtaoPass, "gtao");
 
       renderPass = instrumentPass(new RenderPass(scene, cam), "main");
       composer.addPass(renderPass);
-
-      gtaoPass = new GTAOPass(scene, cam, w, h);
-      gtaoPass.output = GTAOPass.OUTPUT.Default;
-      gtaoPass.blendIntensity = 0.42;
-      gtaoPass.updateGtaoMaterial({ radius: 0.35, distanceExponent: 1.5, thickness: 1.0, scale: 1.0, samples: 12 });
-      instrumentPass(gtaoPass, "gtao");
       composer.addPass(gtaoPass);
 
-      bloomPass = instrumentPass(new UnrealBloomPass(new T.Vector2(w, h), 0.15, 0.3, 1.08), "bloom");
+      bloomPass = instrumentPass(new UnrealBloomPass(new T.Vector2(w, h), 0.14, 0.3, 1.08), "bloom");
       composer.addPass(bloomPass);
 
       smaaPass = instrumentPass(new SMAAPass(w * renderer.getPixelRatio(), h * renderer.getPixelRatio()), "smaa");
-      smaaPass.enabled = activeTier === "ultra";
+      smaaPass.enabled = false;
       composer.addPass(smaaPass);
 
       outputPass = instrumentPass(new OutputPass(), "output");
       composer.addPass(outputPass);
+      composer.setSize(w, h);
       return composer;
     } catch (err) {
       postFailed = true;
@@ -393,12 +423,15 @@ export async function setupCinematicLighting({ renderer, scene, assets, quality 
   function syncComposerQuality(tier) {
     if (!composer) return;
     const usePost = (tier === "high" || tier === "ultra") && !postFailed;
-    if (gtaoPass) gtaoPass.enabled = featureOverrides.gtao !== null ? featureOverrides.gtao : usePost;
-    if (bloomPass) {
-      bloomPass.enabled = featureOverrides.bloom !== null ? featureOverrides.bloom : usePost;
-      bloomPass.strength = tier === "ultra" ? 0.18 : 0.14;
+    if (gtaoPass) {
+      gtaoPass.enabled = featureOverrides.gtao !== null ? featureOverrides.gtao : usePost;
+      gtaoPass.updateGtaoMaterial({ samples: tier === "ultra" ? 8 : 6 });
     }
-    if (smaaPass) smaaPass.enabled = featureOverrides.smaa !== null ? featureOverrides.smaa : tier === "ultra";
+    if (bloomPass) {
+      bloomPass.enabled = featureOverrides.bloom !== null ? featureOverrides.bloom : tier === "ultra";
+      bloomPass.strength = tier === "ultra" ? 0.16 : 0.12;
+    }
+    if (smaaPass) smaaPass.enabled = featureOverrides.smaa !== null ? featureOverrides.smaa : false;
   }
 
   function getActivePostPasses() {

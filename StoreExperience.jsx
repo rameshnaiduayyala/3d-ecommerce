@@ -12,7 +12,7 @@ import { money } from "./catalog.js";
 import { createMarket } from "./market.js";
 import "./style.css";
 
-const QUALITY_CYCLE = ["auto", "ultra", "high", "medium", "low"];
+const QUALITY_CYCLE = ["auto", "balanced", "ultra", "high", "medium", "low"];
 
 export function StoreExperience({ catalog }) {
   // A replacement catalog starts a new scene and trolley together.

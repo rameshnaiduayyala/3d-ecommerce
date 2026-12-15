@@ -27,6 +27,7 @@ export function finishFloor(mesh,pavement){
  material.envMapIntensity=pavement?.28:.45;material.needsUpdate=true;
 }
 let contactMaterial;
+let contactGeo;
 export function contactShadow(parent,x,y,z,width,depth){
  if(!contactMaterial){
   const c=document.createElement("canvas");c.width=c.height=96;const ctx=c.getContext("2d"),data=ctx.createImageData(96,96);
@@ -36,5 +37,6 @@ export function contactShadow(parent,x,y,z,width,depth){
   }
   ctx.putImageData(data,0,0);contactMaterial=new T.MeshBasicMaterial({map:new T.CanvasTexture(c),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,toneMapped:false})
  }
- const shadow=new T.Mesh(new T.PlaneGeometry(width,depth),contactMaterial);shadow.position.set(x,y,z);shadow.rotation.x=-Math.PI/2;parent.add(shadow);
+ if(!contactGeo)contactGeo=new T.PlaneGeometry(1,1);
+ const shadow=new T.Mesh(contactGeo,contactMaterial);shadow.position.set(x,y,z);shadow.scale.set(width,depth,1);shadow.rotation.x=-Math.PI/2;parent.add(shadow);
 }

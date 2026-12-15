@@ -192,6 +192,14 @@ export async function loadBlenderStore({
 
       inst.name = item.objectId;
       tuneSupermarketMaterials(inst);
+      // Selective shadow casting: only major structural fixture meshes cast dynamic shadows;
+      // small shelves, brackets, and price strips rely on baked/contact shadows.
+      inst.traverse((ch) => {
+        if (!ch.isMesh) return;
+        const n = ch.name || "";
+        const isMajor = /Frame|Cabinet|Body|EndPanels|WoodBox|Tub|Base/i.test(n);
+        if (!isMajor) ch.castShadow = false;
+      });
       inst.position.set(...item.position);
       inst.rotation.set(...item.rotation);
       if (item.scale) inst.scale.set(...item.scale);
@@ -363,7 +371,8 @@ export async function loadBlenderStore({
             mat.color.lerp(new T.Color(meta.tintColor), 0.55);
           }
           const im = new T.InstancedMesh(sm.geometry, mat, placements.length);
-          im.castShadow = true;
+          // Stationary shelf products receive shadows without casting into the sun shadow map
+          im.castShadow = false;
           im.receiveShadow = true;
           set.add(im);
           return im;

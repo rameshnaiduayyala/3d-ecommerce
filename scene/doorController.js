@@ -100,13 +100,8 @@ export function createDoorController({ onPlayDoorSound } = {}) {
       }
     });
 
-    // Add subtle internal refrigerator lighting for Dairy & Beverage chillers
-    if (deptId === "DAIRY" && scene) {
-      const fridgeLight = new T.PointLight(0xe6f5ff, 3.2, 2.8, 1.8);
-      fridgeLight.position.set(worldPos.x, 1.55, worldPos.z);
-      scene.add(fridgeLight);
-    }
-
+    // Interior dairy chiller lighting is provided by the shared cool_rear_dairy zone light
+    // and emissive LED strips rather than per-fixture PointLights.
     return hasDoors ? fixtureId : null;
   }
 
