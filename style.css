@@ -884,22 +884,55 @@ dialog::backdrop {
   color: #e2e8f0;
 }
 .crosshair {
-  width: 6px;
-  height: 6px;
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.72);
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+  background: rgba(255, 255, 255, 0.92);
+  border: 1.5px solid rgba(15, 23, 42, 0.78);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.55), 0 2px 6px rgba(0, 0, 0, 0.4);
+  transition: transform 0.12s ease, width 0.12s ease, height 0.12s ease, border-color 0.12s ease;
 }
 .crosshair::before,
 .crosshair::after {
   display: none;
 }
 .crosshair.target {
-  width: 10px;
-  height: 10px;
-  background: transparent;
-  border: 1.5px solid #f59e0b;
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.3);
+  width: 16px;
+  height: 16px;
+  background: rgba(245, 158, 11, 0.22);
+  border: 2px solid #f59e0b;
+  box-shadow: 0 0 0 1.5px rgba(15, 23, 42, 0.75), 0 0 10px rgba(245, 158, 11, 0.45);
+  transform: translate(-50%, -50%) scale(1.08);
+}
+.productHoverTip {
+  position: absolute;
+  left: 50%;
+  bottom: clamp(142px, 20vh, 182px);
+  transform: translateX(-50%);
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(15, 19, 24, 0.86);
+  border: 1px solid rgba(245, 158, 11, 0.55);
+  color: #f8fafc;
+  font-size: 12px;
+  white-space: nowrap;
+  backdrop-filter: blur(10px);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28);
+}
+.productHoverTip strong {
+  font-weight: 600;
+}
+.productHoverTip b {
+  color: #fbbf24;
+  font-weight: 700;
+}
+.productHoverTip span {
+  opacity: 0.75;
+  font-size: 11px;
 }
 .minimap {
   padding: 5px;

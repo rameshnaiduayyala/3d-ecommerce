@@ -141,17 +141,24 @@ export function StoreHUD({
         </div>
       )}
       {product && !panel && (
-        <div className="contextGroup">
-          <button className="context" onClick={() => world.current?.interact()}>
-            <kbd>E</kbd> Collect {product.name} <b>{money(product.price)}</b>
-          </button>
-          <button
-            className="context inspectBtn"
-            onClick={() => onInspectProduct(product.id)}
-          >
-            <kbd>Click</kbd> View Details
-          </button>
-        </div>
+        <>
+          <div className="productHoverTip" aria-live="polite">
+            <strong>{product.name}</strong>
+            <b>{money(product.price)}</b>
+            <span>· Click / F to Inspect</span>
+          </div>
+          <div className="contextGroup">
+            <button className="context" onClick={() => world.current?.interact()}>
+              <kbd>E</kbd> Collect {product.name} <b>{money(product.price)}</b>
+            </button>
+            <button
+              className="context inspectBtn"
+              onClick={() => onInspectProduct(product.id)}
+            >
+              <kbd>Click</kbd> View Details
+            </button>
+          </div>
+        </>
       )}
       <div className="hudBottom">
         <section className="location">
