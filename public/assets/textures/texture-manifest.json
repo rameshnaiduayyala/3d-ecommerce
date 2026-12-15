@@ -1,0 +1,308 @@
+{
+    "license":  "CC0 1.0 Universal",
+    "generatedAt":  "2026-12-15T18:25:42.5383679+05:30",
+    "source":  "Poly Haven (https://polyhaven.com)",
+    "textures":  [
+                     {
+                         "id":  "floor_tiles_04",
+                         "intendedUsage":  "Mat_PorcelainTile (polished floor tiles)",
+                         "resolution":  "1K (1024x1024)",
+                         "maps":  {
+                                      "Rough":  {
+                                                    "path":  "/assets/textures/floor/floor_tiles_04_rough_1k.jpg",
+                                                    "sourceUrl":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/floor_tiles_04/floor_tiles_04_rough_1k.jpg",
+                                                    "bytes":  71241
+                                                },
+                                      "AO":  {
+                                                 "path":  "/assets/textures/floor/floor_tiles_04_ao_1k.jpg",
+                                                 "sourceUrl":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/floor_tiles_04/floor_tiles_04_ao_1k.jpg",
+                                                 "bytes":  234043
+                                             },
+                                      "nor_gl":  {
+                                                     "path":  "/assets/textures/floor/floor_tiles_04_nor_gl_1k.jpg",
+                                                     "sourceUrl":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/floor_tiles_04/floor_tiles_04_nor_gl_1k.jpg",
+                                                     "bytes":  155276
+                                                 },
+                                      "Diffuse":  {
+                                                      "path":  "/assets/textures/floor/floor_tiles_04_diff_1k.jpg",
+                                                      "sourceUrl":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/floor_tiles_04/floor_tiles_04_diff_1k.jpg",
+                                                      "bytes":  315465
+                                                  }
+                                  },
+                         "category":  "floor",
+                         "license":  "CC0 1.0 Universal (Poly Haven)"
+                     },
+                     {
+                         "id":  "painted_plaster_wall",
+                         "intendedUsage":  "Painted plaster interior walls",
+                         "resolution":  "1K (1024x1024)",
+                         "maps":  {
+                                      "Rough":  {
+                                                    "path":  "/assets/textures/walls/painted_plaster_wall_rough_1k.jpg",
+                                                    "sourceUrl":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/painted_plaster_wall/painted_plaster_wall_rough_1k.jpg",
+                                                    "bytes":  354762
+                                                },
+                                      "AO":  {
+                                                 "path":  "/assets/textures/walls/painted_plaster_wall_ao_1k.jpg",
+                                                 "sourceUrl":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/painted_plaster_wall/painted_plaster_wall_ao_1k.jpg",
+                                                 "bytes":  555806
+                                             },
+                                      "nor_gl":  {
+                                                     "path":  "/assets/textures/walls/painted_plaster_wall_nor_gl_1k.jpg",
+                                                     "sourceUrl":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/painted_plaster_wall/painted_plaster_wall_nor_gl_1k.jpg",
+                                                     "bytes":  900461
+                                                 },
+                                      "Diffuse":  {
+                                                      "path":  "/assets/textures/walls/painted_plaster_wall_diff_1k.jpg",
+                                                      "sourceUrl":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/painted_plaster_wall/painted_plaster_wall_diff_1k.jpg",
+                                                      "bytes":  686726
+                                                  }
+                                  },
+                         "category":  "walls",
+                         "license":  "CC0 1.0 Universal (Poly Haven)"
+                     },
+                     {
+                         "id":  "metal_plate",
+                         "intendedUsage":  "Mat_BrushedAluminum / Stainless steel fixtures",
+                         "resolution":  "1K (1024x1024)",
+                         "maps":  {
+                                      "Rough":  {
+                                                    "path":  "/assets/textures/metal/stainless_steel/metal_plate_rough_1k.jpg",
+                                                    "sourceUrl":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/metal_plate/metal_plate_rough_1k.jpg",
+                                                    "bytes":  775206
+                                                },
+                                      "AO":  {
+                                                 "path":  "/assets/textures/metal/stainless_steel/metal_plate_ao_1k.jpg",
+                                                 "sourceUrl":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/metal_plate/metal_plate_ao_1k.jpg",
+                                                 "bytes":  565996
+                                             },
+                                      "nor_gl":  {
+                                                     "path":  "/assets/textures/metal/stainless_steel/metal_plate_nor_gl_1k.jpg",
+                                                     "sourceUrl":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/metal_plate/metal_plate_nor_gl_1k.jpg",
+                                                     "bytes":  770307
+                                                 },
+                                      "Metal":  {
+                                                    "path":  "/assets/textures/metal/stainless_steel/metal_plate_metal_1k.jpg",
+                                                    "sourceUrl":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/metal_plate/metal_plate_metal_1k.jpg",
+                                                    "bytes":  884738
+                                                },
+                                      "Diffuse":  {
+                                                      "path":  "/assets/textures/metal/stainless_steel/metal_plate_diff_1k.jpg",
+                                                      "sourceUrl":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/metal_plate/metal_plate_diff_1k.jpg",
+                                                      "bytes":  692234
+                                                  }
+                                  },
+                         "category":  "metal/stainless_steel",
+                         "license":  "CC0 1.0 Universal (Poly Haven)"
+                     },
+                     {
+                         "id":  "blue_metal_plate",
+                         "intendedUsage":  "Powder-coated metal racks and gondolas",
+                         "resolution":  "1K (1024x1024)",
+                         "maps":  {
+                                      "Rough":  {
+                                                    "path":  "/assets/textures/metal/powder_coated/blue_metal_plate_rough_1k.jpg",
+                                                    "sourceUrl":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/blue_metal_plate/blue_metal_plate_rough_1k.jpg",
+                                                    "bytes":  402450
+                                                },
+                                      "AO":  {
+                                                 "path":  "/assets/textures/metal/powder_coated/blue_metal_plate_ao_1k.jpg",
+                                                 "sourceUrl":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/blue_metal_plate/blue_metal_plate_ao_1k.jpg",
+                                                 "bytes":  30648
+                                             },
+                                      "nor_gl":  {
+                                                     "path":  "/assets/textures/metal/powder_coated/blue_metal_plate_nor_gl_1k.jpg",
+                                                     "sourceUrl":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/blue_metal_plate/blue_metal_plate_nor_gl_1k.jpg",
+                                                     "bytes":  238025
+                                                 },
+                                      "Diffuse":  {
+                                                      "path":  "/assets/textures/metal/powder_coated/blue_metal_plate_diff_1k.jpg",
+                                                      "sourceUrl":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/blue_metal_plate/blue_metal_plate_diff_1k.jpg",
+                                                      "bytes":  395923
+                                                  }
+                                  },
+                         "category":  "metal/powder_coated",
+                         "license":  "CC0 1.0 Universal (Poly Haven)"
+                     },
+                     {
+                         "id":  "box_profile_metal_sheet",
+                         "intendedUsage":  "Mat_AnodizedAluminum / Brushed aluminum trim",
+                         "resolution":  "1K (1024x1024)",
+                         "maps":  {
+                                      "Rough":  {
+                                                    "path":  "/assets/textures/metal/brushed_aluminum/box_profile_metal_sheet_rough_1k.jpg",
+                                                    "sourceUrl":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/box_profile_metal_sheet/box_profile_metal_sheet_rough_1k.jpg",
+                                                    "bytes":  598232
+                                                },
+                                      "AO":  {
+                                                 "path":  "/assets/textures/metal/brushed_aluminum/box_profile_metal_sheet_ao_1k.jpg",
+                                                 "sourceUrl":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/box_profile_metal_sheet/box_profile_metal_sheet_ao_1k.jpg",
+                                                 "bytes":  297072
+                                             },
+                                      "nor_gl":  {
+                                                     "path":  "/assets/textures/metal/brushed_aluminum/box_profile_metal_sheet_nor_gl_1k.jpg",
+                                                     "sourceUrl":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/box_profile_metal_sheet/box_profile_metal_sheet_nor_gl_1k.jpg",
+                                                     "bytes":  550993
+                                                 },
+                                      "Metal":  {
+                                                    "path":  "/assets/textures/metal/brushed_aluminum/box_profile_metal_sheet_metal_1k.jpg",
+                                                    "sourceUrl":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/box_profile_metal_sheet/box_profile_metal_sheet_metal_1k.jpg",
+                                                    "bytes":  16524
+                                                },
+                                      "Diffuse":  {
+                                                      "path":  "/assets/textures/metal/brushed_aluminum/box_profile_metal_sheet_diff_1k.jpg",
+                                                      "sourceUrl":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/box_profile_metal_sheet/box_profile_metal_sheet_diff_1k.jpg",
+                                                      "bytes":  346711
+                                                  }
+                                  },
+                         "category":  "metal/brushed_aluminum",
+                         "license":  "CC0 1.0 Universal (Poly Haven)"
+                     },
+                     {
+                         "id":  "oak_veneer_01",
+                         "intendedUsage":  "Natural oak wood bakery shelves and produce bins",
+                         "resolution":  "1K (1024x1024)",
+                         "maps":  {
+                                      "Rough":  {
+                                                    "path":  "/assets/textures/wood/oak_veneer_01_rough_1k.jpg",
+                                                    "sourceUrl":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/oak_veneer_01/oak_veneer_01_rough_1k.jpg",
+                                                    "bytes":  865194
+                                                },
+                                      "AO":  {
+                                                 "path":  "/assets/textures/wood/oak_veneer_01_ao_1k.jpg",
+                                                 "sourceUrl":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/oak_veneer_01/oak_veneer_01_ao_1k.jpg",
+                                                 "bytes":  437549
+                                             },
+                                      "nor_gl":  {
+                                                     "path":  "/assets/textures/wood/oak_veneer_01_nor_gl_1k.jpg",
+                                                     "sourceUrl":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/oak_veneer_01/oak_veneer_01_nor_gl_1k.jpg",
+                                                     "bytes":  484844
+                                                 },
+                                      "Diffuse":  {
+                                                      "path":  "/assets/textures/wood/oak_veneer_01_diff_1k.jpg",
+                                                      "sourceUrl":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/oak_veneer_01/oak_veneer_01_diff_1k.jpg",
+                                                      "bytes":  641756
+                                                  }
+                                  },
+                         "category":  "wood",
+                         "license":  "CC0 1.0 Universal (Poly Haven)"
+                     },
+                     {
+                         "id":  "anti_slip_concrete",
+                         "intendedUsage":  "Interior concrete / back-of-house",
+                         "resolution":  "1K (1024x1024)",
+                         "maps":  {
+                                      "Rough":  {
+                                                    "path":  "/assets/textures/concrete/interior/anti_slip_concrete_rough_1k.jpg",
+                                                    "sourceUrl":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/anti_slip_concrete/anti_slip_concrete_rough_1k.jpg",
+                                                    "bytes":  268502
+                                                },
+                                      "AO":  {
+                                                 "path":  "/assets/textures/concrete/interior/anti_slip_concrete_ao_1k.jpg",
+                                                 "sourceUrl":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/anti_slip_concrete/anti_slip_concrete_ao_1k.jpg",
+                                                 "bytes":  659646
+                                             },
+                                      "nor_gl":  {
+                                                     "path":  "/assets/textures/concrete/interior/anti_slip_concrete_nor_gl_1k.jpg",
+                                                     "sourceUrl":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/anti_slip_concrete/anti_slip_concrete_nor_gl_1k.jpg",
+                                                     "bytes":  973425
+                                                 },
+                                      "Diffuse":  {
+                                                      "path":  "/assets/textures/concrete/interior/anti_slip_concrete_diff_1k.jpg",
+                                                      "sourceUrl":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/anti_slip_concrete/anti_slip_concrete_diff_1k.jpg",
+                                                      "bytes":  1059399
+                                                  }
+                                  },
+                         "category":  "concrete/interior",
+                         "license":  "CC0 1.0 Universal (Poly Haven)"
+                     },
+                     {
+                         "id":  "asphalt_02",
+                         "intendedUsage":  "Mat_ExteriorPavement",
+                         "resolution":  "1K (1024x1024)",
+                         "maps":  {
+                                      "Rough":  {
+                                                    "path":  "/assets/textures/concrete/pavement/asphalt_02_rough_1k.jpg",
+                                                    "sourceUrl":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_02/asphalt_02_rough_1k.jpg",
+                                                    "bytes":  544032
+                                                },
+                                      "AO":  {
+                                                 "path":  "/assets/textures/concrete/pavement/asphalt_02_ao_1k.jpg",
+                                                 "sourceUrl":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_02/asphalt_02_ao_1k.jpg",
+                                                 "bytes":  533336
+                                             },
+                                      "nor_gl":  {
+                                                     "path":  "/assets/textures/concrete/pavement/asphalt_02_nor_gl_1k.jpg",
+                                                     "sourceUrl":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_02/asphalt_02_nor_gl_1k.jpg",
+                                                     "bytes":  1240122
+                                                 },
+                                      "Diffuse":  {
+                                                      "path":  "/assets/textures/concrete/pavement/asphalt_02_diff_1k.jpg",
+                                                      "sourceUrl":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_02/asphalt_02_diff_1k.jpg",
+                                                      "bytes":  731707
+                                                  }
+                                  },
+                         "category":  "concrete/pavement",
+                         "license":  "CC0 1.0 Universal (Poly Haven)"
+                     },
+                     {
+                         "id":  "rubber_tiles",
+                         "intendedUsage":  "Mat_ConveyorBelt / Rubber bumpers and mats",
+                         "resolution":  "1K (1024x1024)",
+                         "maps":  {
+                                      "Rough":  {
+                                                    "path":  "/assets/textures/rubber/rubber_tiles_rough_1k.jpg",
+                                                    "sourceUrl":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rubber_tiles/rubber_tiles_rough_1k.jpg",
+                                                    "bytes":  590975
+                                                },
+                                      "AO":  {
+                                                 "path":  "/assets/textures/rubber/rubber_tiles_ao_1k.jpg",
+                                                 "sourceUrl":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rubber_tiles/rubber_tiles_ao_1k.jpg",
+                                                 "bytes":  294901
+                                             },
+                                      "nor_gl":  {
+                                                     "path":  "/assets/textures/rubber/rubber_tiles_nor_gl_1k.jpg",
+                                                     "sourceUrl":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rubber_tiles/rubber_tiles_nor_gl_1k.jpg",
+                                                     "bytes":  477716
+                                                 },
+                                      "Diffuse":  {
+                                                      "path":  "/assets/textures/rubber/rubber_tiles_diff_1k.jpg",
+                                                      "sourceUrl":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rubber_tiles/rubber_tiles_diff_1k.jpg",
+                                                      "bytes":  351085
+                                                  }
+                                  },
+                         "category":  "rubber",
+                         "license":  "CC0 1.0 Universal (Poly Haven)"
+                     },
+                     {
+                         "id":  "rubberized_track",
+                         "intendedUsage":  "Mat_ProdPlasticCap / Matte polymer surfaces",
+                         "resolution":  "1K (1024x1024)",
+                         "maps":  {
+                                      "Rough":  {
+                                                    "path":  "/assets/textures/plastic/rubberized_track_rough_1k.jpg",
+                                                    "sourceUrl":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rubberized_track/rubberized_track_rough_1k.jpg",
+                                                    "bytes":  235053
+                                                },
+                                      "AO":  {
+                                                 "path":  "/assets/textures/plastic/rubberized_track_ao_1k.jpg",
+                                                 "sourceUrl":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rubberized_track/rubberized_track_ao_1k.jpg",
+                                                 "bytes":  916902
+                                             },
+                                      "nor_gl":  {
+                                                     "path":  "/assets/textures/plastic/rubberized_track_nor_gl_1k.jpg",
+                                                     "sourceUrl":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rubberized_track/rubberized_track_nor_gl_1k.jpg",
+                                                     "bytes":  1162333
+                                                 },
+                                      "Diffuse":  {
+                                                      "path":  "/assets/textures/plastic/rubberized_track_diff_1k.jpg",
+                                                      "sourceUrl":  "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rubberized_track/rubberized_track_diff_1k.jpg",
+                                                      "bytes":  768955
+                                                  }
+                                  },
+                         "category":  "plastic",
+                         "license":  "CC0 1.0 Universal (Poly Haven)"
+                     }
+                 ],
+    "totalFiles":  42
+}
