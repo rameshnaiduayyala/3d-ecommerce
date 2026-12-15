@@ -1,8 +1,11 @@
 import React, { useEffect, useRef } from "react";
 import * as T from "three";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { applyProductMaterialOverrides } from "../scene/assets.js";
-import { stock } from "../scene/models.js";
+import {
+  computeAspectBoxDimensions,
+  createSharedProductBoxGeometry,
+  createSingleProductBoxMesh,
+  getProductImageUrl,
+} from "../scene/productBox.js";
 import { money } from "../catalog.js";
 
 export function ProductInspector({ product, department, onAdd, onReturn, busy, inBasketCount = 0 }) {
@@ -26,39 +29,29 @@ export function ProductInspector({ product, department, onAdd, onReturn, busy, i
     scene.add(key);
 
     const cam = new T.PerspectiveCamera(42, (el.clientWidth || 320) / (el.clientHeight || 240), 0.05, 20);
-    let dist = 0.88;
-    let rotY = 0.45;
-    let rotX = 0.22;
+    let dist = 0.62;
+    let rotY = 0.38;
+    let rotX = 0.18;
 
     const pivot = new T.Group();
-    const mesh = stock(pivot, product, 0, -0.18, 0, 1.0);
-    scene.add(pivot);
-
-    // Upgrade preview mesh with Blender GLB from product-asset-manifest.json when available
+    const sharedGeo = createSharedProductBoxGeometry();
     let disposed = false;
-    fetch("/models/products/product-asset-manifest.json")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((man) => {
-        const meta = man?.products?.[product.id];
-        const lod0Url = meta?.lods?.lod0 || meta?.asset;
-        if (!lod0Url || disposed) return;
-        new GLTFLoader().load(lod0Url, (gltf) => {
-          if (disposed) return;
-          const glbRoot = gltf.scene;
-          glbRoot.scale.set(...meta.scale);
-          glbRoot.position.set(0, -meta.targetDimensions[1] * 0.5, 0);
-          const texLoader = new T.TextureLoader();
-          applyProductMaterialOverrides(glbRoot, meta, (url, opts) => {
-            const t = texLoader.load(url);
-            t.colorSpace = opts.colorSpace;
-            t.flipY = opts.flipY;
-            return t;
-          });
-          mesh.visible = false;
-          pivot.add(glbRoot);
-        });
-      })
-      .catch(() => {});
+    const texLoader = new T.TextureLoader();
+    const tex = texLoader.load(getProductImageUrl(product.id), (loadedTex) => {
+      if (disposed) return;
+      const img = loadedTex.image;
+      if (img?.width && img?.height) {
+        const [w, h, d] = computeAspectBoxDimensions(product.dims, img.width / img.height);
+        boxMesh.scale.set(w, h, d);
+        boxMesh.position.y = -h * 0.5;
+      }
+    });
+    tex.colorSpace = T.SRGBColorSpace;
+    tex.flipY = true;
+    const boxMesh = createSingleProductBoxMesh(product, sharedGeo, tex);
+    boxMesh.position.y = -(product.dims?.[1] ?? 0.18) * 0.5;
+    pivot.add(boxMesh);
+    scene.add(pivot);
 
     let dragging = false;
     let lastX = 0;

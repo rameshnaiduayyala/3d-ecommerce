@@ -1,7 +1,13 @@
 import {contactShadow} from "./surfaceFinish.js";
 import * as T from "three";
 import { tuneSupermarketMaterials, loadBakedMaps } from "./lighting.js";
-import { tuneProductPbrMaterial } from "./assets.js";
+import {
+  PRODUCT_BOX_TRIANGLES,
+  buildProductTextureAtlas,
+  computeAspectBoxDimensions,
+  createInstancedProductBoxMaterial,
+  createSharedProductBoxGeometry,
+} from "./productBox.js";
 import {
   computeStockingGrid,
   createShelfPlacementDebugOverlay,
@@ -76,9 +82,8 @@ export async function loadBlenderStore({
 
   report(5, "Loading layout manifest & architectural shell...");
 
-  const [layoutData, productManifest] = await Promise.all([
+  const [layoutData] = await Promise.all([
     assets.loadJSON(layoutUrl),
-    assets.loadJSON("/models/products/product-asset-manifest.json"),
   ]);
 
   if (!layoutData?.objects?.length) {
@@ -621,29 +626,117 @@ export async function loadBlenderStore({
 
   function setProductInstanceTaken(placement, taken) {
     const target = placement?.userData || placement;
-    const { batch, instanceIndex, matrix, chunk, id } = target;
-    if (!batch || instanceIndex === undefined) return;
+    const { batch, chunk, id } = target;
+    if (!batch || target.instanceIndex === undefined) return;
     if (!!target.taken === !!taken) return;
     if (taken && target.inLod0) {
       setPlacementLod0(target, false);
     }
+
     target.taken = !!taken;
-    const nextMat = taken ? ZERO_MATRIX : matrix;
-    for (const im of batch.lod0) {
-      im.setMatrixAt(instanceIndex, ZERO_MATRIX);
-      im.instanceMatrix.needsUpdate = true;
-    }
-    for (const imList of [batch.lod1, batch.lod2]) {
-      for (const im of imList) {
-        im.setMatrixAt(instanceIndex, nextMat);
+
+    if (taken) {
+      const idx = target.instanceIndex;
+      const lastIdx = batch.activeInstances - 1;
+      if (idx < lastIdx) {
+        const swapped = batch.placements[lastIdx];
+        batch.placements[idx] = swapped;
+        batch.placements[lastIdx] = target;
+        swapped.instanceIndex = idx;
+        target.instanceIndex = lastIdx;
+        const swappedBaseMat = swapped.inLod0 ? ZERO_MATRIX : swapped.matrix;
+        for (const imList of [batch.lod1, batch.lod2]) {
+          for (const im of imList) {
+            im.setMatrixAt(idx, swappedBaseMat);
+          }
+        }
+        if (batch.uvAttr && swapped.uvRect && target.uvRect) {
+          const uArr = batch.uvAttr.array;
+          for (let k = 0; k < 4; k++) {
+            const tmp = uArr[idx * 4 + k];
+            uArr[idx * 4 + k] = uArr[lastIdx * 4 + k];
+            uArr[lastIdx * 4 + k] = tmp;
+          }
+          batch.uvAttr.needsUpdate = true;
+        }
+        if (batch.colorAttr && swapped.sideColor && target.sideColor) {
+          const cArr = batch.colorAttr.array;
+          for (let k = 0; k < 3; k++) {
+            const tmp = cArr[idx * 3 + k];
+            cArr[idx * 3 + k] = cArr[lastIdx * 3 + k];
+            cArr[lastIdx * 3 + k] = tmp;
+          }
+          batch.colorAttr.needsUpdate = true;
+        }
+        if (swapped.inLod0) {
+          for (const im of batch.lod0) {
+            im.setMatrixAt(idx, swapped.matrix);
+            im.setMatrixAt(lastIdx, ZERO_MATRIX);
+            im.instanceMatrix.needsUpdate = true;
+          }
+        }
+      }
+      batch.activeInstances = Math.max(0, batch.activeInstances - 1);
+      if (chunk) chunk.activeInstances = Math.max(0, chunk.activeInstances - 1);
+      for (const imList of [batch.lod1, batch.lod2]) {
+        for (const im of imList) {
+          im.count = batch.activeInstances;
+          im.instanceMatrix.needsUpdate = true;
+          if (batch.activeInstances === 0) im.visible = false;
+        }
+      }
+    } else {
+      const insertIdx = batch.activeInstances;
+      const idx = target.instanceIndex;
+      if (idx !== insertIdx) {
+        const other = batch.placements[insertIdx];
+        batch.placements[insertIdx] = target;
+        batch.placements[idx] = other;
+        target.instanceIndex = insertIdx;
+        other.instanceIndex = idx;
+        if (batch.uvAttr) {
+          const uArr = batch.uvAttr.array;
+          for (let k = 0; k < 4; k++) {
+            const tmp = uArr[insertIdx * 4 + k];
+            uArr[insertIdx * 4 + k] = uArr[idx * 4 + k];
+            uArr[idx * 4 + k] = tmp;
+          }
+          batch.uvAttr.needsUpdate = true;
+        }
+        if (batch.colorAttr) {
+          const cArr = batch.colorAttr.array;
+          for (let k = 0; k < 3; k++) {
+            const tmp = cArr[insertIdx * 3 + k];
+            cArr[insertIdx * 3 + k] = cArr[idx * 3 + k];
+            cArr[idx * 3 + k] = tmp;
+          }
+          batch.colorAttr.needsUpdate = true;
+        }
+      }
+      batch.activeInstances += 1;
+      if (chunk) chunk.activeInstances += 1;
+      for (const im of batch.lod0) {
+        im.setMatrixAt(insertIdx, ZERO_MATRIX);
         im.instanceMatrix.needsUpdate = true;
       }
+      const show1 = chunk ? (chunk.currentLod === 1 || !batch.lod2.length) && batch.lod1.length > 0 : true;
+      const show2 = chunk ? chunk.currentLod === 2 && batch.lod2.length > 0 : true;
+      for (const im of batch.lod1) {
+        im.count = batch.activeInstances;
+        im.setMatrixAt(insertIdx, target.matrix);
+        im.instanceMatrix.needsUpdate = true;
+        im.visible = show1;
+      }
+      for (const im of batch.lod2) {
+        im.count = batch.activeInstances;
+        im.setMatrixAt(insertIdx, target.matrix);
+        im.instanceMatrix.needsUpdate = true;
+        im.visible = show2;
+      }
     }
-    const delta = taken ? -1 : 1;
-    batch.activeInstances += delta;
-    if (chunk) chunk.activeInstances += delta;
+
     if (id) {
-      physicalStockByProduct[id] = Math.max(0, (physicalStockByProduct[id] || 0) + delta);
+      physicalStockByProduct[id] = Math.max(0, (physicalStockByProduct[id] || 0) + (taken ? -1 : 1));
     }
   }
 
@@ -872,35 +965,22 @@ export async function loadBlenderStore({
   let setProductDensity = () => currentProductDensity;
   const getProductDensity = () => currentProductDensity;
 
-  if (productManifest?.products) {
-    const uniqueProdAssets = [
-      ...new Set(
-        Object.values(productManifest.products).flatMap((p) => [
-          p.lods?.lod0 || p.asset,
-          p.lods?.lod1 || p.asset,
-          p.lods?.lod2 || p.asset,
-        ].filter(Boolean)),
-      ),
-    ];
-    await Promise.all(
-      uniqueProdAssets.map(async (url) => {
-        const loaded = await assets.tryLoadGLB(url);
-        if (!loaded) {
-          const detail = assets.getLoadError?.(url);
-          warnings.push(`Missing or invalid product GLB: ${url}${detail ? ` (${detail})` : ""}`);
-        }
-      }),
-    );
+  const activeDepts = (catalog.departments || []).filter((dept) => {
+    const mDeptId = DEPT_MAP[dept.id] || dept.id.toUpperCase();
+    return (!departmentsFilter || departmentsFilter.includes(mDeptId)) && (deptSlots[mDeptId]?.length || 0) > 0 && (dept.products?.length || 0) > 0;
+  });
+
+  if (activeDepts.length) {
+    const allCatalogProducts = activeDepts.flatMap((d) => d.products);
+    const atlas = await buildProductTextureAtlas(allCatalogProducts);
+    const sharedBoxGeo = createSharedProductBoxGeometry();
+    const sharedBoxMat = createInstancedProductBoxMaterial(atlas.atlasTexture);
 
     const dummy = new T.Object3D();
-    const getPackagingTex = (url) =>
-      assets.loadTexture(url, { colorSpace: T.SRGBColorSpace, flipY: false });
 
-    for (const dept of catalog.departments) {
+    for (const dept of activeDepts) {
       const mDeptId = DEPT_MAP[dept.id] || dept.id.toUpperCase();
-      if (departmentsFilter && !departmentsFilter.includes(mDeptId)) continue;
       const slots = deptSlots[mDeptId] || [];
-      if (!slots.length || !dept.products.length) continue;
 
       // Group slots by rackId + side (Front/Back) + shelf level so each shelf level stocks coherent products
       const shelfGroups = new Map();
@@ -925,44 +1005,16 @@ export async function loadBlenderStore({
 
       for (let pIdx = 0; pIdx < dept.products.length; pIdx++) {
         const prod = dept.products[pIdx];
-        const meta = productManifest.products[prod.id];
-        if (!meta) continue;
-        const lod0Url = meta.lods?.lod0 || meta.asset;
-        const lod1Url = meta.lods?.lod1 || meta.asset;
-        const lod2Url = meta.lods?.lod2 || meta.asset;
-        const [gltf0, gltf1, gltf2] = await Promise.all([
-          assets.tryLoadGLB(lod0Url),
-          assets.tryLoadGLB(lod1Url),
-          assets.tryLoadGLB(lod2Url),
-        ]);
-        const sub0 = extractSubMeshes(gltf0);
-        const sub1 = extractSubMeshes(gltf1);
-        const sub2 = extractSubMeshes(gltf2);
-        if (!sub1.length && !sub0.length) continue;
-
-        const refSubs = sub1.length ? sub1 : sub0;
         const assigned = prodSlots[pIdx];
         if (!assigned.length) assigned.push(slots[pIdx % slots.length]);
 
-        const baseGrid = computeStockingGrid(meta.targetDimensions);
-        // Normalize product bottom-center origin so even GLBs with minY > 0 rest flush on shelf
-        let baseMinY = Infinity;
-        for (const sm of refSubs) {
-          if (!sm.geometry.boundingBox) sm.geometry.computeBoundingBox();
-          if (sm.geometry.boundingBox && sm.geometry.boundingBox.min.y < baseMinY) {
-            baseMinY = sm.geometry.boundingBox.min.y;
-          }
-        }
-        const yOriginOffset = Number.isFinite(baseMinY) ? -baseMinY * meta.scale[1] : 0;
-
-        // Shared materials per LOD for this SKU (shared across all spatial chunks)
-        const pkgTex = getPackagingTex(meta.packagingTexture);
-        const roughTex = meta.roughnessMap
-          ? assets.loadTexture(meta.roughnessMap, { colorSpace: T.NoColorSpace, flipY: false })
-          : null;
-        const mats0 = createSharedProductMaterials(sub0, meta, pkgTex, roughTex);
-        const mats1 = createSharedProductMaterials(sub1, meta, pkgTex, roughTex);
-        const mats2 = createSharedProductMaterials(sub2, meta, pkgTex, roughTex);
+        const baseDims = prod.dims || [0.14, 0.18, 0.08];
+        const aspect = atlas.aspectById.get(prod.id) ?? null;
+        const dims = computeAspectBoxDimensions(baseDims, aspect);
+        const [tw, th, td] = dims;
+        const baseGrid = computeStockingGrid(dims);
+        const uvRect = atlas.uvRectById.get(prod.id) || [0, 0, 1, 1];
+        const sideColor = atlas.sideColorById.get(prod.id) || [0.85, 0.83, 0.78];
 
         // Precompute full logical stocking candidates grouped by shelf level
         const fullCandidates = [];
@@ -970,7 +1022,7 @@ export async function loadBlenderStore({
           const slot = assigned[sIdx];
           const side = slot.slotName.startsWith("Slot_Back_") ? "B" : "F";
           const shelfKey = `${slot.rackId}_${side}_${Math.round(slot.pos.y * 8)}`;
-          const grid = computeStockingGrid(meta.targetDimensions, {
+          const grid = computeStockingGrid(dims, {
             fixtureAssetUrl: slot.fixtureAssetUrl,
             departmentId: slot.departmentId,
             slotName: slot.slotName,
@@ -982,19 +1034,24 @@ export async function loadBlenderStore({
             for (let d = 0; d < grid.depthRows; d++) {
               const zOff = -d * grid.depthStep;
               const seed = (sIdx * 31 + f * 7 + d * 13) % 17;
-              const jx = ((seed % 5) - 2) * 0.003;
-              const jz = (((seed >> 2) % 5) - 2) * 0.003;
-              const jYaw = ((seed % 7) - 3) * 0.015;
+              const jx = ((seed % 5) - 2) * 0.002;
+              const jz = (((seed >> 2) % 5) - 2) * 0.002;
+              const jYaw = ((seed % 7) - 3) * 0.012;
               const pos = slot.pos.clone()
                 .addScaledVector(rightVec, xOff + jx)
                 .addScaledVector(fwdVec, zOff + jz);
               jitterQuat.setFromAxisAngle(upAxis, jYaw);
               const quat = slot.quat.clone().multiply(jitterQuat);
-              dummy.position.set(pos.x, pos.y + yOriginOffset, pos.z);
+              dummy.position.set(pos.x, pos.y, pos.z);
               dummy.quaternion.copy(quat);
-              dummy.scale.set(meta.scale[0], meta.scale[1], meta.scale[2]);
+              dummy.scale.set(tw, th, td);
               dummy.updateMatrix();
               fullCandidates.push({
+                prod,
+                mDeptId,
+                dims,
+                uvRect,
+                sideColor,
                 slot,
                 shelfKey,
                 fixtureProfile: grid.fixtureProfile,
@@ -1013,21 +1070,8 @@ export async function loadBlenderStore({
 
         preparedProducts.push({
           prod,
-          meta,
           mDeptId,
           baseGrid,
-          sub0,
-          sub1,
-          sub2,
-          mats0,
-          mats1,
-          mats2,
-          lod0Url,
-          lod1Url,
-          lod2Url,
-          trisLod0: countSubMeshTris(sub0),
-          trisLod1: countSubMeshTris(sub1),
-          trisLod2: countSubMeshTris(sub2),
           fullCandidates,
         });
       }
@@ -1049,7 +1093,6 @@ export async function loadBlenderStore({
       currentProductDensity = normalizeProductDensity(densityKey);
       const preset = PRODUCT_DENSITY_PRESETS[currentProductDensity];
 
-      // Clear existing product chunks and stock state
       for (const ch of [...chunkGroupRoot.children]) {
         chunkGroupRoot.remove(ch);
       }
@@ -1068,7 +1111,7 @@ export async function loadBlenderStore({
       let totalSelectedBeforeBudget = 0;
 
       for (const entry of preparedProducts) {
-        const { prod, fullCandidates } = entry;
+        const { fullCandidates } = entry;
         initialStockSummary.logicalStockCount += fullCandidates.length;
 
         if (preset.id === "FULL") {
@@ -1077,7 +1120,6 @@ export async function loadBlenderStore({
           continue;
         }
 
-        // Group candidates by shelf level
         const byShelf = new Map();
         for (const c of fullCandidates) {
           if (!byShelf.has(c.shelfKey)) byShelf.set(c.shelfKey, []);
@@ -1108,17 +1150,18 @@ export async function loadBlenderStore({
         shelfSelections.push({ entry, entryShelves });
       }
 
-      // Pass 2: if total physical exceeds targetPhysical, scale shelves evenly while keeping >=1 per shelf
       const scaleRatio =
         preset.targetPhysical < Infinity && totalSelectedBeforeBudget > preset.targetPhysical
           ? preset.targetPhysical / totalSelectedBeforeBudget
           : 1;
 
+      // Bucket ALL chosen products into 5m x 5m spatial chunks (1 InstancedMesh draw call per chunk!)
+      const chunkBuckets = new Map();
       const cs = SPATIAL_CHUNK_CONFIG.chunkSize;
+
       for (const item of shelfSelections) {
         const { entry } = item;
-        const { prod, mDeptId, baseGrid, sub0, sub1, sub2, mats0, mats1, mats2, lod0Url, lod1Url, lod2Url, trisLod0, trisLod1, trisLod2, fullCandidates } = entry;
-        const { tw, th, td } = baseGrid;
+        const { prod, fullCandidates } = entry;
 
         let chosen;
         if (preset.id === "FULL") {
@@ -1141,7 +1184,6 @@ export async function loadBlenderStore({
         initialStockSummary.physicalStockCount += chosen.length;
         physicalStockByProduct[prod.id] = chosen.length;
 
-        const chunkBuckets = new Map();
         for (const c of chosen) {
           const cx = Math.floor(c.pos.x / cs);
           const cz = Math.floor(c.pos.z / cs);
@@ -1149,91 +1191,120 @@ export async function loadBlenderStore({
           if (!chunkBuckets.has(cKey)) chunkBuckets.set(cKey, { cx, cz, items: [] });
           chunkBuckets.get(cKey).items.push(c);
         }
+      }
 
-        for (const { cx, cz, items } of chunkBuckets.values()) {
-          const chunk = getOrCreateChunk(cx, cz);
-          const lod0 = buildChunkLodMeshes(sub0, mats0, items, lod0Url, prod.id, chunk.group, false, true);
-          const lod1 = buildChunkLodMeshes(sub1, mats1, items, lod1Url, prod.id, chunk.group, false, false);
-          const lod2 = buildChunkLodMeshes(sub2, mats2, items, lod2Url, prod.id, chunk.group, true, false);
+      for (const { cx, cz, items } of chunkBuckets.values()) {
+        const chunk = getOrCreateChunk(cx, cz);
+        chunk.currentLod = 1;
+        const chunkGeo = sharedBoxGeo.clone();
+        const uvArray = new Float32Array(items.length * 4);
+        const colorArray = new Float32Array(items.length * 3);
+        for (let i = 0; i < items.length; i++) {
+          const u = items[i].uvRect;
+          uvArray[i * 4] = u[0];
+          uvArray[i * 4 + 1] = u[1];
+          uvArray[i * 4 + 2] = u[2];
+          uvArray[i * 4 + 3] = u[3];
+          const sc = items[i].sideColor;
+          colorArray[i * 3] = sc[0];
+          colorArray[i * 3 + 1] = sc[1];
+          colorArray[i * 3 + 2] = sc[2];
+        }
+        const uvAttr = new T.InstancedBufferAttribute(uvArray, 4);
+        const colorAttr = new T.InstancedBufferAttribute(colorArray, 3);
+        chunkGeo.setAttribute("aUvRect", uvAttr);
+        chunkGeo.setAttribute("aSideColor", colorAttr);
 
-          const placements = [];
-          const batch = {
-            prodId: prod.id,
-            lod0,
-            lod1,
-            lod2,
-            placements,
-            trisLod0,
-            trisLod1,
-            trisLod2,
-            lod0Count: 0,
-            totalInstances: items.length,
-            activeInstances: items.length,
+        const im = new T.InstancedMesh(chunkGeo, sharedBoxMat, items.length);
+        im.userData.assetUrl = "procedural:productBoxAtlas";
+        im.userData.assetCategory = "product";
+        im.userData.productId = `chunk_${cx}_${cz}`;
+        im.castShadow = false;
+        im.receiveShadow = true;
+        im.frustumCulled = true;
+        im.visible = true;
+        for (let i = 0; i < items.length; i++) {
+          im.setMatrixAt(i, items[i].matrix);
+        }
+        im.instanceMatrix.needsUpdate = true;
+        im.computeBoundingBox();
+        im.computeBoundingSphere();
+        chunk.group.add(im);
+
+        const placements = [];
+        const batch = {
+          prodId: `chunk_${cx}_${cz}`,
+          lod0: [],
+          lod1: [im],
+          lod2: [],
+          uvAttr,
+          colorAttr,
+          placements,
+          trisLod0: PRODUCT_BOX_TRIANGLES,
+          trisLod1: PRODUCT_BOX_TRIANGLES,
+          trisLod2: PRODUCT_BOX_TRIANGLES,
+          lod0Count: 0,
+          totalInstances: items.length,
+          activeInstances: items.length,
+        };
+        im.userData.batch = batch;
+        chunk.batches.push(batch);
+        chunk.totalInstances += items.length;
+        chunk.activeInstances += items.length;
+        if (im.boundingBox) chunk.boundingBox.union(im.boundingBox);
+
+        for (let i = 0; i < items.length; i++) {
+          const { prod, mDeptId, dims, uvRect, sideColor, slot, pos, quat, matrix, placementId } = items[i];
+          const [tw, th, td] = dims;
+          allBoundRecords.push({
+            pos: new T.Vector3(pos.x, pos.y, pos.z),
+            quat: quat.clone(),
+            w: tw,
+            h: th,
+            d: td,
+          });
+
+          const boxW = Math.max(tw, 0.14);
+          const boxH = Math.max(th, 0.14);
+          const boxD = Math.max(td, 0.14);
+          const placement = {
+            id: prod.id,
+            stockId: prod.id,
+            placementId,
+            position: new T.Vector3(pos.x, pos.y + th * 0.5, pos.z),
+            quat: quat.clone(),
+            scale: new T.Vector3(boxW, boxH, boxD),
+            bounds: new T.Box3(
+              new T.Vector3(pos.x - boxW * 0.5, pos.y, pos.z - boxD * 0.5),
+              new T.Vector3(pos.x + boxW * 0.5, pos.y + boxH, pos.z + boxD * 0.5),
+            ),
+            doorGroupId: slot.doorGroupId || null,
+            chunk,
+            batch,
+            instanceIndex: i,
+            matrix,
+            uvRect,
+            sideColor,
+            projSize: Math.max(tw, th, td),
+            inLod0: false,
+            taken: false,
           };
-          for (const imList of [lod0, lod1, lod2]) {
-            for (const im of imList) {
-              im.userData.batch = batch;
-            }
-          }
-          chunk.batches.push(batch);
-          chunk.totalInstances += items.length;
-          chunk.activeInstances += items.length;
+          placements.push(placement);
+          (inventory[prod.id] ??= []).push(placement);
 
-          const boundSource = lod1.length ? lod1 : lod0.length ? lod0 : lod2;
-          for (const im of boundSource) {
-            if (im.boundingBox) chunk.boundingBox.union(im.boundingBox);
-          }
-
-          for (let i = 0; i < items.length; i++) {
-            const { slot, pos, quat, matrix, placementId } = items[i];
-            allBoundRecords.push({
-              pos: new T.Vector3(pos.x, pos.y, pos.z),
-              quat: quat.clone(),
-              w: tw,
-              h: th,
-              d: td,
-            });
-
-            const boxW = Math.max(tw, 0.14);
-            const boxH = Math.max(th, 0.14);
-            const boxD = Math.max(td, 0.14);
-            const placement = {
-              id: prod.id,
-              stockId: prod.id,
-              placementId,
-              position: new T.Vector3(pos.x, pos.y + th * 0.5, pos.z),
-              quat: quat.clone(),
-              scale: new T.Vector3(boxW, boxH, boxD),
-              bounds: new T.Box3(
-                new T.Vector3(pos.x - boxW * 0.5, pos.y, pos.z - boxD * 0.5),
-                new T.Vector3(pos.x + boxW * 0.5, pos.y + boxH, pos.z + boxD * 0.5),
+          if (!targets[prod.id]) {
+            const approachDir = new T.Vector3(0, 0, 1).applyQuaternion(slot.quat);
+            targets[prod.id] = {
+              point: new T.Vector3(pos.x, pos.y + th * 0.5, pos.z),
+              approach: new T.Vector3(
+                pos.x + approachDir.x * 1.15,
+                0,
+                pos.z + approachDir.z * 1.15,
               ),
-              doorGroupId: slot.doorGroupId || null,
-              chunk,
-              batch,
-              instanceIndex: i,
-              matrix,
-              projSize: Math.max(tw, th, td),
-              inLod0: false,
-              taken: false,
+              rackId: slot.rackId,
+              slotName: slot.slotName,
+              departmentId: mDeptId,
             };
-            placements.push(placement);
-            (inventory[prod.id] ??= []).push(placement);
-
-            if (!targets[prod.id]) {
-              const approachDir = new T.Vector3(0, 0, 1).applyQuaternion(slot.quat);
-              targets[prod.id] = {
-                point: new T.Vector3(pos.x, pos.y + th * 0.5, pos.z),
-                approach: new T.Vector3(
-                  pos.x + approachDir.x * 1.15,
-                  0,
-                  pos.z + approachDir.z * 1.15,
-                ),
-                rackId: slot.rackId,
-                slotName: slot.slotName,
-                departmentId: mDeptId,
-              };
-            }
           }
         }
       }
@@ -1253,8 +1324,6 @@ export async function loadBlenderStore({
       }
       return currentProductDensity;
     };
-  } else {
-    warnings.push("Missing /models/products/product-asset-manifest.json");
   }
 
   // 4. Load Interactive Shopping Trolley & Populate Trolley_Station with Parked Trolleys

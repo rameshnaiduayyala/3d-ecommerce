@@ -206,9 +206,9 @@ test("intelligent stocking supports pickup, reserve replenishment, return, out-o
       assets: makeStockingTestAssets(),
       catalog: {
         departments: [
-          { id: "grocery", products: [{ id: "beans" }] },
-          { id: "produce", products: [{ id: "apple" }] },
-          { id: "dairy", products: [{ id: "milk" }] },
+          { id: "grocery", products: [{ id: "beans", dims: [0.08, 0.12, 0.08] }] },
+          { id: "produce", products: [{ id: "apple", dims: [0.18, 0.11, 0.14] }] },
+          { id: "dairy", products: [{ id: "milk", dims: [0.08, 0.23, 0.08] }] },
         ],
       },
       solid: () => {},
@@ -313,7 +313,7 @@ test("intelligent stocking supports pickup, reserve replenishment, return, out-o
     assert.equal(culledStats.submittedTriangleCount, 0);
     assert.equal(culledStats.physicalStockCount, 9);
 
-    // Look directly at gondola (2, 0.8, 2) at close range (1.02m) -> chunk defaults to LOD 1 (no whole-chunk LOD0)
+    // Look directly at gondola (2, 0.8, 2) at close range (1.02m) -> 3 active 12-triangle boxes
     cam.position.set(2, 1.0, 3.0);
     cam.lookAt(2, 0.8, 2);
     cam.updateMatrixWorld(true);
@@ -321,17 +321,9 @@ test("intelligent stocking supports pickup, reserve replenishment, return, out-o
     const nearStats = res.getChunkStats();
     assert.equal(nearStats.lod0Count, 0);
     assert.equal(nearStats.lod1Count, 3);
-    assert.equal(nearStats.submittedTriangleCount, 3 * 40);
+    assert.equal(nearStats.submittedTriangleCount, 3 * 12);
 
-    // Actively inspecting 1 specific bean promotes ONLY that bean to LOD 0
-    const inspectedId = inventory.beans[0].placementId;
-    res.updateSpatialChunks(cam, inspectedId);
-    const inspectedStats = res.getChunkStats();
-    assert.equal(inspectedStats.lod0Count, 1);
-    assert.equal(inspectedStats.lod1Count, 2);
-    assert.equal(inspectedStats.submittedTriangleCount, 1 * 100 + 2 * 40);
-
-    // Move back to LOD 1 distance (~5m) without active inspection -> all 3 in LOD 1
+    // Move back to ~5m -> all 3 remain 12-triangle boxes
     cam.position.set(2, 1.0, 7.0);
     cam.lookAt(2, 0.8, 2);
     cam.updateMatrixWorld(true);
@@ -339,7 +331,7 @@ test("intelligent stocking supports pickup, reserve replenishment, return, out-o
     const lod1Stats = res.getChunkStats();
     assert.equal(lod1Stats.lod0Count, 0);
     assert.equal(lod1Stats.lod1Count, 3);
-    assert.equal(lod1Stats.submittedTriangleCount, 3 * 40);
+    assert.equal(lod1Stats.submittedTriangleCount, 3 * 12);
 
     // Move back to LOD 2 distance (~15m)
     cam.position.set(2, 1.0, 17.0);

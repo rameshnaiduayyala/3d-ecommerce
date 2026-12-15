@@ -24,7 +24,7 @@ export function firstPersonControls(
   let yaw = initialYaw;
   let pitch = -0.12;
   let sensitivity = 0.0022;
-  const damping = 18;
+  const damping = 24;
 
   let crouched = false;
   let jump = false;

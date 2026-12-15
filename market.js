@@ -9,7 +9,13 @@ import { createShopper, createTrolley } from "./scene/shopper.js";
 import { createCharacterController } from "./scene/characterController.js";
 import { createDoorController } from "./scene/doorController.js";
 import { firstPersonControls } from "./scene/firstPerson.js";
-import { createAssetManager, applyProductMaterialOverrides } from "./scene/assets.js";
+import { createAssetManager } from "./scene/assets.js";
+import {
+  computeAspectBoxDimensions,
+  createSharedProductBoxGeometry,
+  createSingleProductBoxMesh,
+  getProductImageUrl,
+} from "./scene/productBox.js";
 import { setupCinematicLighting } from "./scene/lighting.js";
 import { createStoreAudio } from "./scene/audio.js";
 
@@ -20,8 +26,8 @@ export const MOVEMENT_CONFIG = {
   trolleySpeed: 1.2,
   standingHeight: 1.65,
   crouchHeight: 1.15,
-  acceleration: 5.0,
-  deceleration: 7.0,
+  acceleration: 5.5,
+  deceleration: 7.5,
   reachDistance: 2.9,
 };
 
@@ -56,66 +62,11 @@ export function createMarket(host, ui, catalog) {
     },
   );
 
-  let productManifestCache = null;
-  assets.loadJSON("/models/products/product-asset-manifest.json").then((m) => {
-    productManifestCache = m;
-  });
-
-  // Asynchronous, cached offscreen thumbnail pipeline using actual textured product GLBs
   const imgs = Object.create(null);
-  async function generateProductThumbnails() {
-    const manifest =
-      productManifestCache ||
-      (await assets.loadJSON("/models/products/product-asset-manifest.json"));
-    if (!manifest?.products) return;
-
-    const mini = new T.Scene();
-    mini.add(new T.HemisphereLight(0xfff9ee, 0x9aa694, 2.2));
-    const key = new T.DirectionalLight(0xfff0d6, 2.0);
-    key.position.set(1.5, 2.5, 2.2);
-    mini.add(key);
-    const tc = new T.OrthographicCamera(-0.28, 0.28, 0.28, -0.28, 0.01, 10);
-    const box = new T.Box3();
-    const size = new T.Vector3();
-    const center = new T.Vector3();
-
-    const prevW = renderer.domElement.width;
-    const prevH = renderer.domElement.height;
-
-    for (const p of goods) {
-      if (p.image) {
-        imgs[p.id] = p.image;
-        continue;
-      }
-      const meta = manifest.products[p.id];
-      const lod0Url = meta?.lods?.lod0 || meta?.asset;
-      if (!lod0Url) continue;
-      const gltf = await assets.cloneCachedGLB(lod0Url);
-      if (!gltf) continue;
-
-      applyProductMaterialOverrides(gltf, meta, assets.loadTexture);
-      if (meta.scale) gltf.scale.set(...meta.scale);
-      mini.add(gltf);
-      box.setFromObject(gltf);
-      box.getSize(size);
-      box.getCenter(center);
-      const maxDim = Math.max(size.x, size.y, size.z, 0.12);
-      const half = maxDim * 0.72;
-      tc.left = -half; tc.right = half; tc.top = half; tc.bottom = -half;
-      tc.updateProjectionMatrix();
-      tc.position.set(center.x + maxDim * 1.4, center.y + maxDim * 0.9, center.z + maxDim * 1.8);
-      tc.lookAt(center);
-
-      renderer.setSize(100, 100, false);
-      renderer.render(mini, tc);
-      imgs[p.id] = renderer.domElement.toDataURL();
-      mini.remove(gltf);
-      await new Promise((r) => setTimeout(r, 0));
-    }
-    if (prevW && prevH) renderer.setSize(prevW, prevH, false);
-    ui.setImages({ ...imgs });
+  for (const p of goods) {
+    imgs[p.id] = p.image || getProductImageUrl(p.id);
   }
-  generateProductThumbnails();
+  ui.setImages({ ...imgs });
 
   const blocks = [],
     targets = Object.create(null),
@@ -166,25 +117,23 @@ export function createMarket(host, ui, catalog) {
   let basketCleared=false;
   const takenStack = Object.create(null);
 
+  const sharedPickupBoxGeo = createSharedProductBoxGeometry();
+
   function spawnPickupMesh(id, pos) {
-    const meta = productManifestCache?.products?.[id];
-    const lod0Url = meta?.lods?.lod0 || meta?.asset;
-    const cached = lod0Url ? assets.tryLoadGLB(lod0Url) : null;
+    const product = catalog.byId.get(id);
     const holder = new T.Group();
     holder.position.copy(pos);
     scene.add(holder);
-    // Use cached GLB synchronously if already resolved, else fallback to stock()
-    const fallback = stock(holder, catalog.byId.get(id), 0, 0, 0, 0.78);
-    if (cached && typeof cached.then === "function") {
-      cached.then((gltf) => {
-        if (!gltf?.scene || !holder.parent) return;
-        const clone = gltf.scene.clone(true);
-        clone.scale.set(...meta.scale);
-        applyProductMaterialOverrides(clone, meta, assets.loadTexture);
-        fallback.visible = false;
-        holder.add(clone);
-      });
+    const tex = assets.loadTexture(getProductImageUrl(id), {
+      colorSpace: T.SRGBColorSpace,
+      flipY: true,
+    });
+    const boxMesh = createSingleProductBoxMesh(product, sharedPickupBoxGeo, tex);
+    if (tex?.image?.width && tex?.image?.height) {
+      const [w, h, d] = computeAspectBoxDimensions(product?.dims, tex.image.width / tex.image.height);
+      boxMesh.scale.set(w, h, d);
     }
+    holder.add(boxMesh);
     return holder;
   }
 
@@ -680,8 +629,8 @@ export function createMarket(host, ui, catalog) {
     const lookDir = v(sinY * cosP, sinP, cosY * cosP);
     const tppDesired = tppPivot.clone().addScaledVector(lookDir, -3.0);
     tppDesired.y = Math.max(0.35, tppDesired.y + 0.45);
-    tppDesired.x = Math.max(-19.2, Math.min(19.2, tppDesired.x));
-    tppDesired.z = Math.max(-24.2, Math.min(34.2, tppDesired.z));
+    tppDesired.x = Math.max(storeBounds.minX + 0.3, Math.min(storeBounds.maxX - 0.3, tppDesired.x));
+    tppDesired.z = Math.max(storeBounds.minZ + 0.3, Math.min(storeBounds.maxZ - 0.3, tppDesired.z));
 
     let tppPos = tppDesired;
     const camVec = tppDesired.clone().sub(tppPivot);
@@ -827,6 +776,7 @@ export function createMarket(host, ui, catalog) {
     }
 
     let speedMag = 0;
+    let actualSignedDist = 0;
 
     if (!paused && path.length) {
       const manual = input.movement();
@@ -917,10 +867,11 @@ export function createMarket(host, ui, catalog) {
           withTrolley: trolleyAttached,
           doorsOpen: doorsHaveClearance,
         });
-        const actualDist = Math.hypot(
-          rig.position.x - prevX,
-          rig.position.z - prevZ,
-        );
+        const dxActual = rig.position.x - prevX;
+        const dzActual = rig.position.z - prevZ;
+        const actualDist = Math.hypot(dxActual, dzActual);
+        actualSignedDist =
+          dxActual * Math.sin(rig.rotation.y) + dzActual * Math.cos(rig.rotation.y);
         speedMag = actualDist / Math.max(dt, 0.001);
         if (actualDist < 1e-4) {
           velX *= 0.5;
@@ -937,7 +888,7 @@ export function createMarket(host, ui, catalog) {
       walkTime += dt * (4.5 + speedMag * 2.4);
       updateLocation();
       if (trolleyAttached) {
-        const wheelSpin = (speedMag * dt) / 0.06;
+        const wheelSpin = (actualSignedDist !== 0 ? actualSignedDist : speedMag * dt) / 0.06;
         for (const w of wheels) w.rotation.x += wheelSpin;
       }
     }

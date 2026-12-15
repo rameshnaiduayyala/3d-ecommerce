@@ -142,8 +142,8 @@ test("chunk-based InstancedMesh picking eliminates proxy meshes and respects vis
       assets: makeAssets(),
       catalog: {
         departments: [
-          { id: "grocery", products: [{ id: "pasta" }] },
-          { id: "snacks", products: [{ id: "chips" }] },
+          { id: "grocery", products: [{ id: "pasta", dims: [0.2, 0.25, 0.2] }] },
+          { id: "snacks", products: [{ id: "chips", dims: [0.2, 0.25, 0.2] }] },
         ],
       },
       solid: () => {},

@@ -296,13 +296,14 @@ export function createAssetManager({ dracoPath = null } = {}) {
   async function preloadDepartment(departmentId, products = []) {
     if (loadedDepartments.has(departmentId)) return;
     loadedDepartments.add(departmentId);
-    const models = [...new Set(products.map((p) => p.model).filter(Boolean))];
-    await Promise.all(
-      models.map((m) => {
-        const entry = ASSET_MANIFEST.products[m];
-        return entry?.url ? tryLoadGLB(entry.url) : Promise.resolve(null);
-      }),
-    );
+    for (const p of products) {
+      if (p?.id) {
+        loadTexture(`/assets/textures/products/${p.id}.png`, {
+          colorSpace: T.SRGBColorSpace,
+          flipY: true,
+        });
+      }
+    }
   }
 
   const jsonCache = new Map();

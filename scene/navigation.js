@@ -1,15 +1,14 @@
 import { v } from "./models.js";
 
 export function createNavigation({ layout, ex, blocks, bounds }) {
-  const minX = bounds?.minX ?? -7.25;
-  const maxX = bounds?.maxX ?? 7.25;
-  const minZ = bounds?.minZ ?? layout.back + 0.12;
-  const maxZ = bounds?.maxZ ?? 12.2;
-  const doorZMin = bounds?.doorZMin ?? 4.06;
-  const doorZMax = bounds?.doorZMax ?? 4.52;
-  const doorHalfWidth = bounds?.doorHalfWidth ?? 1.24;
-
   function pointClear(x, z, r, doorsOpen = true) {
+    const minX = bounds?.minX ?? -7.25;
+    const maxX = bounds?.maxX ?? 7.25;
+    const minZ = bounds?.minZ ?? layout.back + 0.12;
+    const maxZ = bounds?.maxZ ?? 12.2;
+    const doorZMin = bounds?.doorZMin ?? 4.06;
+    const doorZMax = bounds?.doorZMax ?? 4.52;
+    const doorHalfWidth = bounds?.doorHalfWidth ?? 1.24;
     if (
       x < minX + r ||
       x > maxX - r ||

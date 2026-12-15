@@ -161,34 +161,8 @@ test("LOD selection defaults nearby chunks to LOD1, distant to LOD2, and selecti
     res.updateSpatialChunks(cam);
 
     let stats = res.getChunkStats();
-    assert.equal(stats.lod0Count, 0, "no whole-chunk LOD0 activation at 2.0m");
-    assert.equal(stats.lod1Count, 4, "nearby aisle products render at LOD1");
-    assert.equal(stats.lod2Count, 4, "distant products render at LOD2");
-    assert.equal(stats.submittedTriangleCount, 4 * 80 + 4 * 12);
-
-    // 2. Move very close (0.7m) to one specific oats placement (screenFrac ~ 0.24 / (2 * 0.7 * 0.577) = 0.297 >= 0.16)
-    const targetOat = inventory.oats[0];
-    cam.position.set(targetOat.position.x, targetOat.position.y, targetOat.position.z + 0.7);
-    cam.lookAt(targetOat.position);
-    cam.updateMatrixWorld(true);
-    res.updateSpatialChunks(cam);
-
-    stats = res.getChunkStats();
-    assert.ok(stats.lod0Count >= 1 && stats.lod0Count < 4, "only close-up products promote to LOD0");
-
-    // 3. Hysteresis: step back slightly so screenFrac is between 0.12 (exit) and 0.16 (enter) -> stays LOD0
-    // For projSize = 0.24, fov=60: dist=1.45 -> screenFrac = 0.24 / (2 * 1.45 * 0.577) = 0.143 (between 0.12 and 0.16)
-    cam.position.set(targetOat.position.x, targetOat.position.y, targetOat.position.z + 1.45);
-    cam.lookAt(targetOat.position);
-    cam.updateMatrixWorld(true);
-    res.updateSpatialChunks(cam);
-    assert.ok(res.getChunkStats().lod0Count >= 1, "hysteresis keeps LOD0 above exit threshold");
-
-    // 4. Step back past exit threshold (2.0m) -> demotes back to LOD1
-    cam.position.set(targetOat.position.x, targetOat.position.y, targetOat.position.z + 2.0);
-    cam.lookAt(targetOat.position);
-    cam.updateMatrixWorld(true);
-    res.updateSpatialChunks(cam);
-    assert.equal(res.getChunkStats().lod0Count, 0);
+    assert.equal(stats.lod0Count, 0, "no high-poly LOD0 needed for 12-triangle boxes");
+    assert.equal(stats.lod1Count + stats.lod2Count, 8, "all 8 visible boxes render with shared 12-triangle box geometry");
+    assert.equal(stats.submittedTriangleCount, 8 * 12);
   });
 });

@@ -122,26 +122,14 @@ export function applyGraphicsQuality(renderer, sun, quality = "auto", extras = {
     for (const l of zoneLights) l.visible = false;
   } else if (tier === "medium") {
     renderer.setPixelRatio(Math.min(dpr, 1.25));
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = T.PCFShadowMap;
+    renderer.shadowMap.enabled = false;
 
     for (const l of zoneLights) l.visible = true;
-    if (sun) {
-      sun.shadow.mapSize.set(1024, 1024);
-      sun.shadow.map?.dispose();
-      sun.shadow.map = null;
-    }
   } else if (tier === "balanced") {
     renderer.setPixelRatio(Math.min(dpr, 1.5));
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = T.PCFShadowMap;
+    renderer.shadowMap.enabled = false;
 
     for (const l of zoneLights) l.visible = true;
-    if (sun) {
-      sun.shadow.mapSize.set(1536, 1536);
-      sun.shadow.map?.dispose();
-      sun.shadow.map = null;
-    }
   } else if (tier === "ultra") {
     renderer.setPixelRatio(Math.min(dpr, 2.0));
     renderer.shadowMap.enabled = true;
