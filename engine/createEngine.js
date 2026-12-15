@@ -78,6 +78,7 @@ export function createEngine(host, ui, catalog) {
   let returnReserve = () => {};
   let getStockSummary = () => null;
   let getChunkStats = () => null;
+  let digitalDisplays = null;
   let doorsWereOpen = false;
   let doorsHaveClearance = false;
 
@@ -252,6 +253,7 @@ export function createEngine(host, ui, catalog) {
       if (res?.returnReserve) returnReserve = res.returnReserve;
       if (res?.getStockSummary) getStockSummary = res.getStockSummary;
       if (res?.getChunkStats) getChunkStats = res.getChunkStats;
+      if (res?.digitalDisplays) digitalDisplays = res.digitalDisplays;
       if (res?.deptCenters) {
         for (const [deptId, vec] of res.deptCenters.entries()) {
           destinations.set(deptId, vec);
@@ -259,6 +261,7 @@ export function createEngine(host, ui, catalog) {
       }
       updateSpatialChunks(cam, focusedPlacementId);
     routeVisuals.animate(now, cam);
+    digitalDisplays?.update(dt);
       ui.setLocation?.(currentLoc);
       for (const id of ui.initialBasket || []) addTrolleyUnits(id, 1);
     })
@@ -282,6 +285,7 @@ export function createEngine(host, ui, catalog) {
   let focused = null;
   let focusedPlacementId = null;
   let focusedDoor = null;
+  let focusedBanner = null;
   let frame = 0;
   let last = performance.now();
   let tabHidden = typeof document !== "undefined" ? document.hidden : false;
@@ -409,11 +413,13 @@ export function createEngine(host, ui, catalog) {
       audio.unlock();
       if (focused && !job) collect(focused);
       else if (focusedDoor) doorController.toggleDoor(focusedDoor);
+      else if (focusedBanner) activateBanner(focusedBanner);
     },
     inspect: () => {
       if (!paused && !job) {
         if (focused) ui.onOpenInspector?.(focused);
         else if (focusedDoor) doorController.toggleDoor(focusedDoor);
+        else if (focusedBanner) activateBanner(focusedBanner);
       }
     },
     cancelRoute: () => {
@@ -422,8 +428,20 @@ export function createEngine(host, ui, catalog) {
       ui.setBusy?.(false);
     },
     onCapture: ui.onCapture,
-    hasTarget: () => !!focused || !!focusedDoor,
+    hasTarget: () => !!focused || !!focusedDoor || !!focusedBanner,
   });
+
+  function activateBanner(screenMesh) {
+    const action = digitalDisplays?.getBannerAction(screenMesh);
+    if (!action) return;
+    if (action.productId && targets[action.productId]) {
+      const t = targets[action.productId];
+      startRouteTo(t.approach, { point: t.point, productId: action.productId }, action.title, true);
+    } else if (action.categoryId && destinations.has(action.categoryId)) {
+      const pt = destinations.get(action.categoryId);
+      startRouteTo(pt, { point: pt }, action.title || "Department", true);
+    }
+  }
 
   function toggleTrolley() {
     if (job) return trolleyAttached;
@@ -639,6 +657,11 @@ export function createEngine(host, ui, catalog) {
         : null;
       focusedDoor = doorHit && doorHit.distance <= 3.0 ? doorHit.object : null;
 
+      const bannerHit = digitalDisplays?.screens?.length
+        ? ray.intersectObjects(digitalDisplays.screens, false)[0] || null
+        : null;
+      focusedBanner = bannerHit && bannerHit.distance <= 8.0 ? bannerHit.object : null;
+
       const hit = pickProduct(ray, Math.max(MOVEMENT_CONFIG.reachDistance, 6.0), rig.position);
       if (hit?.placement && (!hit.placement.doorGroupId || doorController.isGroupAccessible(hit.placement.doorGroupId))) {
         const pl = hit.placement;
@@ -664,6 +687,7 @@ export function createEngine(host, ui, catalog) {
 
     updateSpatialChunks(cam, focusedPlacementId);
     routeVisuals.animate(now, cam);
+    digitalDisplays?.update(dt);
 
     const tSim1 = performance.now();
     const tRen0 = performance.now();
@@ -807,6 +831,7 @@ export function createEngine(host, ui, catalog) {
       lighting?.dispose?.();
       assets.dispose();
       routeVisuals.dispose();
+      digitalDisplays?.dispose();
       sharedBoxGeo.dispose();
       sceneMgr.dispose();
       rendererMgr.dispose();

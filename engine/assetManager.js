@@ -1,6 +1,7 @@
 import * as T from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { HDRLoader } from "three/examples/jsm/loaders/HDRLoader.js";
+import { resolveTextureUrl } from "../utils/url.js";
 
 /**
  * Reusable Asset Manifest for the store foundation.
@@ -71,11 +72,19 @@ export function createAssetManager({ dracoPath = null } = {}) {
     return [...fallbacks.entries()].map(([key, reason]) => ({ key, reason }));
   }
 
-  function loadTexture(url, { colorSpace = T.SRGBColorSpace, flipY = false, channel = 0 } = {}) {
+  function loadTexture(url, { colorSpace = T.SRGBColorSpace, flipY = false, channel = 0, onError = null } = {}) {
     if (!url) return null;
-    const cacheKey = `${url}|${colorSpace}|${flipY}|${channel}`;
+    const resolvedUrl = resolveTextureUrl(url);
+    const cacheKey = `${resolvedUrl}|${colorSpace}|${flipY}|${channel}`;
     if (texCache.has(cacheKey)) return texCache.get(cacheKey);
-    const tex = texLoader.load(url);
+    const tex = texLoader.load(
+      resolvedUrl,
+      undefined,
+      undefined,
+      () => {
+        onError?.(url);
+      },
+    );
     tex.colorSpace = colorSpace;
     tex.flipY = flipY;
     tex.channel = channel;

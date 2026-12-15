@@ -10,6 +10,7 @@ import {
 } from "../products/productBox.js";
 import { allocateRacksToCategories } from "./storeLayoutAllocator.js";
 import { buildDynamicStoreSignage, buildShelfPriceLabels } from "./dynamicSignage.js";
+import { createDigitalDisplayBoards } from "./digitalDisplays.js";
 import {
   computeStockingGrid,
   PRODUCT_DENSITY_PRESETS,
@@ -1378,6 +1379,14 @@ export async function loadBlenderStore({
     warnings.push(`Missing or invalid trolley GLB: ${trolleyUrl}${detail ? ` (${detail})` : ""}`);
   }
 
+  const digitalDisplays = createDigitalDisplayBoards({
+    set,
+    storeSettings,
+    categoryTree,
+    rackAssignments: rackAllocation?.rackAssignments || null,
+    assets,
+  });
+
   report(100, "Store ready");
   return {
     updateDoors,
@@ -1392,6 +1401,7 @@ export async function loadBlenderStore({
     getProductDensity,
     rackAllocation,
     deptCenters,
+    digitalDisplays,
     warnings,
   };
 }

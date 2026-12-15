@@ -22,6 +22,7 @@ test("mapStoreSettings extracts public store fields", () => {
     defaultCurrency: "USD",
     isMaintenanceMode: false,
     maintenanceMessage: null,
+    heroBanners: [],
   });
 });
 
