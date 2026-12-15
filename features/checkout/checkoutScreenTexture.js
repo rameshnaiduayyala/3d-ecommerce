@@ -130,6 +130,11 @@ export function createCheckoutScreenTexture({ width = 768, height = 512 } = {}) 
     ctx.fillStyle = "#263445";
     ctx.fillRect(0, height - 74, width, 2);
 
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#8ce0a8";
+    ctx.font = "600 14px system-ui, -apple-system, sans-serif";
+    ctx.fillText("CLICK SCREEN TO OPEN TROLLEY", width / 2, height - 58);
+
     ctx.textAlign = "left";
     ctx.fillStyle = "#9fb0c0";
     ctx.font = "600 20px system-ui, -apple-system, sans-serif";

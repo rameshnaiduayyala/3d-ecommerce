@@ -162,6 +162,18 @@ export function createStoreAudio(cam) {
     setTimeout(() => tone(523.25, 0.09, 0.07, "triangle"), 50);
   }
 
+  function playClick() {
+    ensureStarted();
+    tone(980, 0.025, 0.08, "sine", 0);
+  }
+
+  function playSuccess() {
+    ensureStarted();
+    tone(523.25, 0.08, 0.14, "triangle", 0);
+    tone(659.25, 0.08, 0.14, "triangle", 0.06);
+    tone(783.99, 0.12, 0.14, "triangle", 0.12);
+  }
+
   return {
     unlock: ensureStarted,
     setEnvironment({ inside = true } = {}) {
@@ -184,11 +196,15 @@ export function createStoreAudio(cam) {
     playPickup,
     playPick: playPickup,
     playReturn,
+    playClick,
+    playSuccess,
     playDoor(distance = 0) {
-      if (muted || !started || !ctx || !sfxBus) return;
-      const atten = Math.max(0, 1 - distance / 12);
-      if (atten <= 0.05) return;
-      tone(165, 0.2, 0.045 * atten, "sine");
+      ensureStarted();
+      if (muted || !ctx || !sfxBus) return;
+      const atten = Math.max(0.2, 1 - distance / 14);
+      tone(523.25, 0.07, 0.12 * atten, "triangle", 0);
+      tone(659.25, 0.11, 0.10 * atten, "triangle", 0.06);
+      tone(150, 0.22, 0.08 * atten, "sine", 0.02);
     },
     setMuted(next) {
       muted = !!next;
@@ -203,7 +219,19 @@ export function createStoreAudio(cam) {
       applyGains();
     },
     getVolumes() {
-      return { muted, sfxVolume, musicVolume, started };
+      function playClick() {
+    ensureStarted();
+    tone(980, 0.025, 0.08, "sine", 0);
+  }
+
+  function playSuccess() {
+    ensureStarted();
+    tone(523.25, 0.08, 0.14, "triangle", 0);
+    tone(659.25, 0.08, 0.14, "triangle", 0.06);
+    tone(783.99, 0.12, 0.14, "triangle", 0.12);
+  }
+
+  return { muted, sfxVolume, musicVolume, started };
     },
     dispose() {
       if (musicTimer) clearInterval(musicTimer);

@@ -3,6 +3,7 @@ import { getCartLineDetails } from "../../stores/cartStore.js";
 import { disposeObject3D } from "../../engine/disposal.js";
 import { createCheckoutTriggerZone } from "./checkoutTriggerZone.js";
 import { createCheckoutScreenTexture } from "./checkoutScreenTexture.js";
+import { createCheckoutFloorMarker } from "./checkoutFloorMarker.js";
 
 /**
  * Manages the in-scene billing counter monitor, proximity trigger zone,
@@ -27,13 +28,16 @@ export function createCheckoutMonitorManager({
   }
 
   const counterPos = primaryCheckout.station?.position || primaryCheckout.point;
-  const triggerCenter = primaryCheckout.point || counterPos;
+  const triggerCenter = primaryCheckout.station
+    ? primaryCheckout.station.localToWorld(new T.Vector3(1.28, 0, 0.45))
+    : primaryCheckout.point || counterPos;
 
   const triggerZone = createCheckoutTriggerZone({
     center: triggerCenter,
     radius: 2.4,
     exitDelaySec: 1.2,
   });
+  const floorMarker = createCheckoutFloorMarker({ set, center: triggerCenter });
 
   const screenTex = createCheckoutScreenTexture({ width: 768, height: 512 });
 
@@ -44,39 +48,43 @@ export function createCheckoutMonitorManager({
     map: screenTex.texture || null,
   });
 
-  const embeddedScreen = primaryCheckout.station?.getObjectByName?.("Checkout_Monitor_Screen") || null;
+  for (const name of [
+    "Checkout_CustomerMonitorBase",
+    "Checkout_CustomerMonitorPole",
+    "Checkout_CustomerMonitorBezel",
+    "Checkout_Monitor_Screen",
+  ]) {
+    const oldDisplayPart = primaryCheckout.station?.getObjectByName?.(name);
+    if (oldDisplayPart) oldDisplayPart.visible = false;
+  }
+
   let root = null;
   let screenMesh = null;
 
-  if (embeddedScreen && embeddedScreen.isMesh) {
-    embeddedScreen.material = screenMat;
-    screenMesh = embeddedScreen;
-  } else {
-    root = new T.Group();
-    root.name = "Checkout_BillingMonitor";
-    root.position.set(counterPos.x + 0.55, 1.22, counterPos.z + 0.35);
-    root.rotation.y = -0.35;
-    set?.add?.(root);
+  root = new T.Group();
+  root.name = "Checkout_BillingMonitor_OuterSide";
+  root.position.set(counterPos.x + 0.43, 1.22, counterPos.z + 0.45);
+  root.rotation.y = Math.PI / 2;
+  set?.add?.(root);
 
-    const standMat = new T.MeshStandardMaterial({
-      color: "#1b2028",
-      roughness: 0.42,
-      metalness: 0.65,
-    });
+  const standMat = new T.MeshStandardMaterial({
+    color: "#1b2028",
+    roughness: 0.42,
+    metalness: 0.65,
+  });
 
-    const poleMesh = new T.Mesh(new T.CylinderGeometry(0.025, 0.032, 0.34, 8), standMat);
-    poleMesh.position.y = -0.17;
-    root.add(poleMesh);
+  const poleMesh = new T.Mesh(new T.CylinderGeometry(0.025, 0.032, 0.34, 8), standMat);
+  poleMesh.position.y = -0.17;
+  root.add(poleMesh);
 
-    const bezelMesh = new T.Mesh(new T.BoxGeometry(0.76, 0.52, 0.035), standMat);
-    bezelMesh.position.y = 0.12;
-    root.add(bezelMesh);
+  const bezelMesh = new T.Mesh(new T.BoxGeometry(0.76, 0.52, 0.035), standMat);
+  bezelMesh.position.y = 0.12;
+  root.add(bezelMesh);
 
-    screenMesh = new T.Mesh(new T.PlaneGeometry(0.7, 0.46), screenMat);
-    screenMesh.name = "Checkout_BillingMonitor_Screen";
-    screenMesh.position.set(0, 0.12, 0.02);
-    root.add(screenMesh);
-  }
+  screenMesh = new T.Mesh(new T.PlaneGeometry(0.7, 0.46), screenMat);
+  screenMesh.name = "Checkout_BillingMonitor_Screen";
+  screenMesh.position.set(0, 0.12, 0.02);
+  root.add(screenMesh);
 
   let brightness = 0;
 
@@ -118,6 +126,7 @@ export function createCheckoutMonitorManager({
     if (entered || exited) {
       renderCurrentState();
     }
+    floorMarker.update(active);
 
     const target = active ? 1 : 0;
     if (Math.abs(brightness - target) > 0.005) {
@@ -138,11 +147,13 @@ export function createCheckoutMonitorManager({
     } else {
       screenMat.dispose();
     }
+    floorMarker.dispose();
   }
 
   return {
     root,
     screenMesh,
+    floorMarker,
     update,
     refreshCart,
     isActive: () => triggerZone.isActive(),

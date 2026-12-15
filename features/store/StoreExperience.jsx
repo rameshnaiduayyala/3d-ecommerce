@@ -125,6 +125,7 @@ function ShoppingSession({ catalog, storeSettings = null, categoryTree = [] }) {
           setBusy,
           onInspect: setFocus,
           onOpenInspector: inspectProduct,
+          onOpenCart: () => open("trolley"),
           onNavigationChange: setNavState,
           onCollect: cart.handle3DCollect,
           onLoadProgress: (info) =>

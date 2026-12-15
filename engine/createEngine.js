@@ -445,6 +445,7 @@ export function createEngine(host, ui, catalog) {
         if (focused) ui.onOpenInspector?.(focused);
         else if (focusedDoor) doorController.toggleDoor(focusedDoor);
         else if (focusedBanner) activateBanner(focusedBanner);
+        else if (focusedMonitor) ui.onOpenCart?.();
       }
     },
     cancelRoute: () => {
