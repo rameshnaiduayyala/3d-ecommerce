@@ -1,6 +1,7 @@
 import {contactShadow} from "./surfaceFinish.js";
 import * as T from "three";
 import { tuneSupermarketMaterials, loadBakedMaps } from "./lighting.js";
+import { computeStockingGrid, createShelfPlacementDebugOverlay } from "./shelfPlacementSpec.js";
 
 const DEPT_MAP = {
   produce: "PRODUCE",
@@ -245,6 +246,8 @@ export async function loadBlenderStore({
 
   // 3. Populate Products via InstancedMesh + Raycast Proxies
   report(78, "Populating instanced products on shelves...");
+  const allSlotRecords = [];
+  const allBoundRecords = [];
   if (productManifest?.products) {
     const uniqueProdAssets = [
       ...new Set(Object.values(productManifest.products).map((p) => p.asset)),
@@ -268,10 +271,12 @@ export async function loadBlenderStore({
       const slots = deptSlots[mDeptId] || [];
       if (!slots.length || !dept.products.length) continue;
 
-      // Group slots by rackId + shelf level so each shelf level stocks coherent products
+      // Group slots by rackId + side (Front/Back) + shelf level so each shelf level stocks coherent products
       const shelfGroups = new Map();
       for (const s of slots) {
-        const key = `${s.rackId}_${Math.round(s.pos.y * 8)}`;
+        allSlotRecords.push(s);
+        const side = s.slotName.startsWith("Slot_Back_") ? "B" : "F";
+        const key = `${s.rackId}_${side}_${Math.round(s.pos.y * 8)}`;
         if (!shelfGroups.has(key)) shelfGroups.set(key, []);
         shelfGroups.get(key).push(s);
       }
@@ -303,11 +308,17 @@ export async function loadBlenderStore({
         const assigned = prodSlots[pIdx];
         if (!assigned.length) assigned.push(slots[pIdx % slots.length]);
 
-        const [tw, th, td] = meta.targetDimensions;
-        const facingStep = Math.max(tw + 0.025, 0.12);
-        const depthStep = Math.max(td + 0.025, 0.12);
-        const facings = tw < 0.16 ? 2 : 1;
-        const depthRows = td < 0.18 ? 2 : 1;
+        const { tw, th, td, facingStep, depthStep, facings, depthRows } =
+          computeStockingGrid(meta.targetDimensions);
+        // Normalize product bottom-center origin so even GLBs with minY > 0 rest flush on shelf
+        let baseMinY = Infinity;
+        for (const sm of subMeshes) {
+          if (!sm.geometry.boundingBox) sm.geometry.computeBoundingBox();
+          if (sm.geometry.boundingBox && sm.geometry.boundingBox.min.y < baseMinY) {
+            baseMinY = sm.geometry.boundingBox.min.y;
+          }
+        }
+        const yOriginOffset = Number.isFinite(baseMinY) ? -baseMinY * meta.scale[1] : 0;
         const placements = [];
 
         for (let sIdx = 0; sIdx < assigned.length; sIdx++) {
@@ -360,7 +371,7 @@ export async function loadBlenderStore({
 
         for (let i = 0; i < placements.length; i++) {
           const { slot, pos, quat } = placements[i];
-          dummy.position.copy(pos);
+          dummy.position.set(pos.x, pos.y + yOriginOffset, pos.z);
           dummy.quaternion.copy(quat);
           dummy.scale.set(meta.scale[0], meta.scale[1], meta.scale[2]);
           dummy.updateMatrix();
@@ -368,8 +379,17 @@ export async function loadBlenderStore({
             im.setMatrixAt(i, dummy.matrix);
           }
 
+          allBoundRecords.push({
+            pos: new T.Vector3(pos.x, pos.y, pos.z),
+            quat: quat.clone(),
+            w: tw,
+            h: th,
+            d: td,
+          });
+
           const proxy = new T.Mesh(hitGeo, hitMat);
           proxy.position.set(pos.x, pos.y + th * 0.5, pos.z);
+          proxy.quaternion.copy(quat);
           proxy.scale.set(Math.max(tw, 0.14), Math.max(th, 0.14), Math.max(td, 0.14));
           proxy.userData.id = prod.id;
           proxy.userData.stockId = prod.id;
@@ -439,6 +459,9 @@ export async function loadBlenderStore({
     warnings.push(`Missing or invalid trolley GLB: ${trolleyUrl}`);
   }
 
+  const shelfDebugGroup = createShelfPlacementDebugOverlay(allSlotRecords, allBoundRecords);
+  scene.add(shelfDebugGroup);
+
   report(100, "Market Lane ready");
-  return { updateDoors, deptCenters, warnings };
+  return { updateDoors, deptCenters, warnings, shelfDebugGroup };
 }

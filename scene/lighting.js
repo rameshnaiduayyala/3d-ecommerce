@@ -272,6 +272,81 @@ export async function setupCinematicLighting({ renderer, scene, assets, quality 
   let avgFrameMs = 16.7;
   const sizeVec = new T.Vector2();
 
+  // Feature overrides for independent benchmarking (null = follow active tier)
+  const featureOverrides = {
+    gtao: null,
+    bloom: null,
+    smaa: null,
+  };
+
+  // GPU timer query (EXT_disjoint_timer_query_webgl2) when supported
+  const gl = renderer.getContext();
+  const gpuTimerExt = renderer.capabilities.isWebGL2
+    ? gl.getExtension("EXT_disjoint_timer_query_webgl2")
+    : null;
+  let pendingGpuQuery = null;
+  let avgGpuMs = null;
+
+  // Accurate per-frame pass telemetry (prevents EffectComposer's OutputPass from overwriting scene stats)
+  const frameStats = {
+    mainCalls: 0,
+    mainTriangles: 0,
+    shadowCalls: 0,
+    shadowTriangles: 0,
+    postCalls: 0,
+    postTriangles: 0,
+    gtaoCalls: 0,
+    gtaoTriangles: 0,
+    totalCalls: 0,
+    totalTriangles: 0,
+    passMs: { shadow: 0, main: 0, gtao: 0, bloom: 0, smaa: 0, output: 0 },
+  };
+
+  const origShadowRender = renderer.shadowMap.render.bind(renderer.shadowMap);
+  renderer.shadowMap.render = function (...args) {
+    const beforeCalls = renderer.info.render.calls;
+    const beforeTris = renderer.info.render.triangles;
+    const t0 = performance.now();
+    const res = origShadowRender(...args);
+    frameStats.passMs.shadow += performance.now() - t0;
+    frameStats.shadowCalls += renderer.info.render.calls - beforeCalls;
+    frameStats.shadowTriangles += renderer.info.render.triangles - beforeTris;
+    return res;
+  };
+
+  function instrumentPass(pass, key) {
+    const origRender = pass.render.bind(pass);
+    pass.render = function (...args) {
+      if (!pass.enabled) return;
+      const beforeCalls = renderer.info.render.calls;
+      const beforeTris = renderer.info.render.triangles;
+      const beforeShadowCalls = frameStats.shadowCalls;
+      const beforeShadowTris = frameStats.shadowTriangles;
+      const t0 = performance.now();
+      const res = origRender(...args);
+      const dt = performance.now() - t0;
+      const dCalls = renderer.info.render.calls - beforeCalls;
+      const dTris = renderer.info.render.triangles - beforeTris;
+      if (key === "main") {
+        const sCalls = frameStats.shadowCalls - beforeShadowCalls;
+        const sTris = frameStats.shadowTriangles - beforeShadowTris;
+        frameStats.mainCalls = Math.max(0, dCalls - sCalls);
+        frameStats.mainTriangles = Math.max(0, dTris - sTris);
+        frameStats.passMs.main = Math.max(0, dt - frameStats.passMs.shadow);
+      } else {
+        frameStats.postCalls += dCalls;
+        frameStats.postTriangles += dTris;
+        frameStats.passMs[key] = (frameStats.passMs[key] || 0) + dt;
+        if (key === "gtao") {
+          frameStats.gtaoCalls = dCalls;
+          frameStats.gtaoTriangles = dTris;
+        }
+      }
+      return res;
+    };
+    return pass;
+  }
+
   function ensureComposer(cam) {
     if (composer || postFailed) return composer;
     try {
@@ -286,23 +361,24 @@ export async function setupCinematicLighting({ renderer, scene, assets, quality 
       composer.setPixelRatio(renderer.getPixelRatio());
       composer.setSize(w, h);
 
-      renderPass = new RenderPass(scene, cam);
+      renderPass = instrumentPass(new RenderPass(scene, cam), "main");
       composer.addPass(renderPass);
 
       gtaoPass = new GTAOPass(scene, cam, w, h);
       gtaoPass.output = GTAOPass.OUTPUT.Default;
       gtaoPass.blendIntensity = 0.42;
       gtaoPass.updateGtaoMaterial({ radius: 0.35, distanceExponent: 1.5, thickness: 1.0, scale: 1.0, samples: 12 });
+      instrumentPass(gtaoPass, "gtao");
       composer.addPass(gtaoPass);
 
-      bloomPass = new UnrealBloomPass(new T.Vector2(w, h), 0.15, 0.3, 1.08);
+      bloomPass = instrumentPass(new UnrealBloomPass(new T.Vector2(w, h), 0.15, 0.3, 1.08), "bloom");
       composer.addPass(bloomPass);
 
-      smaaPass = new SMAAPass(w * renderer.getPixelRatio(), h * renderer.getPixelRatio());
+      smaaPass = instrumentPass(new SMAAPass(w * renderer.getPixelRatio(), h * renderer.getPixelRatio()), "smaa");
       smaaPass.enabled = activeTier === "ultra";
       composer.addPass(smaaPass);
 
-      outputPass = new OutputPass();
+      outputPass = instrumentPass(new OutputPass(), "output");
       composer.addPass(outputPass);
       return composer;
     } catch (err) {
@@ -317,16 +393,17 @@ export async function setupCinematicLighting({ renderer, scene, assets, quality 
   function syncComposerQuality(tier) {
     if (!composer) return;
     const usePost = (tier === "high" || tier === "ultra") && !postFailed;
-    if (gtaoPass) gtaoPass.enabled = usePost;
+    if (gtaoPass) gtaoPass.enabled = featureOverrides.gtao !== null ? featureOverrides.gtao : usePost;
     if (bloomPass) {
-      bloomPass.enabled = usePost;
+      bloomPass.enabled = featureOverrides.bloom !== null ? featureOverrides.bloom : usePost;
       bloomPass.strength = tier === "ultra" ? 0.18 : 0.14;
     }
-    if (smaaPass) smaaPass.enabled = tier === "ultra";
+    if (smaaPass) smaaPass.enabled = featureOverrides.smaa !== null ? featureOverrides.smaa : tier === "ultra";
   }
 
   function getActivePostPasses() {
-    if ((activeTier !== "high" && activeTier !== "ultra") || postFailed || !composer) {
+    const anyOverride = featureOverrides.gtao || featureOverrides.bloom || featureOverrides.smaa;
+    if (((activeTier !== "high" && activeTier !== "ultra") && !anyOverride) || postFailed || !composer) {
       return ["DirectRender"];
     }
     const passes = ["RenderPass"];
@@ -364,6 +441,7 @@ export async function setupCinematicLighting({ renderer, scene, assets, quality 
       return {
         selectedMode,
         activeTier,
+        dpr: renderer.getPixelRatio(),
         exposure: renderer.toneMappingExposure,
         envIntensity: scene.environmentIntensity,
         ambientIntensity: hemi.intensity,
@@ -373,14 +451,34 @@ export async function setupCinematicLighting({ renderer, scene, assets, quality 
         postPasses: getActivePostPasses(),
         postFallbackReason,
         frameMs: +avgFrameMs.toFixed(1),
+        gpuMs: avgGpuMs !== null ? +avgGpuMs.toFixed(2) : null,
         fps: Math.round(1000 / Math.max(1, avgFrameMs)),
+        mainCalls: frameStats.mainCalls,
+        mainTriangles: frameStats.mainTriangles,
+        shadowCalls: frameStats.shadowCalls,
+        shadowTriangles: frameStats.shadowTriangles,
+        postCalls: frameStats.postCalls,
+        postTriangles: frameStats.postTriangles,
+        gtaoCalls: frameStats.gtaoCalls,
+        gtaoTriangles: frameStats.gtaoTriangles,
+        totalCalls: frameStats.totalCalls,
+        totalTriangles: frameStats.totalTriangles,
+        passMs: { ...frameStats.passMs },
       };
     },
-    setDebugParams({ exposure, envIntensity, ambientIntensity, shadows } = {}){
+    setDebugParams({ exposure, envIntensity, ambientIntensity, shadows, gtao, bloom, smaa, dpr } = {}){
       if (typeof exposure === "number") renderer.toneMappingExposure = exposure;
       if (typeof envIntensity === "number") scene.environmentIntensity = envIntensity;
       if (typeof ambientIntensity === "number") hemi.intensity = ambientIntensity;
       if (typeof shadows === "boolean") renderer.shadowMap.enabled = shadows;
+      if (gtao === null || typeof gtao === "boolean") featureOverrides.gtao = gtao;
+      if (bloom === null || typeof bloom === "boolean") featureOverrides.bloom = bloom;
+      if (smaa === null || typeof smaa === "boolean") featureOverrides.smaa = smaa;
+      if (typeof dpr === "number" && dpr > 0) {
+        renderer.setPixelRatio(dpr);
+        if (composer) composer.setPixelRatio(dpr);
+      }
+      if (composer) syncComposerQuality(activeTier);
     },
     resize(w, h){
       if (!composer || !w || !h) return;
@@ -395,7 +493,63 @@ export async function setupCinematicLighting({ renderer, scene, assets, quality 
         avgFrameMs = avgFrameMs * 0.9 + frameMs * 0.1;
       }
 
-      const usePost = (activeTier === "high" || activeTier === "ultra") && !postFailed;
+      // Poll pending GPU timer query from previous frame(s)
+      if (gpuTimerExt && pendingGpuQuery) {
+        const available = gl.getQueryParameter(pendingGpuQuery, gl.QUERY_RESULT_AVAILABLE);
+        const disjoint = gl.getParameter(gpuTimerExt.GPU_DISJOINT_EXT);
+        if (available && !disjoint) {
+          const ns = gl.getQueryParameter(pendingGpuQuery, gl.QUERY_RESULT);
+          const ms = ns / 1e6;
+          if (ms > 0 && ms < 500) {
+            avgGpuMs = avgGpuMs === null ? ms : avgGpuMs * 0.9 + ms * 0.1;
+          }
+          gl.deleteQuery(pendingGpuQuery);
+          pendingGpuQuery = null;
+        } else if (disjoint) {
+          gl.deleteQuery(pendingGpuQuery);
+          pendingGpuQuery = null;
+        }
+      }
+
+      let startedGpuQuery = null;
+      if (gpuTimerExt && !pendingGpuQuery) {
+        startedGpuQuery = gl.createQuery();
+        gl.beginQuery(gpuTimerExt.TIME_ELAPSED_EXT, startedGpuQuery);
+      }
+
+      // Reset per-frame pass telemetry and disable autoReset so post-processing passes
+      // do not overwrite main scene and shadow pass counts.
+      frameStats.mainCalls = 0;
+      frameStats.mainTriangles = 0;
+      frameStats.shadowCalls = 0;
+      frameStats.shadowTriangles = 0;
+      frameStats.postCalls = 0;
+      frameStats.postTriangles = 0;
+      frameStats.gtaoCalls = 0;
+      frameStats.gtaoTriangles = 0;
+      frameStats.passMs.shadow = 0;
+      frameStats.passMs.main = 0;
+      frameStats.passMs.gtao = 0;
+      frameStats.passMs.bloom = 0;
+      frameStats.passMs.smaa = 0;
+      frameStats.passMs.output = 0;
+
+      const prevAutoReset = renderer.info.autoReset;
+      renderer.info.autoReset = false;
+      renderer.info.reset();
+
+      const anyPostOverride =
+        featureOverrides.gtao === true ||
+        featureOverrides.bloom === true ||
+        featureOverrides.smaa === true;
+      const allPostDisabled =
+        featureOverrides.gtao === false &&
+        featureOverrides.bloom === false &&
+        featureOverrides.smaa === false;
+      const usePost =
+        (((activeTier === "high" || activeTier === "ultra") && !allPostDisabled) || anyPostOverride) &&
+        !postFailed;
+
       if (usePost && selectedMode === "auto") {
         if (frameMs > 55 && frameMs < 500) {
           slowFrames++;
@@ -409,6 +563,7 @@ export async function setupCinematicLighting({ renderer, scene, assets, quality 
         }
       }
 
+      let renderedWithComposer = false;
       if (usePost && !postFailed) {
         const comp = ensureComposer(cam);
         if (comp) {
@@ -416,10 +571,26 @@ export async function setupCinematicLighting({ renderer, scene, assets, quality 
           if (gtaoPass) gtaoPass.camera = cam;
           syncComposerQuality(activeTier);
           comp.render();
-          return;
+          renderedWithComposer = true;
         }
       }
-      renderer.render(sc,cam);
+      if (!renderedWithComposer) {
+        const t0 = performance.now();
+        renderer.render(sc, cam);
+        const dt = performance.now() - t0;
+        frameStats.mainCalls = Math.max(0, renderer.info.render.calls - frameStats.shadowCalls);
+        frameStats.mainTriangles = Math.max(0, renderer.info.render.triangles - frameStats.shadowTriangles);
+        frameStats.passMs.main = Math.max(0, dt - frameStats.passMs.shadow);
+      }
+
+      frameStats.totalCalls = renderer.info.render.calls;
+      frameStats.totalTriangles = renderer.info.render.triangles;
+      renderer.info.autoReset = prevAutoReset;
+
+      if (startedGpuQuery) {
+        gl.endQuery(gpuTimerExt.TIME_ELAPSED_EXT);
+        pendingGpuQuery = startedGpuQuery;
+      }
     },
     dispose(){composer?.dispose();envTarget.dispose();outdoorEnvTarget?.dispose();bakedMaps?.floorAO?.dispose();bakedMaps?.floorLightmap?.dispose();},
   };

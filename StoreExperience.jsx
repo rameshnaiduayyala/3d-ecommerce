@@ -319,11 +319,21 @@ function ShoppingSession({ catalog }) {
                 />
                 <span>Shadows</span>
               </label>
+              <label style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <input
+                  type="checkbox"
+                  checked={!!renderDebug.shelfDebug}
+                  onChange={(e) => updateRenderDebug({ shelfDebug: e.target.checked })}
+                />
+                <span>Shelf Anchors &amp; Bounds</span>
+              </label>
               {renderDebug.calls !== undefined && (
                 <div style={{ borderTop: "1px solid rgba(255,255,255,0.15)", paddingTop: 6, fontSize: 11, opacity: 0.9 }}>
                   <div>Mode: {String(renderDebug.selectedMode || quality).toUpperCase()} → {String(renderDebug.activeTier || "").toUpperCase()}</div>
-                  <div>FPS: {renderDebug.fps} ({renderDebug.frameMs}ms)</div>
-                  <div>Draw calls: {renderDebug.calls} | Tris: {renderDebug.triangles}</div>
+                  <div>FPS: {renderDebug.fps} ({renderDebug.frameMs}ms{renderDebug.gpuMs != null ? ` | GPU ${renderDebug.gpuMs}ms` : ""})</div>
+                  <div>Main: {renderDebug.calls} calls | {renderDebug.triangles?.toLocaleString?.() ?? renderDebug.triangles} tris</div>
+                  <div>Shadow: {renderDebug.shadowCalls ?? 0} calls | {(renderDebug.shadowTriangles ?? 0).toLocaleString()} tris</div>
+                  <div>Post: {renderDebug.postCalls ?? 0} calls | {(renderDebug.postTriangles ?? 0).toLocaleString()} tris</div>
                   <div>Lights: {renderDebug.activeLights} | Shadow: {renderDebug.shadows ? renderDebug.shadowMapSize : "off"}</div>
                   <div>Textures: {renderDebug.textures} | Geos: {renderDebug.geometries}</div>
                   <div>Passes: {renderDebug.postPasses?.join(", ")}</div>

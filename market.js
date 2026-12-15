@@ -126,7 +126,8 @@ export function createMarket(host, ui, catalog) {
 
   let ex = 0,
     ez = 24.87,
-    updateDoors = () => false;
+    updateDoors = () => false,
+    shelfDebugGroup = null;
 
   const storeBounds = {
     minX: -19.5,
@@ -275,6 +276,7 @@ export function createMarket(host, ui, catalog) {
         ui.onLoadError?.(res.error);
         return;
       }
+      if (res?.shelfDebugGroup) shelfDebugGroup = res.shelfDebugGroup;
       if(!basketCleared)for(const id of ui.initialBasket||[]){
         if(inventory[id]?.length)takeStock(id);
         const mesh=spawnPickupMesh(id,v(0,0,0));cart.add(mesh);
@@ -698,7 +700,15 @@ export function createMarket(host, ui, catalog) {
     return currentV + Math.sign(diff) * maxStep;
   }
 
+  const perfTiming = {
+    avgTickMs: 0,
+    avgSimMs: 0,
+    avgCamRayMs: 0,
+    avgRenderMs: 0,
+  };
+
   function tick(now) {
+    const tickStart = performance.now();
     const dt = Math.min(0.045, (now - last) / 1000);
     last = now;
     input.update(dt);
@@ -937,7 +947,9 @@ export function createMarket(host, ui, catalog) {
       eyeHeight += (targetHeight - eyeHeight) * (1 - Math.exp(-12 * dt));
     }
 
+    const camStart = performance.now();
     cameraUpdate(dt, speedMag / MOVEMENT_CONFIG.walkSpeed);
+    const camMs = performance.now() - camStart;
     if(laneSession && laneSession.phase!=="walking"){
       const station=laneSession.counter.station;
       cam.position.copy(station.localToWorld(v(-2.05,1.85,1.55)));cam.lookAt(station.localToWorld(v(0,.95,-.05)));
@@ -947,13 +959,21 @@ export function createMarket(host, ui, catalog) {
       cam.lookAt(0.0, 1.45, -1.0);
       cam.updateMatrixWorld(true);
     }
+    const renderStart = performance.now();
     if (lighting) lighting.render(scene, cam);
     else renderer.render(scene, cam);
+    const renderMs = performance.now() - renderStart;
+    const tickMs = performance.now() - tickStart;
+    const simMs = Math.max(0, tickMs - camMs - renderMs);
+    perfTiming.avgTickMs = perfTiming.avgTickMs ? perfTiming.avgTickMs * 0.9 + tickMs * 0.1 : tickMs;
+    perfTiming.avgSimMs = perfTiming.avgSimMs ? perfTiming.avgSimMs * 0.9 + simMs * 0.1 : simMs;
+    perfTiming.avgCamRayMs = perfTiming.avgCamRayMs ? perfTiming.avgCamRayMs * 0.9 + camMs * 0.1 : camMs;
+    perfTiming.avgRenderMs = perfTiming.avgRenderMs ? perfTiming.avgRenderMs * 0.9 + renderMs * 0.1 : renderMs;
     frame = requestAnimationFrame(tick);
   }
   frame = requestAnimationFrame(tick);
 
-  return {
+  const api = {
     collect(id) {
       input.reset();
       collect(id);
@@ -1101,15 +1121,172 @@ export function createMarket(host, ui, catalog) {
       };
       return {
         ...base,
-        calls: renderer.info.render.calls,
-        triangles: renderer.info.render.triangles,
+        calls: base.mainCalls ?? renderer.info.render.calls,
+        triangles: base.mainTriangles ?? renderer.info.render.triangles,
         textures: renderer.info.memory.textures,
         geometries: renderer.info.memory.geometries,
+        cpuTickMs: +perfTiming.avgTickMs.toFixed(2),
+        cpuSimMs: +perfTiming.avgSimMs.toFixed(2),
+        cpuCamRayMs: +perfTiming.avgCamRayMs.toFixed(2),
+        cpuRenderMs: +perfTiming.avgRenderMs.toFixed(2),
         fallbacks: assets.getFallbacks(),
       };
     },
     setRenderDebug(params) {
       lighting?.setDebugParams?.(params);
+      if (typeof params?.shelfDebug === "boolean" && shelfDebugGroup) {
+        shelfDebugGroup.visible = params.shelfDebug;
+      }
+    },
+    setShelfDebug(visible) {
+      if (shelfDebugGroup) shelfDebugGroup.visible = !!visible;
+      return !!shelfDebugGroup?.visible;
+    },
+    getSceneAudit() {
+      cam.updateMatrixWorld(true);
+      const frustum = new T.Frustum();
+      const projScreen = new T.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+      frustum.setFromProjectionMatrix(projScreen);
+      const box = new T.Box3();
+      const seenTextures = new Set();
+      const seenGeometries = new Set();
+      const seenTransparentMats = new Set();
+
+      let totalMeshes = 0;
+      let instancedMeshCount = 0;
+      let totalProductInstances = 0;
+      let visibleMeshes = 0;
+      let transparentMeshes = 0;
+      let totalSceneTris = 0;
+      let visibleSceneTris = 0;
+      let shadowCasterMeshes = 0;
+      let shadowCasterTris = 0;
+      let hiddenMeshes = 0;
+      let fixtureCount = 0;
+      let fixtureMeshes = 0;
+      let fixtureTris = 0;
+
+      const fixtureGroup = scene.getObjectByName("MarketLane_Fixtures");
+      if (fixtureGroup) {
+        fixtureCount = fixtureGroup.children.length;
+        fixtureGroup.traverse((o) => {
+          if (o.isMesh && o.geometry) {
+            fixtureMeshes++;
+            const g = o.geometry;
+            const tri = g.index ? g.index.count / 3 : (g.attributes.position?.count || 0) / 3;
+            fixtureTris += tri * (o.isInstancedMesh ? o.count : 1);
+          }
+        });
+      }
+
+      const isObjVisible = (obj) => {
+        let cur = obj;
+        while (cur) {
+          if (!cur.visible) return false;
+          cur = cur.parent;
+        }
+        return true;
+      };
+
+      scene.traverse((obj) => {
+        if (!obj.isMesh || !obj.geometry) return;
+        totalMeshes++;
+        seenGeometries.add(obj.geometry.uuid);
+
+        const g = obj.geometry;
+        const baseTris = g.index ? g.index.count / 3 : (g.attributes.position?.count || 0) / 3;
+        const count = obj.isInstancedMesh ? obj.count : 1;
+        const tris = baseTris * count;
+
+        if (obj.isInstancedMesh) {
+          instancedMeshCount++;
+          totalProductInstances += count;
+        }
+
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        let hasTransparent = false;
+        let matVisible = false;
+        for (const m of mats) {
+          if (!m) continue;
+          if (m.visible !== false) matVisible = true;
+          if (m.transparent) {
+            hasTransparent = true;
+            seenTransparentMats.add(m.uuid);
+          }
+          for (const k of ["map", "normalMap", "roughnessMap", "metalnessMap", "aoMap", "lightMap", "emissiveMap"]) {
+            if (m[k]?.isTexture) seenTextures.add(m[k]);
+          }
+        }
+
+        const vis = isObjVisible(obj) && matVisible;
+        if (hasTransparent && vis) transparentMeshes++;
+        if (!vis) hiddenMeshes++;
+        totalSceneTris += tris;
+        if (obj.castShadow && vis) {
+          shadowCasterMeshes++;
+          shadowCasterTris += tris;
+        }
+
+        if (vis) {
+          box.setFromObject(obj);
+          if (frustum.intersectsBox(box)) {
+            visibleMeshes++;
+            visibleSceneTris += tris;
+          }
+        }
+      });
+
+      let estTextureBytes = 0;
+      for (const tex of seenTextures) {
+        const img = tex.image;
+        const w = img?.width || img?.videoWidth || 0;
+        const h = img?.height || img?.videoHeight || 0;
+        if (w && h) estTextureBytes += w * h * 4 * 1.33; // RGBA8 + mipmaps estimate
+      }
+
+      const gl = renderer.getContext();
+      const dbgInfo = gl.getExtension("WEBGL_debug_renderer_info");
+      const size = new T.Vector2();
+      renderer.getSize(size);
+
+      return {
+        hardware: {
+          gpuVendor: dbgInfo ? gl.getParameter(dbgInfo.UNMASKED_VENDOR_WEBGL) : "unavailable",
+          gpuRenderer: dbgInfo ? gl.getParameter(dbgInfo.UNMASKED_RENDERER_WEBGL) : "unavailable",
+          isWebGL2: renderer.capabilities.isWebGL2,
+          maxTextureSize: renderer.capabilities.maxTextureSize,
+          cores: navigator.hardwareConcurrency || null,
+          deviceMemoryGB: navigator.deviceMemory || null,
+          windowDpr: window.devicePixelRatio || 1,
+          rendererDpr: renderer.getPixelRatio(),
+          viewportCss: `${size.x}x${size.y}`,
+          drawingBufferPx: `${gl.drawingBufferWidth}x${gl.drawingBufferHeight}`,
+        },
+        scene: {
+          totalMeshes,
+          hiddenMeshes,
+          visibleMeshes,
+          instancedMeshCount,
+          totalProductInstances,
+          fixtureCount,
+          fixtureMeshes,
+          fixtureTris: Math.round(fixtureTris),
+          raycastHitProxies: hits.length,
+          doorHitMeshes: doorController.doorHits.length,
+          collisionBlocks: blocks.length,
+          totalSceneTris: Math.round(totalSceneTris),
+          visibleSceneTris: Math.round(visibleSceneTris),
+          shadowCasterMeshes,
+          shadowCasterTris: Math.round(shadowCasterTris),
+          transparentMeshes,
+          transparentMaterials: seenTransparentMats.size,
+          uniqueGeometriesInScene: seenGeometries.size,
+          rendererMemoryGeometries: renderer.info.memory.geometries,
+          rendererMemoryTextures: renderer.info.memory.textures,
+          sceneTexturesFound: seenTextures.size,
+          estTextureMemoryMB: +(estTextureBytes / (1024 * 1024)).toFixed(2),
+        },
+      };
     },
     dispose() {
       endLane();posTexture.dispose();
@@ -1121,6 +1298,13 @@ export function createMarket(host, ui, catalog) {
       assets.dispose();
       renderer.dispose();
       canvas.remove();
+      if (import.meta.env?.DEV && window.__MARKET_API__ === api) {
+        delete window.__MARKET_API__;
+      }
     },
   };
+  if (import.meta.env?.DEV) {
+    window.__MARKET_API__ = api;
+  }
+  return api;
 }

@@ -182,20 +182,54 @@ def run_sync():
     stocked_items = 0
     if grocery_prod_bases:
         bpy.context.view_layer.update()
+        # Shared shelf placement specification (mirrors scene/shelfPlacementSpec.js):
+        # Product local -Y faces outward into the shopping aisle (+Z in Three.js).
+        # Depth rows offset along +Y in Blender (-Z in Three.js), deeper into shelf.
+        base_dims = {}
+        for b in grocery_prod_bases:
+            zs = [mathutils.Vector(c).z for c in b.bound_box]
+            xs = [mathutils.Vector(c).x for c in b.bound_box]
+            ys = [mathutils.Vector(c).y for c in b.bound_box]
+            base_dims[b.name] = (
+                max(xs) - min(xs),
+                max(ys) - min(ys),
+                -min(zs),
+            )
+
+        # Group slots by (rack_id, side, shelf_level) for coherent stocking
+        shelf_groups = {}
         for o in rt_col.all_objects:
             if o.name.startswith("Slot_") and get_root_name(o).startswith(("GROCERY_L_", "GROCERY_R_")):
-                base = grocery_prod_bases[stocked_items % len(grocery_prod_bases)]
-                wmat = o.matrix_world
+                rack_id = get_root_name(o)
+                side = "B" if "Slot_Back_" in o.name else "F"
+                key = (rack_id, side, round(o.matrix_world.translation.z * 8))
+                shelf_groups.setdefault(key, []).append(o)
+
+        for g_idx, (_, group_slots) in enumerate(sorted(shelf_groups.items())):
+            base = grocery_prod_bases[g_idx % len(grocery_prod_bases)]
+            tw, td, z_offset = base_dims[base.name]
+            facing_step = max(tw + 0.025, 0.12)
+            depth_step = max(td + 0.025, 0.12)
+            facings = 2 if tw < 0.16 else 1
+            depth_rows = 2 if td < 0.18 else 1
+
+            for s in group_slots:
+                wmat = s.matrix_world
                 pos = wmat.to_translation()
                 rot = wmat.to_euler('XYZ')
-                for f_off in (-0.09, 0.09):
-                    dup = base.copy()
-                    dup.location = pos + (rot.to_matrix() @ mathutils.Vector((f_off, 0.0, 0.0)))
-                    dup.rotation_euler = rot
-                    dup.hide_render = False
-                    dup.hide_viewport = False
-                    stock_col.objects.link(dup)
-                    stocked_items += 1
+                rmat = rot.to_matrix()
+                for f in range(facings):
+                    x_off = (f - (facings - 1) * 0.5) * facing_step
+                    for d in range(depth_rows):
+                        y_off = d * depth_step
+                        local_off = mathutils.Vector((x_off, y_off, z_offset))
+                        dup = base.copy()
+                        dup.location = pos + (rmat @ local_off)
+                        dup.rotation_euler = rot
+                        dup.hide_render = False
+                        dup.hide_viewport = False
+                        stock_col.objects.link(dup)
+                        stocked_items += 1
 
     bpy.ops.wm.save_as_mainfile(filepath=OUT_BLEND)
     print(f"SYNC_COMPLETE: placed={placed_count}/{len(objects_data)}, stocked={stocked_items}, overlaps={len(overlaps)}")
