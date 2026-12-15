@@ -7,6 +7,55 @@ import { RGBELoader } from "three/examples/jsm/loaders/RGBELoader.js";
  * Any entry marked `fallback: "procedural"` uses high-detail procedural PBR
  * geometry and canvas textures until an external GLB/HDR file is placed at `url`.
  */
+export function tuneProductPbrMaterial(mat, meta = null, hasRoughnessMap = false) {
+  if (!mat) return;
+  const n = mat.name || "";
+  if (n === "Mat_ProdCanMetal") {
+    mat.metalness = 0.9;
+    mat.roughness = 0.28;
+  } else if (n === "Mat_ProdClearPET" || n === "Mat_ProdPlasticCap") {
+    mat.metalness = 0.0;
+    mat.roughness = 0.16;
+  } else if (n === "Mat_ProdGreenGlass" || n === "Mat_ProdClearGlass") {
+    mat.metalness = 0.0;
+    mat.roughness = 0.08;
+    if ("ior" in mat) mat.ior = 1.5;
+  } else if (n === "Mat_ProdCardboard") {
+    mat.metalness = 0.0;
+    mat.roughness = 0.65;
+  } else if (n === "Mat_ProdPouch") {
+    mat.metalness = 0.18;
+    mat.roughness = 0.34;
+  } else if (n === "Mat_ProdWovenBag") {
+    mat.metalness = 0.0;
+    mat.roughness = 0.72;
+  } else if (n === "Mat_ProdOrange" || n === "Mat_ProdTomato") {
+    mat.metalness = 0.0;
+    mat.roughness = 0.42;
+  } else if (n === "Mat_ProdStemGreen") {
+    mat.metalness = 0.0;
+    mat.roughness = 0.68;
+  } else if (n === "Mat_ProdLabel" && !hasRoughnessMap) {
+    const asset = String(meta?.asset || "");
+    if (asset.includes("snack-pouch")) {
+      mat.metalness = 0.14;
+      mat.roughness = 0.32;
+    } else if (asset.includes("product-box") || asset.includes("milk-carton")) {
+      mat.metalness = 0.0;
+      mat.roughness = 0.56;
+    } else if (
+      asset.includes("food-can") ||
+      asset.includes("beverage-can") ||
+      asset.includes("glass-bottle") ||
+      asset.includes("plastic-bottle") ||
+      asset.includes("jar")
+    ) {
+      mat.metalness = 0.04;
+      mat.roughness = 0.34;
+    }
+  }
+}
+
 export function applyProductMaterialOverrides(root, meta, loadTextureFn) {
   if (!root || !meta) return;
   const hasLabelMat = (() => {
@@ -36,9 +85,15 @@ export function applyProductMaterialOverrides(root, meta, loadTextureFn) {
         m.material.roughnessMap = roughTex;
         m.material.roughness = 1.0;
       }
+      tuneProductPbrMaterial(m.material, meta, !!roughTex);
       m.material.needsUpdate = true;
     } else if (!pkgTex && m.material.color && meta.tintColor && isLabel) {
       m.material.color.lerp(new T.Color(meta.tintColor), 0.55);
+      tuneProductPbrMaterial(m.material, meta, false);
+      m.material.needsUpdate = true;
+    } else {
+      tuneProductPbrMaterial(m.material, meta, false);
+      m.material.needsUpdate = true;
     }
   });
 }

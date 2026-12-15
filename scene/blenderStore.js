@@ -1,6 +1,7 @@
 import {contactShadow} from "./surfaceFinish.js";
 import * as T from "three";
 import { tuneSupermarketMaterials, loadBakedMaps } from "./lighting.js";
+import { tuneProductPbrMaterial } from "./assets.js";
 import {
   computeStockingGrid,
   createShelfPlacementDebugOverlay,
@@ -467,9 +468,15 @@ export async function loadBlenderStore({
           mat.roughnessMap = roughTex;
           mat.roughness = 1.0;
         }
+        tuneProductPbrMaterial(mat, meta, !!roughTex);
         mat.needsUpdate = true;
       } else if (!pkgTex && isLabel && mat.color && meta.tintColor) {
         mat.color.lerp(new T.Color(meta.tintColor), 0.55);
+        tuneProductPbrMaterial(mat, meta, false);
+        mat.needsUpdate = true;
+      } else {
+        tuneProductPbrMaterial(mat, meta, false);
+        mat.needsUpdate = true;
       }
       return mat;
     });
