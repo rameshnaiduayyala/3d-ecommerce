@@ -1,6 +1,7 @@
 import { v } from "./models.js";
+
 export function createNavigation({ layout, ex, blocks }) {
-  function pointClear(x, z, r) {
+  function pointClear(x, z, r, doorsOpen = true) {
     if (
       x < -7.25 + r ||
       x > 7.25 - r ||
@@ -8,29 +9,88 @@ export function createNavigation({ layout, ex, blocks }) {
       z > 12.2 - r
     )
       return false;
-    if (z > 4.06 - r && z < 4.52 + r && Math.abs(x - ex) > 1.24 - r)
-      return false;
+    if (z > 4.06 - r && z < 4.52 + r) {
+      if (Math.abs(x - ex) > 1.24 - r) return false;
+      if (!doorsOpen) return false;
+    }
     return !blocks.some(
       (b) =>
         Math.abs(x - b.x) < b.w / 2 + r &&
         Math.abs(z - b.z) < b.d / 2 + r,
     );
   }
+
   const trolleyBounds = [
     [0, 0.43, 0.35],
     [-0.33, 0.82, 0.06],
     [0, 0.82, 0.06],
     [0.33, 0.82, 0.06],
   ];
-  function walkable(x, z, yaw) {
-    if (!pointClear(x, z, 0.43)) return false;
-    if (yaw === undefined) return true;
+
+  function canPlaceShopper(x, z, doorsOpen = true) {
+    return pointClear(x, z, 0.38, doorsOpen);
+  }
+
+  function canPlaceTrolley(x, z, yaw, doorsOpen = true) {
     const sin = Math.sin(yaw),
       cos = Math.cos(yaw);
     return trolleyBounds.every(([lx, lz, r]) =>
-      pointClear(x + lx * cos + lz * sin, z - lx * sin + lz * cos, r),
+      pointClear(x + lx * cos + lz * sin, z - lx * sin + lz * cos, r, doorsOpen),
     );
   }
+
+  function walkable(x, z, yaw, doorsOpen = true) {
+    if (!pointClear(x, z, 0.43, doorsOpen)) return false;
+    if (yaw === undefined) return true;
+    return canPlaceTrolley(x, z, yaw, doorsOpen);
+  }
+
+  function canStand(x, z, yaw, { withTrolley = true, doorsOpen = true } = {}) {
+    if (!canPlaceShopper(x, z, doorsOpen)) return false;
+    if (withTrolley && !canPlaceTrolley(x, z, yaw, doorsOpen)) return false;
+    return true;
+  }
+
+  /**
+   * Smooth wall/rack sliding with corner-nudge assistance so the shopper
+   * and trolley glide cleanly along fixtures without snagging.
+   */
+  function moveWithSlide(pos, dx, dz, yaw, opts) {
+    if (canStand(pos.x + dx, pos.z + dz, yaw, opts)) {
+      pos.x += dx;
+      pos.z += dz;
+      return true;
+    }
+    let moved = false;
+    if (Math.abs(dx) > 1e-5 && canStand(pos.x + dx, pos.z, yaw, opts)) {
+      pos.x += dx;
+      moved = true;
+    } else if (Math.abs(dx) > 1e-5) {
+      for (const nudge of [0.025, -0.025]) {
+        if (canStand(pos.x + dx, pos.z + nudge, yaw, opts)) {
+          pos.x += dx;
+          pos.z += nudge;
+          moved = true;
+          break;
+        }
+      }
+    }
+    if (Math.abs(dz) > 1e-5 && canStand(pos.x, pos.z + dz, yaw, opts)) {
+      pos.z += dz;
+      moved = true;
+    } else if (Math.abs(dz) > 1e-5) {
+      for (const nudge of [0.025, -0.025]) {
+        if (canStand(pos.x + nudge, pos.z + dz, yaw, opts)) {
+          pos.x += nudge;
+          pos.z += dz;
+          moved = true;
+          break;
+        }
+      }
+    }
+    return moved;
+  }
+
   // Grid search keeps the shopper and trolley within walkable aisles.
   function findPath(start, goal) {
     const step = 0.23,
@@ -60,7 +120,7 @@ export function createNavigation({ layout, ex, blocks }) {
         [1, -1],
         [-1, 1],
       ]) {
-        let a = x + i,
+        const a = x + i,
           b = z + j,
           k = key(a, b);
         if (
@@ -75,8 +135,8 @@ export function createNavigation({ layout, ex, blocks }) {
         queue.push([a, b]);
       }
     }
-    let points = [],
-      node = best;
+    const points = [];
+    let node = best;
     while (node) {
       points.push(v(node[0] * step, 0, node[1] * step));
       node = parents.get(key(...node));
@@ -85,5 +145,13 @@ export function createNavigation({ layout, ex, blocks }) {
     points.shift();
     return bestD < 0.52 ? points : null;
   }
-  return { walkable, findPath };
+
+  return {
+    walkable,
+    canPlaceShopper,
+    canPlaceTrolley,
+    canStand,
+    moveWithSlide,
+    findPath,
+  };
 }

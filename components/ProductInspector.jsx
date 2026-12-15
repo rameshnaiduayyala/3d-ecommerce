@@ -35,22 +35,45 @@ export function ProductInspector({ product, department, onAdd, busy }) {
     let dragging = false;
     let lastX = 0;
     let lastY = 0;
+    let pinchDist = 0;
+    const activeTouches = new Map();
     const dom = renderer.domElement;
 
     const onDown = (e) => {
+      activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (activeTouches.size === 2) {
+        const pts = [...activeTouches.values()];
+        pinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        dragging = false;
+        return;
+      }
       dragging = true;
       lastX = e.clientX;
       lastY = e.clientY;
     };
     const onMove = (e) => {
+      if (activeTouches.has(e.pointerId)) {
+        activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      }
+      if (activeTouches.size === 2) {
+        const pts = [...activeTouches.values()];
+        const nextDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        if (pinchDist > 0) {
+          dist = Math.max(0.5, Math.min(1.5, dist - (nextDist - pinchDist) * 0.004));
+        }
+        pinchDist = nextDist;
+        return;
+      }
       if (!dragging) return;
       rotY += (e.clientX - lastX) * 0.012;
       rotX = Math.max(-0.8, Math.min(0.8, rotX + (e.clientY - lastY) * 0.01));
       lastX = e.clientX;
       lastY = e.clientY;
     };
-    const onUp = () => {
-      dragging = false;
+    const onUp = (e) => {
+      activeTouches.delete(e.pointerId);
+      if (activeTouches.size < 2) pinchDist = 0;
+      if (activeTouches.size === 0) dragging = false;
     };
     const onWheel = (e) => {
       e.preventDefault();
@@ -60,11 +83,12 @@ export function ProductInspector({ product, department, onAdd, busy }) {
     dom.addEventListener("pointerdown", onDown);
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
     dom.addEventListener("wheel", onWheel, { passive: false });
 
     let frame = 0;
     const renderLoop = () => {
-      if (!dragging) rotY += 0.006;
+      if (!dragging && activeTouches.size === 0) rotY += 0.006;
       pivot.rotation.set(rotX, rotY, 0);
       cam.position.set(0, 0.05, dist);
       cam.lookAt(0, 0, 0);
@@ -78,6 +102,7 @@ export function ProductInspector({ product, department, onAdd, busy }) {
       dom.removeEventListener("pointerdown", onDown);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
       dom.removeEventListener("wheel", onWheel);
       renderer.dispose();
       mesh.clear?.();

@@ -665,3 +665,93 @@ dialog::backdrop {
     display: none;
   }
 }
+
+.crosshair {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 14px;
+  height: 14px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.crosshair::before,
+.crosshair::after {
+  content: "";
+  position: absolute;
+  background: #fff8e6cc;
+  box-shadow: 0 0 2px #00000066;
+}
+.crosshair::before {
+  left: 50%;
+  top: 0;
+  width: 2px;
+  height: 100%;
+  transform: translateX(-50%);
+}
+.crosshair::after {
+  top: 50%;
+  left: 0;
+  height: 2px;
+  width: 100%;
+  transform: translateY(-50%);
+}
+.crosshair.target::before,
+.crosshair.target::after {
+  background: #ffb86c;
+}
+.enterBtn {
+  background: #234a39e8;
+  color: #fff6de;
+  border-color: #ffb86c66;
+}
+.settingsGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #ede7d6;
+  margin-bottom: 10px;
+}
+.settingRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.mobileControls {
+  display: none;
+  pointer-events: auto;
+  align-items: flex-end;
+  gap: 12px;
+}
+.joystick {
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  background: #18342bb8;
+  border: 1px solid #ffffff3b;
+  display: grid;
+  place-items: center;
+  touch-action: none;
+}
+.joystickKnob {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #f4edd9;
+  box-shadow: 0 2px 8px #0005;
+}
+.mobileActions {
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  gap: 6px;
+}
+@media (pointer: coarse) {
+  .mobileControls {
+    display: flex;
+  }
+}

@@ -9,12 +9,28 @@ import { createAssetManager } from "./scene/assets.js";
 import { setupCinematicLighting } from "./scene/lighting.js";
 import { createStoreAudio } from "./scene/audio.js";
 
+export const MOVEMENT_CONFIG = {
+  walkSpeed: 1.4,
+  fastSpeed: 2.2,
+  backwardSpeed: 0.9,
+  trolleySpeed: 1.2,
+  standingHeight: 1.65,
+  crouchHeight: 1.15,
+  acceleration: 5.0,
+  deceleration: 7.0,
+  reachDistance: 2.9,
+};
+
 export function createMarket(host, ui, catalog) {
   const goods = catalog.products,
     layout = planStore(catalog.departments);
   const assets = createAssetManager();
 
-  const renderer = new T.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
+  const renderer = new T.WebGLRenderer({
+    antialias: true,
+    alpha: true,
+    powerPreference: "high-performance",
+  });
   renderer.setClearColor(0, 0);
   host.append(renderer.domElement);
 
@@ -26,10 +42,12 @@ export function createMarket(host, ui, catalog) {
 
   const audio = createStoreAudio(cam);
   let lighting = null;
-  setupCinematicLighting({ renderer, scene, assets, quality: "auto" }).then((l) => {
-    lighting = l;
-    ui.onQuality?.(l.activeTier);
-  });
+  setupCinematicLighting({ renderer, scene, assets, quality: "auto" }).then(
+    (l) => {
+      lighting = l;
+      ui.onQuality?.(l.activeTier);
+    },
+  );
 
   // Render crisp 100x100 product thumbnails for UI panels
   const imgs = Object.create(null);
@@ -68,6 +86,18 @@ export function createMarket(host, ui, catalog) {
   });
   batch(set);
 
+  // Subtle outline box around currently targeted product
+  const outlineBox = new T.LineSegments(
+    new T.EdgesGeometry(new T.BoxGeometry(1, 1, 1)),
+    new T.LineBasicMaterial({
+      color: "#ffb86c",
+      transparent: true,
+      opacity: 0.9,
+    }),
+  );
+  outlineBox.visible = false;
+  scene.add(outlineBox);
+
   const inventory = Object.create(null);
   set.traverse((item) => {
     if (item.userData.instances)
@@ -98,7 +128,7 @@ export function createMarket(host, ui, catalog) {
   shadow.receiveShadow = true;
   scene.add(shadow);
 
-  // Start just outside the automatic sliding glass entrance doors on the apron
+  // Start outside the automatic sliding glass entrance doors on the apron
   const rig = group(scene, ex, 0, 5.4);
   rig.rotation.y = pi;
   const shopper = createShopper(rig);
@@ -112,7 +142,14 @@ export function createMarket(host, ui, catalog) {
     walkTime = 0,
     paused = false,
     cameraMode = "fpp",
-    doorsWereOpen = false;
+    camBlend = 0,
+    trolleyAttached = true,
+    bobEnabled = true,
+    doorsWereOpen = false,
+    doorsHaveClearance = false,
+    velX = 0,
+    velZ = 0;
+
   const canvas = renderer.domElement;
 
   function resize() {
@@ -126,7 +163,12 @@ export function createMarket(host, ui, catalog) {
   ro.observe(host);
   resize();
 
-  const { walkable, findPath } = createNavigation({ layout, ex, blocks });
+  const { canStand, moveWithSlide, findPath } = createNavigation({
+    layout,
+    ex,
+    blocks,
+  });
+
   function route(goal) {
     const next = findPath(rig.position, goal);
     path = next || [];
@@ -149,6 +191,7 @@ export function createMarket(host, ui, catalog) {
     job = { id, stage: "walk", elapsed: 0 };
     ui.setBusy(true);
     ui.onInspect(null);
+    outlineBox.visible = false;
     ui.say("Collecting " + catalog.byId.get(id).name.toLowerCase());
   }
 
@@ -187,80 +230,88 @@ export function createMarket(host, ui, catalog) {
     }
   };
 
+  let focused = null;
+
   const input = firstPersonControls(canvas, {
+    initialYaw: pi,
     allowJump: false,
+    hasTarget: () => !!focused,
     onCapture: ui.onCapture,
-    onCaptureError: () => ui.say("Mouse look is active. Cursor lock is unavailable."),
+    onCaptureError: () =>
+      ui.say("Right-drag to look around. Cursor lock is unavailable."),
     canMove: () => !paused && !job,
     interact: () => {
       audio.unlock();
       if (!paused && focused && !job) collect(focused);
     },
+    inspect: () => {
+      if (!paused && focused && !job) ui.onOpenInspector?.(focused);
+    },
     cancelRoute: () => (path = []),
   });
 
-  let focused = null;
   const ray = new T.Raycaster(),
     camRay = new T.Raycaster(),
     upAxis = v(0, 1, 0);
-  let eyeHeight = 1.62,
-    jumpHeight = 0,
-    verticalSpeed = 0;
+  let eyeHeight = MOVEMENT_CONFIG.standingHeight;
 
-  function cameraUpdate(moving) {
-    const bob = moving ? 0.012 * Math.sin(walkTime) : 0;
-    if (cameraMode === "tpp") {
-      const yaw = rig.rotation.y,
-        cosP = Math.cos(input.pitch),
-        sinP = Math.sin(input.pitch),
-        sinY = Math.sin(yaw),
-        cosY = Math.cos(yaw);
-      const shoulder = v(
-        rig.position.x - cosY * 0.26,
-        eyeHeight + jumpHeight + bob + 0.12,
-        rig.position.z + sinY * 0.26,
-      );
-      const lookDir = v(sinY * cosP, sinP, cosY * cosP);
-      const desired = shoulder.clone().addScaledVector(lookDir, -1.35);
-      desired.x = Math.max(-7.1, Math.min(7.1, desired.x));
-      desired.y = Math.max(0.28, desired.y);
-      desired.z = Math.max(layout.back + 0.15, desired.z);
-      const camVec = desired.clone().sub(shoulder);
-      const camLen = camVec.length();
-      if (camLen > 0.01) {
-        camRay.set(shoulder, camVec.normalize());
-        let maxDist = camLen;
-        for (const b of blocks) {
-          const occluder = new T.Box3(
-            v(b.x - b.w / 2, 0, b.z - b.d / 2),
-            v(b.x + b.w / 2, 1.85, b.z + b.d / 2),
-          );
-          const hitPt = camRay.ray.intersectBox(occluder, new T.Vector3());
-          if (hitPt) {
-            const d = hitPt.distanceTo(shoulder) - 0.18;
-            if (d < maxDist) maxDist = Math.max(0.25, d);
-          }
+  function cameraUpdate(dt, speedNorm) {
+    const targetBlend = cameraMode === "tpp" ? 1 : 0;
+    camBlend += (targetBlend - camBlend) * (1 - Math.exp(-10 * dt));
+
+    const bobAmp = bobEnabled
+      ? (trolleyAttached ? 0.006 : 0.012) * Math.min(1, speedNorm)
+      : 0;
+    const bob = bobAmp * Math.sin(walkTime);
+
+    const yaw = input.yaw;
+    const pitch = input.pitch;
+    const cosP = Math.cos(pitch),
+      sinP = Math.sin(pitch),
+      sinY = Math.sin(yaw),
+      cosY = Math.cos(yaw);
+
+    // First-person eye position (slightly behind rig center so trolley/hands stay framed)
+    const fppPos = rig.localToWorld(v(0, eyeHeight + bob, -0.32));
+
+    // Third-person orbit position (~3.0m behind and above shopper)
+    const tppPivot = v(rig.position.x, eyeHeight + bob + 0.15, rig.position.z);
+    const lookDir = v(sinY * cosP, sinP, cosY * cosP);
+    const tppDesired = tppPivot.clone().addScaledVector(lookDir, -3.0);
+    tppDesired.y = Math.max(0.35, tppDesired.y + 0.45);
+    tppDesired.x = Math.max(-7.15, Math.min(7.15, tppDesired.x));
+    tppDesired.z = Math.max(layout.back + 0.15, tppDesired.z);
+
+    let tppPos = tppDesired;
+    const camVec = tppDesired.clone().sub(tppPivot);
+    const camLen = camVec.length();
+    if (camLen > 0.01) {
+      camRay.set(tppPivot, camVec.normalize());
+      let maxDist = camLen;
+      for (const b of blocks) {
+        const occluder = new T.Box3(
+          v(b.x - b.w / 2, 0, b.z - b.d / 2),
+          v(b.x + b.w / 2, 1.9, b.z + b.d / 2),
+        );
+        const hitPt = camRay.ray.intersectBox(occluder, new T.Vector3());
+        if (hitPt) {
+          const d = hitPt.distanceTo(tppPivot) - 0.2;
+          if (d < maxDist) maxDist = Math.max(0.35, d);
         }
-        cam.position.copy(shoulder).addScaledVector(camRay.ray.direction, maxDist);
-      } else {
-        cam.position.copy(desired);
       }
-      cam.rotation.order = "YXZ";
-      cam.rotation.set(input.pitch, yaw - pi, 0, "YXZ");
-    } else {
-      cam.position.copy(
-        rig.localToWorld(v(0, eyeHeight + jumpHeight + bob, -0.52)),
-      );
-      cam.rotation.order = "YXZ";
-      cam.rotation.set(input.pitch, rig.rotation.y - pi, 0, "YXZ");
+      tppPos = tppPivot.clone().addScaledVector(camRay.ray.direction, maxDist);
     }
+
+    cam.position.lerpVectors(fppPos, tppPos, camBlend);
+    cam.rotation.order = "YXZ";
+    cam.rotation.set(pitch, yaw - pi, 0, "YXZ");
 
     cam.updateMatrixWorld();
     ray.setFromCamera(input.pointer, cam);
-    ray.far = cameraMode === "tpp" ? 4.5 : 3.0;
+    ray.far = MOVEMENT_CONFIG.reachDistance + camBlend * 3.0;
     const hit = ray.intersectObjects(hits, false)[0];
     let id =
-      hit && hit.point.distanceTo(rig.position) <= 3.1
+      hit && hit.point.distanceTo(rig.position) <= MOVEMENT_CONFIG.reachDistance
         ? hit.object.userData.id
         : null;
     if (
@@ -268,7 +319,7 @@ export function createMarket(host, ui, catalog) {
       blocks.some((b) => {
         const occluder = new T.Box3(
           v(b.x - b.w / 2, 0, b.z - b.d / 2),
-          v(b.x + b.w / 2, 1.85, b.z + b.d / 2),
+          v(b.x + b.w / 2, 1.9, b.z + b.d / 2),
         );
         const point = ray.ray.intersectBox(occluder, new T.Vector3());
         return point && point.distanceTo(cam.position) + 0.17 < hit.distance;
@@ -276,69 +327,154 @@ export function createMarket(host, ui, catalog) {
     )
       id = null;
     if (job || paused) id = null;
+
     if (id !== focused) {
       focused = id;
       ui.onInspect(id);
     }
+    if (id && hit) {
+      outlineBox.position.copy(hit.object.position);
+      outlineBox.scale.copy(hit.object.scale).addScalar(0.025);
+      outlineBox.visible = true;
+    } else {
+      outlineBox.visible = false;
+    }
   }
 
-  function face(dx, dz, dt) {
-    const a = Math.atan2(dx, dz),
-      d = Math.atan2(
-        Math.sin(a - rig.rotation.y),
-        Math.cos(a - rig.rotation.y),
-      );
-    rig.rotation.y += d * Math.min(1, dt * 12);
+  function steerToward(targetAngle, dt, rate = 4.2) {
+    const diff = Math.atan2(
+      Math.sin(targetAngle - rig.rotation.y),
+      Math.cos(targetAngle - rig.rotation.y),
+    );
+    const step = diff * Math.min(1, dt * rate);
+    const nextYaw = rig.rotation.y + step;
+    if (
+      canStand(rig.position.x, rig.position.z, nextYaw, {
+        withTrolley: trolleyAttached,
+        doorsOpen: doorsHaveClearance,
+      })
+    ) {
+      rig.rotation.y = nextYaw;
+    }
+  }
+
+  function stepVelocity(currentV, targetV, dt) {
+    const rate =
+      Math.abs(targetV) > Math.abs(currentV)
+        ? MOVEMENT_CONFIG.acceleration
+        : MOVEMENT_CONFIG.deceleration;
+    const diff = targetV - currentV;
+    const maxStep = rate * dt;
+    if (Math.abs(diff) <= maxStep) return targetV;
+    return currentV + Math.sign(diff) * maxStep;
   }
 
   function tick(now) {
     const dt = Math.min(0.045, (now - last) / 1000);
     last = now;
-    let moving = false;
+    input.update(dt);
+
+    doorsHaveClearance = updateDoors(rig.position, dt);
+    const doorNear = Math.hypot(rig.position.x - ex, rig.position.z - ez) < 3.1;
+    if (doorNear !== doorsWereOpen) {
+      doorsWereOpen = doorNear;
+      if (doorNear) audio.playDoor();
+    }
+
+    let speedMag = 0;
 
     if (!paused && path.length) {
       const target = path[0],
         d = target.clone().sub(rig.position),
         dist = d.length();
-      if (dist < 0.035) path.shift();
-      else {
-        d.multiplyScalar(Math.min(1, (2.45 * dt) / dist));
-        rig.position.add(d);
-        face(d.x, d.z, dt);
-        moving = true;
+      if (dist < 0.04) {
+        path.shift();
+      } else {
+        const autoSpeed = trolleyAttached
+          ? MOVEMENT_CONFIG.trolleySpeed
+          : MOVEMENT_CONFIG.walkSpeed;
+        const step = Math.min(dist, autoSpeed * dt);
+        const moveDx = (d.x / dist) * step;
+        const moveDz = (d.z / dist) * step;
+        rig.position.x += moveDx;
+        rig.position.z += moveDz;
+        const targetYaw = Math.atan2(d.x, d.z);
+        steerToward(targetYaw, dt, 8);
+        input.setYaw(rig.rotation.y);
+        speedMag = autoSpeed;
       }
+      velX = 0;
+      velZ = 0;
     } else if (!paused && !job) {
-      const nextYaw = rig.rotation.y + input.consumeTurn();
-      const p = rig.position;
-      if (walkable(p.x, p.z, nextYaw)) rig.rotation.y = nextYaw;
       const { x, z } = input.movement();
-      const delta = v(-x, 0, -z)
-        .applyAxisAngle(upAxis, rig.rotation.y)
-        .multiplyScalar(dt * input.speed);
-      if (walkable(p.x + delta.x, p.z, rig.rotation.y)) {
-        p.x += delta.x;
-        moving = !!delta.x;
+      // Restrict lateral strafing when pushing a trolley
+      const lat = trolleyAttached ? x * 0.35 : x;
+      const forwardInput = -z;
+
+      let maxSpeed = MOVEMENT_CONFIG.walkSpeed;
+      if (trolleyAttached) {
+        maxSpeed = input.fast
+          ? Math.min(MOVEMENT_CONFIG.fastSpeed, 1.75)
+          : MOVEMENT_CONFIG.trolleySpeed;
+      } else if (input.fast) {
+        maxSpeed = MOVEMENT_CONFIG.fastSpeed;
       }
-      if (walkable(p.x, p.z + delta.z, rig.rotation.y)) {
-        p.z += delta.z;
-        moving = moving || !!delta.z;
+      if (forwardInput < -0.1) {
+        maxSpeed = Math.min(maxSpeed, MOVEMENT_CONFIG.backwardSpeed);
       }
+      if (input.crouched) maxSpeed *= 0.65;
+
+      const desiredWorld = v(-lat, 0, forwardInput)
+        .applyAxisAngle(upAxis, input.yaw)
+        .multiplyScalar(maxSpeed);
+
+      velX = stepVelocity(velX, desiredWorld.x, dt);
+      velZ = stepVelocity(velZ, desiredWorld.z, dt);
+      speedMag = Math.hypot(velX, velZ);
+
+      // Smooth trolley & body steering: only steer when moving or if camera diverges > 65 deg
+      const yawDiff = Math.atan2(
+        Math.sin(input.yaw - rig.rotation.y),
+        Math.cos(input.yaw - rig.rotation.y),
+      );
+      if (speedMag > 0.08) {
+        steerToward(input.yaw, dt, trolleyAttached ? 3.8 : 7.5);
+      } else if (Math.abs(yawDiff) > 1.15) {
+        steerToward(input.yaw, dt, 2.8);
+      }
+
+      if (speedMag > 0.005) {
+        const prevX = rig.position.x,
+          prevZ = rig.position.z;
+        moveWithSlide(rig.position, velX * dt, velZ * dt, rig.rotation.y, {
+          withTrolley: trolleyAttached,
+          doorsOpen: doorsHaveClearance,
+        });
+        const actualDist = Math.hypot(
+          rig.position.x - prevX,
+          rig.position.z - prevZ,
+        );
+        speedMag = actualDist / Math.max(dt, 0.001);
+        if (actualDist < 1e-4) {
+          velX *= 0.5;
+          velZ *= 0.5;
+        }
+      }
+    } else {
+      velX = 0;
+      velZ = 0;
     }
 
+    const moving = speedMag > 0.08;
     if (moving) {
-      walkTime += dt * 9;
+      walkTime += dt * (4.5 + speedMag * 2.4);
       updateLocation();
-      for (const w of wheels) w.rotation.x += dt * 13;
+      if (trolleyAttached) {
+        const wheelSpin = (speedMag * dt) / 0.0925;
+        for (const w of wheels) w.rotation.x += wheelSpin;
+      }
     }
-    audio.setMoving(moving && !paused);
-
-    // Automatic sliding glass doors
-    updateDoors(rig.position, dt);
-    const doorNear = Math.hypot(rig.position.x - ex, rig.position.z - ez) < 2.9;
-    if (doorNear !== doorsWereOpen) {
-      doorsWereOpen = doorNear;
-      if (doorNear) audio.playDoor();
-    }
+    audio.setMoving(moving && trolleyAttached && !paused);
 
     let reach = 0;
     const bend = input.crouched && !job ? 1 : 0;
@@ -347,7 +483,11 @@ export function createMarket(host, ui, catalog) {
       const t = targets[job.id];
       job.elapsed += dt;
       if (job.stage === "walk") {
-        face(t.point.x - rig.position.x, t.point.z - rig.position.z, dt);
+        const targetYaw = Math.atan2(
+          t.point.x - rig.position.x,
+          t.point.z - rig.position.z,
+        );
+        steerToward(targetYaw, dt, 9);
         reach = Math.min(1, job.elapsed / 0.35);
         if (job.elapsed > 0.39) {
           job.start = takeStock(job.id);
@@ -371,7 +511,8 @@ export function createMarket(host, ui, catalog) {
           cart.attach(job.mesh);
           job.mesh.rotation.set(0, 0.48 * physical.length, 0);
           job.mesh.position.x = ((physical.length % 2) - 0.5) * 0.23;
-          job.mesh.position.z = ((Math.floor(physical.length / 2) % 3) - 1) * 0.17;
+          job.mesh.position.z =
+            ((Math.floor(physical.length / 2) % 3) - 1) * 0.17;
           job.vy = 0;
           job.stage = "drop";
           job.elapsed = 0;
@@ -379,7 +520,8 @@ export function createMarket(host, ui, catalog) {
       } else {
         job.vy -= 9.81 * dt;
         job.mesh.position.y += job.vy * dt;
-        const base = 0.61 + Math.min(0.29, Math.floor(physical.length / 6) * 0.13);
+        const base =
+          0.61 + Math.min(0.29, Math.floor(physical.length / 6) * 0.13);
         if (job.mesh.position.y <= base) {
           job.mesh.position.y = base;
           job.vy *= -0.21;
@@ -393,18 +535,29 @@ export function createMarket(host, ui, catalog) {
       }
     }
 
-    shopper.updatePose({ moving, walkTime, pitch: input.pitch, reach, bend });
+    const headYawOffset = Math.atan2(
+      Math.sin(input.yaw - rig.rotation.y),
+      Math.cos(input.yaw - rig.rotation.y),
+    );
+    shopper.updatePose({
+      moving,
+      walkTime,
+      pitch: input.pitch,
+      yawOffset: headYawOffset,
+      reach,
+      bend,
+      pushing: trolleyAttached,
+    });
 
     if (!paused) {
-      if (input.consumeJump() && !job && jumpHeight === 0) verticalSpeed = 3.4;
-      verticalSpeed -= 9.81 * dt;
-      jumpHeight = Math.max(0, jumpHeight + verticalSpeed * dt);
-      if (jumpHeight === 0) verticalSpeed = 0;
-      const targetHeight = input.crouched && !job ? 1.18 : 1.62;
+      const targetHeight =
+        input.crouched && !job
+          ? MOVEMENT_CONFIG.crouchHeight
+          : MOVEMENT_CONFIG.standingHeight;
       eyeHeight += (targetHeight - eyeHeight) * (1 - Math.exp(-12 * dt));
     }
 
-    cameraUpdate(moving);
+    cameraUpdate(dt, speedMag / MOVEMENT_CONFIG.walkSpeed);
     renderer.render(scene, cam);
     frame = requestAnimationFrame(tick);
   }
@@ -427,6 +580,40 @@ export function createMarket(host, ui, catalog) {
     setCameraMode(mode) {
       cameraMode = mode === "tpp" ? "tpp" : "fpp";
       shopper.setCameraMode(cameraMode);
+    },
+    toggleTrolley() {
+      if (job) return trolleyAttached;
+      if (trolleyAttached) {
+        scene.attach(cart);
+        trolleyAttached = false;
+        shopper.setPushing(false);
+        ui.say("Trolley parked");
+      } else {
+        const handleWorld = cart.localToWorld(v(0, 0, -0.43));
+        if (rig.position.distanceTo(handleWorld) <= 1.8) {
+          rig.attach(cart);
+          cart.position.set(0, 0, 0.43);
+          cart.rotation.set(0, 0, 0);
+          trolleyAttached = true;
+          shopper.setPushing(true);
+          ui.say("Trolley attached");
+        } else {
+          ui.say("Walk closer to your trolley to grab the handle");
+        }
+      }
+      return trolleyAttached;
+    },
+    setHeadBob(enabled) {
+      bobEnabled = !!enabled;
+    },
+    setSensitivity(val) {
+      input.setSensitivity(val);
+    },
+    setJoystick(x, z) {
+      input.setJoystick(x, z);
+    },
+    requestLock() {
+      input.requestLock();
     },
     setQuality(q) {
       return lighting?.setQuality(q);
@@ -457,8 +644,7 @@ export function createMarket(host, ui, catalog) {
     pause(value) {
       paused = value;
       input.reset();
-      if (value && document.pointerLockElement === canvas)
-        document.exitPointerLock();
+      if (value) input.releaseLock();
     },
     step: (key) => input.press(key),
     release: (key) => input.release(key),

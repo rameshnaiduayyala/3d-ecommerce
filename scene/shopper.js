@@ -91,19 +91,43 @@ export function createShopper(rig) {
     ball(fpHands, skin, x - side * 0.055, 1.146, -0.026, 0.052, 0.065, 0.089, 0.28);
   }
 
-  function setCameraMode(mode) {
-    const isThird = mode === "tpp";
+  let currentMode = "fpp";
+  let isPushing = true;
+
+  function syncHandsVisibility() {
+    const isThird = currentMode === "tpp";
     person.visible = isThird;
-    fpHands.visible = !isThird;
+    fpHands.visible = !isThird && isPushing;
   }
 
-  function updatePose({ moving, walkTime, pitch = 0, reach = 0, bend = 0 }) {
+  function setCameraMode(mode) {
+    currentMode = mode;
+    syncHandsVisibility();
+  }
+
+  function setPushing(pushing) {
+    isPushing = pushing;
+    syncHandsVisibility();
+  }
+
+  function updatePose({
+    moving,
+    walkTime,
+    pitch = 0,
+    yawOffset = 0,
+    reach = 0,
+    bend = 0,
+    pushing = true,
+  }) {
+    if (pushing !== isPushing) setPushing(pushing);
     legs.forEach(
-      (l, i) => (l.rotation.x = moving ? Math.sin(walkTime + i * pi) * 0.39 : 0),
+      (l, i) => (l.rotation.x = moving ? Math.sin(walkTime + i * pi) * 0.36 : 0),
     );
-    hips.position.y = 0.87 + (moving ? Math.abs(Math.sin(walkTime)) * 0.027 : 0) - bend * 0.14;
+    hips.position.y =
+      0.87 + (moving ? Math.abs(Math.sin(walkTime)) * 0.024 : 0) - bend * 0.14;
     body.rotation.x = bend * 0.35;
     head.rotation.x = Math.max(-0.45, Math.min(0.45, -pitch * 0.55));
+    head.rotation.y = Math.max(-0.7, Math.min(0.7, yawOffset));
 
     // IK placement: default target is the trolley handlebar (dy ≈ -0.27, dz ≈ +0.42 from shoulder)
     const handleDy = -0.27 + bend * 0.08;
@@ -119,9 +143,13 @@ export function createShopper(rig) {
       if (idx === 0 && reach > 0.001) {
         arm.rotation.x = handleIK.shoulderX * (1 - reach) + reachIK.shoulderX * reach;
         forearm.rotation.x = handleIK.elbowX * (1 - reach) + reachIK.elbowX * reach;
-      } else {
+      } else if (pushing) {
         arm.rotation.x = handleIK.shoulderX;
         forearm.rotation.x = handleIK.elbowX;
+      } else {
+        const swing = moving ? Math.sin(walkTime + idx * pi) * 0.28 : 0;
+        arm.rotation.x = swing;
+        forearm.rotation.x = -0.15;
       }
     });
   }
@@ -132,6 +160,7 @@ export function createShopper(rig) {
     arms: arms.map((a) => a.hand),
     head,
     setCameraMode,
+    setPushing,
     updatePose,
   };
 }

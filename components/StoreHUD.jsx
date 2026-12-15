@@ -19,6 +19,8 @@ export function StoreHUD({
   location,
   cameraMode,
   onToggleCamera,
+  trolleyAttached,
+  onToggleTrolley,
   quality,
   onCycleQuality,
   muted,
@@ -40,6 +42,22 @@ export function StoreHUD({
           </div>
         </div>
         <div className="toolbar">
+          {!captured && !panel && (
+            <button
+              className="glass enterBtn"
+              onClick={() => world.current?.requestLock()}
+              title="Lock mouse cursor for first-person look (Esc to release)"
+            >
+              Enter Store
+            </button>
+          )}
+          <button
+            className="glass"
+            onClick={onToggleTrolley}
+            title="Attach or park trolley (G)"
+          >
+            {trolleyAttached ? "Park Trolley" : "Grab Trolley"}
+          </button>
           <button
             className="glass"
             onClick={onToggleCamera}
@@ -81,6 +99,12 @@ export function StoreHUD({
           </button>
         </div>
       </header>
+      {captured && !panel && (
+        <div
+          className={"crosshair " + (product ? "target" : "")}
+          aria-hidden="true"
+        />
+      )}
       {error && <p className="context">{error}</p>}
       {notice && (
         <div className="toast" role="status">
@@ -90,13 +114,13 @@ export function StoreHUD({
       {product && !panel && (
         <div className="contextGroup">
           <button className="context" onClick={() => world.current?.interact()}>
-            <kbd>F</kbd> Collect {product.name} <b>{money(product.price)}</b>
+            <kbd>E</kbd> Collect {product.name} <b>{money(product.price)}</b>
           </button>
           <button
             className="context inspectBtn"
             onClick={() => onInspectProduct(product.id)}
           >
-            <kbd>I</kbd> Inspect 3D
+            <kbd>F</kbd> Inspect 3D
           </button>
         </div>
       )}
@@ -116,7 +140,7 @@ export function StoreHUD({
           </span>
           <i />
           <span>
-            <Icon n="mouse" /> {captured ? "Mouse locked" : "Mouse look"}
+            <Icon n="mouse" /> {captured ? "Esc to unlock" : "Right-drag / Click"}
           </span>
           <i />
           <span>
@@ -124,14 +148,20 @@ export function StoreHUD({
           </span>
           <i />
           <span>
-            <kbd>E</kbd> Collect
+            <kbd>E</kbd> Collect · <kbd>F</kbd> Inspect
           </span>
         </div>
-        <TouchPad world={world} />
+        <TouchPad
+          world={world}
+          open={open}
+          onToggleCamera={onToggleCamera}
+          hasProduct={!!product}
+          onInspect={() => product && onInspectProduct(product.id)}
+        />
         <div className="hudRight">
           <MiniMap world={world} />
           <button className="help glass" onClick={() => open("controls")}>
-            <Icon n="help" /> Controls
+            <Icon n="help" /> Controls &amp; Settings
           </button>
         </div>
       </div>

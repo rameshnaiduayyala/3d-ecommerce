@@ -36,6 +36,9 @@ function ShoppingSession({ catalog }) {
     [inspectedId, setInspectedId] = useState(null),
     [scannedCount, setScannedCount] = useState(0),
     [cameraMode, setCameraMode] = useState("fpp"),
+    [trolleyAttached, setTrolleyAttached] = useState(true),
+    [headBob, setHeadBob] = useState(true),
+    [sensitivity, setSensitivity] = useState(0.0022),
     [quality, setQuality] = useState("auto"),
     [muted, setMuted] = useState(false),
     [notice, setNotice] = useState(""),
@@ -46,6 +49,17 @@ function ShoppingSession({ catalog }) {
     setNotice(s);
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setNotice(""), 2100);
+  }
+
+  function open(p) {
+    world.current?.pause(!!p);
+    setPanel(p);
+  }
+
+  function inspectProduct(id) {
+    if (!id) return;
+    setInspectedId(id);
+    open("inspect");
   }
 
   useEffect(() => {
@@ -59,6 +73,7 @@ function ShoppingSession({ catalog }) {
           setLocation,
           setBusy,
           onInspect: setFocus,
+          onOpenInspector: inspectProduct,
           say,
           onCollect: (id) => {
             setBasket((b) => [...b, id]);
@@ -80,17 +95,6 @@ function ShoppingSession({ catalog }) {
     };
   }, []);
 
-  function open(p) {
-    world.current?.pause(!!p);
-    setPanel(p);
-  }
-
-  function inspectProduct(id) {
-    if (!id) return;
-    setInspectedId(id);
-    open("inspect");
-  }
-
   function toggleCamera() {
     setCameraMode((prev) => {
       const next = prev === "fpp" ? "tpp" : "fpp";
@@ -98,6 +102,11 @@ function ShoppingSession({ catalog }) {
       say(next === "tpp" ? "Third-person view" : "First-person view");
       return next;
     });
+  }
+
+  function toggleTrolley() {
+    const next = world.current?.toggleTrolley();
+    if (typeof next === "boolean") setTrolleyAttached(next);
   }
 
   function cycleQuality() {
@@ -131,13 +140,32 @@ function ShoppingSession({ catalog }) {
 
   useEffect(() => {
     function shortcut(e) {
-      if (e.repeat || e.ctrlKey || e.metaKey) return;
+      if (
+        e.repeat ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.target.closest?.("input,textarea,select,[contenteditable=true]")
+      )
+        return;
       if (!panel && e.altKey && e.code === "Enter") {
         e.preventDefault();
         fullscreen();
         return;
       }
-      if (e.altKey || panel) return;
+      if (e.code === "Escape" && panel) {
+        open("");
+        return;
+      }
+      if (e.altKey) return;
+      if (e.code === "KeyB") {
+        open(panel === "trolley" ? "" : "trolley");
+        return;
+      }
+      if (e.code === "KeyM") {
+        open(panel === "directory" ? "" : "directory");
+        return;
+      }
+      if (panel) return;
       if (
         e.code === "Tab" &&
         document.pointerLockElement === host.current?.querySelector("canvas")
@@ -146,14 +174,9 @@ function ShoppingSession({ catalog }) {
         open("trolley");
         return;
       }
-      if (e.code === "KeyB") open("trolley");
-      if (e.code === "KeyM") open("directory");
       if (e.code === "KeyH") open("controls");
       if (e.code === "KeyV") toggleCamera();
-      if (e.code === "KeyI") {
-        const id = world.current?.getFocusedId?.();
-        if (id) inspectProduct(id);
-      }
+      if (e.code === "KeyG") toggleTrolley();
     }
     window.addEventListener("keydown", shortcut);
     return () => window.removeEventListener("keydown", shortcut);
@@ -189,6 +212,8 @@ function ShoppingSession({ catalog }) {
           location,
           cameraMode,
           onToggleCamera: toggleCamera,
+          trolleyAttached,
+          onToggleTrolley: toggleTrolley,
           quality,
           onCycleQuality: cycleQuality,
           muted,
@@ -200,7 +225,7 @@ function ShoppingSession({ catalog }) {
         <Dialog
           title={
             {
-              controls: "Store controls",
+              controls: "Controls & settings",
               directory: "Search & aisle guide",
               trolley: "Your trolley",
               inspect: "Inspect product",
@@ -213,23 +238,47 @@ function ShoppingSession({ catalog }) {
         >
           {panel === "controls" && (
             <div className="instructions">
-              <p>
-                Walk with your trolley and point the mouse at a product to
-                inspect or pick it up.
-              </p>
+              <div className="settingsGroup">
+                <label className="settingRow">
+                  <span>Mouse sensitivity</span>
+                  <input
+                    type="range"
+                    min="0.0008"
+                    max="0.005"
+                    step="0.0002"
+                    value={sensitivity}
+                    onChange={(e) => {
+                      const val = parseFloat(e.target.value);
+                      setSensitivity(val);
+                      world.current?.setSensitivity(val);
+                    }}
+                  />
+                </label>
+                <label className="settingRow">
+                  <span>Walking camera bob</span>
+                  <input
+                    type="checkbox"
+                    checked={headBob}
+                    onChange={(e) => {
+                      setHeadBob(e.target.checked);
+                      world.current?.setHeadBob(e.target.checked);
+                    }}
+                  />
+                </label>
+              </div>
               {[
-                ["W A S D / ↑ ↓ ← →", "Walk"],
-                ["Move mouse / drag on touch", "Look around"],
-                ["Hold Shift", "Sprint"],
+                ["W / ↑, S / ↓", "Walk forward / backward"],
+                ["A / D", "Strafe left / right"],
+                ["← / →", "Rotate camera left / right"],
+                ["Click viewport / Right-drag", "Lock mouse / orbit look"],
+                ["Shift", "Fast walk"],
                 ["C", "Toggle crouch"],
                 ["V", "Switch 1st / 3rd person camera"],
-                ["I", "Inspect targeted product in 3D"],
-                ["F / E / left click", "Collect targeted product"],
-                ["L", "Toggle cursor lock for continuous turns"],
-                ["Esc", "Release mouse or close panel"],
-                ["B / M", "Trolley / search & aisles"],
-                ["Alt + Enter", "Toggle fullscreen"],
-                ["Q / R", "Turn left / right"],
+                ["G", "Attach / park trolley"],
+                ["E / Left click", "Collect targeted product"],
+                ["F", "Inspect targeted product in 3D"],
+                ["B / M", "Toggle trolley / store map & search"],
+                ["Esc", "Release mouse / cancel navigation"],
               ].map(([a, b]) => (
                 <div key={a}>
                   <kbd>{a}</kbd>
@@ -286,8 +335,8 @@ function ShoppingSession({ catalog }) {
           {panel === "scanner" && (
             <div className="scannerBox">
               <p>
-                Scan each item across the checkout barcode reader ({scannedCount}{" "}
-                / {basket.length} scanned).
+                Scan each item across the checkout barcode reader (
+                {scannedCount} / {basket.length} scanned).
               </p>
               <div className="scannerList">
                 {basket.map((id, idx) => {
@@ -313,7 +362,8 @@ function ShoppingSession({ catalog }) {
                     setScannedCount((n) => n + 1);
                   }}
                 >
-                  Scan next item ({goods.find((p) => p.id === basket[scannedCount])?.name})
+                  Scan next item (
+                  {goods.find((p) => p.id === basket[scannedCount])?.name})
                 </button>
               ) : (
                 <button className="action" onClick={() => open("checkout")}>

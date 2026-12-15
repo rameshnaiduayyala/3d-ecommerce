@@ -136,12 +136,15 @@ export function createEntrance(set, scene, solid, ex = 2.0, ez = 4.28) {
   plant(-6.1, 4.65, 1.1);
   plant(4.5, 4.65, 1.05);
 
+  let openAmount = 0;
   function updateDoors(playerPos, dt) {
     const d = Math.hypot(playerPos.x - ex, playerPos.z - ez);
-    const targetOpen = d < 2.9 ? 1.05 : 0;
-    const speed = 1 - Math.exp(-7 * dt);
-    leftDoor.position.x += (ex - 0.66 - targetOpen - leftDoor.position.x) * speed;
-    rightDoor.position.x += (ex + 0.66 + targetOpen - rightDoor.position.x) * speed;
+    const targetOpen = d < 3.1 ? 1.05 : 0;
+    const speed = 1 - Math.exp(-8 * dt);
+    openAmount += (targetOpen - openAmount) * speed;
+    leftDoor.position.x = ex - 0.66 - openAmount;
+    rightDoor.position.x = ex + 0.66 + openAmount;
+    return openAmount > 0.65;
   }
 
   return { ex, ez, updateDoors, checkouts };
