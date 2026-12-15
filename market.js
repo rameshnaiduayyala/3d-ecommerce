@@ -1,3 +1,4 @@
+import {contactShadow} from "./scene/surfaceFinish.js";
 import {money} from "./catalog.js";
 import * as T from "three";
 import { planStore } from "./scene/layout.js";
@@ -31,7 +32,7 @@ export function createMarket(host, ui, catalog) {
 
   const renderer = new T.WebGLRenderer({
     antialias: true,
-    alpha: true,
+    alpha: false,
     powerPreference: "high-performance",
   });
   renderer.setClearColor(0, 0);
@@ -40,8 +41,8 @@ export function createMarket(host, ui, catalog) {
   const scene = new T.Scene(),
     set = group(scene),
     cam = new T.PerspectiveCamera(72, 1, 0.035, 90);
-  scene.background = new T.Color("#c9dce0");
-  scene.fog = new T.FogExp2("#dde4db", 0.015);
+  scene.background = new T.Color("#a2c3da");
+  scene.fog = null;
 
   const audio = createStoreAudio(cam);
   const doorController = createDoorController({
@@ -177,15 +178,6 @@ export function createMarket(host, ui, catalog) {
     (inventory[id] ??= []).push(item);
   }
 
-  const shadow = new T.Mesh(
-    new T.PlaneGeometry(100, 100),
-    new T.ShadowMaterial({ opacity: 0.16 }),
-  );
-  shadow.rotation.x = -pi / 2;
-  shadow.position.y = -0.004;
-  shadow.receiveShadow = true;
-  scene.add(shadow);
-
   // Start outside the automatic sliding glass entrance doors on the exterior plaza
   const rig = group(scene, ex, 0, 31.5);
   rig.rotation.y = pi;
@@ -241,6 +233,7 @@ export function createMarket(host, ui, catalog) {
     onTrolleyLoaded: (trolleyGltf, trolleyWheels, steerPivots = []) => {
       for (const ch of [...cart.children]) ch.visible = false;
       cart.add(trolleyGltf);
+      contactShadow(cart,0,.012,.4,.99,1.55);
       wheels.splice(0, wheels.length, ...trolleyWheels);
       trolleySteerPivots = steerPivots;
       trolleyGltf.traverse((o) => {

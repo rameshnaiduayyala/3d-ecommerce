@@ -1,3 +1,4 @@
+import {contactShadow} from "./surfaceFinish.js";
 import * as T from "three";
 import { tuneSupermarketMaterials } from "./lighting.js";
 
@@ -94,6 +95,8 @@ export async function loadBlenderStore({
     } else if (obj.name.startsWith("COL_") && obj.isMesh) {
       obj.visible = false;
       boxTmp.setFromObject(obj);
+      // Overhead lintels clear the shopper and trolley. Project only body-height obstacles onto the navigation plane.
+      if(boxTmp.min.y>2.1 || boxTmp.max.y<.05)return;
       boxTmp.getSize(sizeTmp);
       boxTmp.getCenter(centerTmp);
       solid(centerTmp.x, centerTmp.z, sizeTmp.x, sizeTmp.z);
@@ -182,7 +185,7 @@ export async function loadBlenderStore({
     );
 
     for (const item of batch.items) {
-      const inst = (item.departmentId==="CHECKOUT" && await assets.cloneCachedGLB(layoutData.assets?.checkoutStation || "/models/interactive/checkout-station.glb")) || await assets.cloneCachedGLB(item.assetUrl);
+      const inst = (item.departmentId==="CHECKOUT" && await assets.cloneCachedGLB(layoutData.interactiveAssets?.checkoutStation || "/models/interactive/checkout-station.glb")) || await assets.cloneCachedGLB(item.assetUrl);
       if (!inst) continue;
 
       inst.name = item.objectId;
@@ -197,6 +200,7 @@ export async function loadBlenderStore({
       const [bw, , bd] = item.collisionBounds.size;
       const [cx, , cz] = item.collisionBounds.center;
       solid(cx, cz, bw, bd);
+      contactShadow(set,cx,.012,cz,bw+.76,bd+.76);
 
       if (!deptCenters.has(item.departmentId)) {
         deptCenters.set(

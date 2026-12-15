@@ -1,8 +1,5 @@
+import {finishFloor} from "./surfaceFinish.js";
 import * as T from "three";
-import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
-import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
-import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
-import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 
 /**
  * Generates a procedural equirectangular supermarket environment map
@@ -11,13 +8,13 @@ import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
  */
 export function buildProceduralEnvMap(renderer) {
   const pmrem = new T.PMREMGenerator(renderer);
-  pmrem.compileEquirectangularShader();
+
 
   const envScene = new T.Scene();
   envScene.background = new T.Color("#d4dfe4");
 
   // Realistic commercial overhead linear LED strips reflected in glossy surfaces
-  const stripMat = new T.MeshBasicMaterial({ color: new T.Color(2.1, 2.15, 2.2) });
+  const stripMat = new T.MeshBasicMaterial({ color: new T.Color(1.4, 1.46, 1.52) });
   for (let z = -20; z <= 20; z += 8) {
     for (let x = -13; x <= 13; x += 6.5) {
       const strip = new T.Mesh(new T.PlaneGeometry(0.35, 4.2), stripMat);
@@ -29,13 +26,13 @@ export function buildProceduralEnvMap(renderer) {
 
   const sky = new T.Mesh(
     new T.SphereGeometry(28, 16, 12),
-    new T.MeshBasicMaterial({ color: "#e6eef2", side: T.BackSide }),
+    new T.MeshBasicMaterial({ color: "#b7cad9", side: T.BackSide }),
   );
   envScene.add(sky);
 
   const ground = new T.Mesh(
     new T.PlaneGeometry(60, 60),
-    new T.MeshBasicMaterial({ color: "#b8b4aa" }),
+    new T.MeshBasicMaterial({ color: "#615f59" }),
   );
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -4;
@@ -43,7 +40,8 @@ export function buildProceduralEnvMap(renderer) {
 
   const rt = pmrem.fromScene(envScene, 0.04);
   pmrem.dispose();
-  return rt.texture;
+  envScene.traverse(o=>{o.geometry?.dispose();o.material?.dispose()});
+  return rt;
 }
 
 export function detectDefaultQuality() {
@@ -61,26 +59,30 @@ export function tuneSupermarketMaterials(root, bakedMaps = null) {
   if (!root) return;
   root.traverse((obj) => {
     if (!obj.isMesh || !obj.material) return;
+    if(["Mat_PorcelainTile","Mat_ExteriorPavement"].includes(obj.material.name))finishFloor(obj,obj.material.name==="Mat_ExteriorPavement");
+    // The exported canopy frame is a solid bevelled slab wrapped around the
+    // glass. Keep its perimeter and let the existing pane show through.
+    if(obj.name==="Entrance_Canopy_Frame"){
+      const cutout=shader=>{
+        shader.vertexShader="varying vec2 frameXZ;\n"+shader.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\n frameXZ=position.xz;");
+        shader.fragmentShader="varying vec2 frameXZ;\n"+shader.fragmentShader.replace("#include <clipping_planes_fragment>","#include <clipping_planes_fragment>\n if(abs(frameXZ.x)<4.35 && abs(frameXZ.y+.05)<1.45)discard;");
+      };
+      obj.material=obj.material.clone();obj.material.onBeforeCompile=cutout;
+      obj.customDepthMaterial=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking});obj.customDepthMaterial.onBeforeCompile=cutout;
+    }
     const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
     for (const mat of mats) {
       if (!mat.isMeshStandardMaterial && !mat.isMeshPhysicalMaterial) continue;
       const name = mat.name || "";
 
-      if (name.includes("Glass") || obj.name.includes("Glass")) {
-        mat.transparent = true;
-        mat.opacity = 0.28;
-        mat.roughness = 0.04;
-        mat.metalness = 0.05;
-        mat.envMapIntensity = 1.35;
-        mat.depthWrite = false;
-      } else if (name.includes("PorcelainTile")) {
-        mat.roughness = 0.11;
-        mat.metalness = 0.04;
-        mat.envMapIntensity = 1.15;
-        if (bakedMaps?.floorAO) {
-          mat.aoMap = bakedMaps.floorAO;
-          mat.aoMapIntensity = 0.65;
-        }
+      if (name === "Mat_ArchitecturalGlass" || name === "Mat_DisplayGlass") {
+        mat.transparent=true;mat.opacity=name==="Mat_ArchitecturalGlass"?.105:.16;
+        mat.color.set("#aecacd");mat.roughness=.13;mat.metalness=.08;mat.envMapIntensity=.7;
+        mat.depthWrite=false;obj.castShadow=false;
+      } else if(name.startsWith("Mat_LED_")){
+        mat.emissiveIntensity=name.includes("Warm")?1.8:1.45;
+      } else if(name==="Mat_PorcelainTile" || name==="Mat_ExteriorPavement"){
+        if(bakedMaps?.floorAO && name==="Mat_PorcelainTile")mat.aoMap=bakedMaps.floorAO;
       } else if (name.includes("Brushed") || name.includes("Aluminum") || name.includes("Steel") || name.includes("Metal")) {
         mat.envMapIntensity = 1.1;
       } else if (name.includes("Wood") || name.includes("Pine")) {
@@ -101,13 +103,13 @@ export function applyGraphicsQuality(renderer, sun, quality = "auto", extras = {
   if (tier === "low") {
     renderer.setPixelRatio(Math.min(dpr, 1));
     renderer.shadowMap.enabled = false;
-    if (scene) scene.environmentIntensity = 0.5;
+    
     for (const l of zoneLights) l.visible = false;
   } else if (tier === "medium") {
     renderer.setPixelRatio(Math.min(dpr, 1.5));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = T.PCFSoftShadowMap;
-    if (scene) scene.environmentIntensity = 0.65;
+    
     for (const l of zoneLights) l.visible = true;
     if (sun) {
       sun.shadow.mapSize.set(1024, 1024);
@@ -118,7 +120,7 @@ export function applyGraphicsQuality(renderer, sun, quality = "auto", extras = {
     renderer.setPixelRatio(Math.min(dpr, 2.5));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = T.PCFSoftShadowMap;
-    if (scene) scene.environmentIntensity = 0.85;
+    
     for (const l of zoneLights) l.visible = true;
     if (sun) {
       const maxTex = Math.min(4096, renderer.capabilities?.maxTextureSize || 2048);
@@ -131,7 +133,7 @@ export function applyGraphicsQuality(renderer, sun, quality = "auto", extras = {
     renderer.setPixelRatio(Math.min(dpr, 2));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = T.PCFSoftShadowMap;
-    if (scene) scene.environmentIntensity = 0.75;
+    
     for (const l of zoneLights) l.visible = true;
     if (sun) {
       sun.shadow.mapSize.set(2048, 2048);
@@ -144,28 +146,28 @@ export function applyGraphicsQuality(renderer, sun, quality = "auto", extras = {
 
 export async function setupCinematicLighting({ renderer, scene, assets, quality = "auto" }) {
   renderer.toneMapping = T.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.02;
+  renderer.toneMappingExposure = 1.0;
   renderer.outputColorSpace = T.SRGBColorSpace;
 
-  let envTex = null;
+  let envTarget = null;
   if (assets?.manifest?.environment?.storeHdri?.url) {
     const hdr = await assets.tryLoadHDRI(assets.manifest.environment.storeHdri.url);
     if (hdr) {
       const pmrem = new T.PMREMGenerator(renderer);
-      envTex = pmrem.fromEquirectangular(hdr).texture;
+      envTarget = pmrem.fromEquirectangular(hdr);
       hdr.dispose();
       pmrem.dispose();
     }
   }
-  if (!envTex) envTex = buildProceduralEnvMap(renderer);
-  scene.environment = envTex;
-  scene.environmentIntensity = 0.72;
+  if (!envTarget) envTarget=buildProceduralEnvMap(renderer);
+  scene.environment=envTarget.texture;
+  scene.environmentIntensity=.48;
 
-  const hemi = new T.HemisphereLight(0xf6f9ff, 0x7e827d, 1.05);
+  const hemi = new T.HemisphereLight(0xe3efff, 0xaba598, .91);
   scene.add(hemi);
 
-  const sun = new T.DirectionalLight(0xfff5e6, 1.85);
-  sun.position.set(15, 24, 34);
+  const sun = new T.DirectionalLight(0xffedcf, 1.65);
+  sun.position.set(-16, 24, 27);
   sun.castShadow = true;
   Object.assign(sun.shadow.camera, {
     left: -26,
@@ -175,7 +177,7 @@ export async function setupCinematicLighting({ renderer, scene, assets, quality 
     near: 0.5,
     far: 90,
   });
-  sun.shadow.normalBias = 0.025;
+  sun.shadow.normalBias = 0.012;
   sun.shadow.bias = -0.0002;
   sun.shadow.radius = 2.5;
   scene.add(sun);
@@ -186,7 +188,7 @@ export async function setupCinematicLighting({ renderer, scene, assets, quality 
   if (strat?.dynamicLights) {
     for (const dl of strat.dynamicLights) {
       if (dl.type === "PointLight") {
-        const pt = new T.PointLight(dl.color, dl.intensity, dl.distance, dl.decay);
+        const pt = new T.PointLight(dl.color, dl.intensity*.64, dl.distance, 2);
         pt.position.set(...dl.position);
         scene.add(pt);
         zoneLights.push(pt);
@@ -194,57 +196,7 @@ export async function setupCinematicLighting({ renderer, scene, assets, quality 
     }
   }
 
-  // Subtle interior fill
-  const fill = new T.DirectionalLight(0xeef5ff, 0.55);
-  fill.position.set(-10, 12, -12);
-  scene.add(fill);
-
-  // Subtle selective bloom composer (active only on High and Ultra desktop tiers)
-  let composer = null;
-  let bloomPass = null;
-  let renderPass = null;
-  let activeTier = applyGraphicsQuality(renderer, sun, quality, { zoneLights, scene });
-
-  function ensureComposer(cam) {
-    if (composer) return;
-    const size = renderer.getSize(new T.Vector2());
-    composer = new EffectComposer(renderer);
-    renderPass = new RenderPass(scene, cam);
-    bloomPass = new UnrealBloomPass(new T.Vector2(size.x, size.y), 0.16, 0.35, 0.94);
-    const outputPass = new OutputPass();
-    composer.addPass(renderPass);
-    composer.addPass(bloomPass);
-    composer.addPass(outputPass);
-  }
-
-  return {
-    sun,
-    get activeTier() {
-      return activeTier;
-    },
-    setQuality: (next) => {
-      activeTier = applyGraphicsQuality(renderer, sun, next, { zoneLights, scene });
-      return activeTier;
-    },
-    resize: (w, h) => {
-      if (composer && w > 0 && h > 0) {
-        composer.setSize(w, h);
-        bloomPass?.setSize(w, h);
-      }
-    },
-    render: (sc, cam) => {
-      const useBloom = activeTier === "high" || activeTier === "ultra";
-      if (useBloom) {
-        ensureComposer(cam);
-        if (renderPass) renderPass.camera = cam;
-        composer.render();
-      } else {
-        renderer.render(sc, cam);
-      }
-    },
-    dispose: () => {
-      composer?.dispose();
-      envTex?.dispose();
-    },
-  };
+  let activeTier=applyGraphicsQuality(renderer,sun,quality,{zoneLights,scene});
+  return {sun,get activeTier(){return activeTier},setQuality(next){activeTier=applyGraphicsQuality(renderer,sun,next,{zoneLights,scene});return activeTier},
+    resize(){},render(sc,cam){renderer.render(sc,cam)},dispose(){envTarget.dispose()}};
 }

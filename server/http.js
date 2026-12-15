@@ -1,4 +1,4 @@
-import {mkdirSync,readFileSync} from 'node:fs';
+import {mkdirSync,readFileSync,existsSync} from 'node:fs';
 import {resolve,dirname} from 'node:path';
 import {checkoutService,CheckoutError} from './orders.js';
 import {razorpay} from './razorpay.js';
@@ -22,5 +22,6 @@ export function checkoutMiddleware(env=process.env){
  res.end(JSON.stringify(await open().handle(path.slice('/api/checkout/'.length),body)));
  }catch(e){res.statusCode=e.status||503;res.end(JSON.stringify({error:e instanceof CheckoutError?e.message:'Checkout service unavailable. Retry this checkout.'}))}
  };
+ if(existsSync(resolve(env.CHECKOUT_DB||'.checkout-data/orders.sqlite'))){open();void service.reconcilePending()}
  return {handler,close(){clearInterval(timer);service?.close()}};
 }

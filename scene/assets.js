@@ -123,7 +123,7 @@ export function createAssetManager({ dracoPath = "/draco/" } = {}) {
   async function tryLoadHDRI(url) {
     try {
       const res = await fetch(url, { method: "HEAD" });
-      if (!res.ok) return null;
+      if (!res.ok || res.headers.get("content-type")?.includes("text/html")) return null;
       const tex = await rgbeLoader.loadAsync(url);
       tex.mapping = T.EquirectangularReflectionMapping;
       return tex;

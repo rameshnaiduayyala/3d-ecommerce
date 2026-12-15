@@ -6,7 +6,7 @@ import {money} from '../catalog.js';
 
 function amount(q,cents){return new Intl.NumberFormat('en-US',{style:'currency',currency:q.currency}).format(cents/100)}
 function Totals({q}){
- return <div className="bill">{q.lines.map(l=><p key={l.id}><span>{l.quantity} × {l.name}</span><b>{amount(q,l.amount)}</b></p>)}{[['Subtotal',q.subtotal],['Discount',-q.discount],['Tax',q.tax],['Total',q.total]].map(([label,value])=><p key={label}><strong>{label}</strong><b>{amount(q,value)}</b></p>)}</div>
+ return <div className="bill">{q.lines.map(l=><p key={l.id}><span>{l.quantity} × {l.name}</span><b>{amount(q,l.amount)}</b></p>)}{[['Subtotal',q.subtotal],['Discount',-q.discount],['Tax',q.tax],['Total',q.total]].map(([label,value])=><p key={label}><strong>{label}</strong><b>{amount(q,value||0)}</b></p>)}</div>
 }
 function downloadReceipt(r){
  const text=['Market Lane',r.orderId,r.createdAt,...r.lines.map(l=>l.quantity+' × '+l.name+'  '+amount(r,l.amount)), 'Subtotal '+amount(r,r.subtotal),'Discount '+amount(r,r.discount),'Tax '+amount(r,r.tax),'Total '+amount(r,r.total),r.paymentMethod.toUpperCase()+' · '+r.paymentStatus,Object.values(r.address).join(', ')].join('\n');
