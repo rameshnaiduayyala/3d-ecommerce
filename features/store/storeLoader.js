@@ -11,6 +11,7 @@ import {
 } from "../products/productBox.js";
 import { allocateRacksToCategories } from "./storeLayoutAllocator.js";
 import { buildDynamicStoreSignage, buildShelfPriceLabels, createTextSignTexture } from "./dynamicSignage.js";
+import { buildStoreEnvironmentalDetails } from "./storeDetails.js";
 import { buildMerchandisingCollections } from "../../services/merchandising.service.js";
 import { allocatePromotionalPlacements, buildPromotionalSignage } from "./promotionalRackManager.js";
 import { createDigitalDisplayBoards } from "./digitalDisplays.js";
@@ -160,6 +161,8 @@ export async function loadBlenderStore({
       obj.getWorldPosition(playerSpawnPos);
       obj.visible = false;
     } else if (storeSettings?.storeName && (obj.name === "Sign_MarketLane_Text" || obj.name === "Sign_Express_Text")) {
+      obj.visible = false;
+    } else if (isExpressStore && (obj.name === "Entrance_Floor_Mat" || obj.name === "Entrance_Mat_Trim")) {
       obj.visible = false;
     } else if (obj.name.startsWith("COL_") && obj.isMesh) {
       obj.visible = false;
@@ -1607,6 +1610,14 @@ export async function loadBlenderStore({
     });
     set.add(dynamicSignage);
   }
+
+  buildStoreEnvironmentalDetails({
+    set,
+    solid,
+    contactShadow,
+    storeSettings,
+    isExpressStore,
+  });
 
   // 4. Load Interactive Shopping Trolley & Populate Trolley_Station with Parked Trolleys
   report(94, "Loading interactive shopping trolley...");
