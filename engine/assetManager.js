@@ -79,20 +79,14 @@ export function createAssetManager({ dracoPath = null } = {}) {
     return [...fallbacks.entries()].map(([key, reason]) => ({ key, reason }));
   }
 
-  function loadTexture(url, { colorSpace = T.SRGBColorSpace, flipY = false, channel = 0, onLoad = null, onError = null } = {}) {
+  function loadTexture(url, { colorSpace = T.SRGBColorSpace, flipY = false, channel = 0, onError = null } = {}) {
     if (!url) return null;
     const resolvedUrl = resolveTextureUrl(url);
     const cacheKey = `${resolvedUrl}|${colorSpace}|${flipY}|${channel}`;
-    if (texCache.has(cacheKey)) {
-      const existing = texCache.get(cacheKey);
-      if (existing?.image?.width) onLoad?.(existing);
-      return existing;
-    }
+    if (texCache.has(cacheKey)) return texCache.get(cacheKey);
     const tex = texLoader.load(
       resolvedUrl,
-      (loaded) => {
-        onLoad?.(loaded);
-      },
+      undefined,
       undefined,
       () => {
         onError?.(url);

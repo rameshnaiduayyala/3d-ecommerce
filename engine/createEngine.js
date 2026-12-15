@@ -787,7 +787,7 @@ export function createEngine(host, ui, catalog) {
 
     updateSpatialChunks(cam, focusedPlacementId);
     routeVisuals.animate(now, cam);
-    digitalDisplays?.update(dt, cam);
+    digitalDisplays?.update(dt);
     neighborhood?.updateVisibility(rig.position.z);
     if (checkoutMonitor) {
       cart.getWorldPosition(_trolleyWorldPos);

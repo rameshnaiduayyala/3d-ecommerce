@@ -1576,16 +1576,11 @@ export async function loadBlenderStore({
     warnings.push(`Missing or invalid trolley GLB: ${trolleyUrl}${detail ? ` (${detail})` : ""}`);
   }
 
-  const checkoutPos = checkouts?.[0]?.station?.position
-    ? [checkouts[0].station.position.x, checkouts[0].station.position.y, checkouts[0].station.position.z]
-    : null;
   const digitalDisplays = createDigitalDisplayBoards({
     set,
     storeSettings,
     categoryTree,
     rackAssignments: rackAllocation?.rackAssignments || null,
-    checkoutPosition: checkoutPos,
-    isExpressStore,
     assets,
   });
 
