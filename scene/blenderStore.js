@@ -1,7 +1,13 @@
 import {contactShadow} from "./surfaceFinish.js";
 import * as T from "three";
 import { tuneSupermarketMaterials, loadBakedMaps } from "./lighting.js";
-import { computeStockingGrid, createShelfPlacementDebugOverlay } from "./shelfPlacementSpec.js";
+import {
+  computeStockingGrid,
+  createShelfPlacementDebugOverlay,
+  PRODUCT_DENSITY_PRESETS,
+  DEFAULT_PRODUCT_DENSITY,
+  normalizeProductDensity,
+} from "./shelfPlacementSpec.js";
 
 const DEPT_MAP = {
   produce: "PRODUCE",
@@ -56,6 +62,7 @@ export async function loadBlenderStore({
   rig,
   doorController = null,
   departmentsFilter = null,
+  productDensity = DEFAULT_PRODUCT_DENSITY,
   onProgress,
   onShellReady,
   onTrolleyLoaded,
@@ -835,10 +842,16 @@ export async function loadBlenderStore({
       lod0Chunks,
       lod1Chunks,
       lod2Chunks,
+      productDensity: currentProductDensity,
       pickStats: { ...pickStats },
       fixtureStats: { ...fixtureStats },
     };
   }
+
+  let currentProductDensity = normalizeProductDensity(productDensity);
+  const preparedProducts = [];
+  let setProductDensity = () => currentProductDensity;
+  const getProductDensity = () => currentProductDensity;
 
   if (productManifest?.products) {
     const uniqueProdAssets = [
@@ -913,7 +926,6 @@ export async function loadBlenderStore({
         if (!assigned.length) assigned.push(slots[pIdx % slots.length]);
 
         const baseGrid = computeStockingGrid(meta.targetDimensions);
-        const { tw, th, td } = baseGrid;
         // Normalize product bottom-center origin so even GLBs with minY > 0 rest flush on shelf
         let baseMinY = Infinity;
         for (const sm of refSubs) {
@@ -932,15 +944,13 @@ export async function loadBlenderStore({
         const mats0 = createSharedProductMaterials(sub0, meta, pkgTex, roughTex);
         const mats1 = createSharedProductMaterials(sub1, meta, pkgTex, roughTex);
         const mats2 = createSharedProductMaterials(sub2, meta, pkgTex, roughTex);
-        const trisLod0 = countSubMeshTris(sub0);
-        const trisLod1 = countSubMeshTris(sub1);
-        const trisLod2 = countSubMeshTris(sub2);
 
-        // Bucket physical placements into 5m x 5m spatial chunks; track hidden rear stock in virtualReserve
-        const chunkBuckets = new Map();
-        const cs = SPATIAL_CHUNK_CONFIG.chunkSize;
+        // Precompute full logical stocking candidates grouped by shelf level
+        const fullCandidates = [];
         for (let sIdx = 0; sIdx < assigned.length; sIdx++) {
           const slot = assigned[sIdx];
+          const side = slot.slotName.startsWith("Slot_Back_") ? "B" : "F";
+          const shelfKey = `${slot.rackId}_${side}_${Math.round(slot.pos.y * 8)}`;
           const grid = computeStockingGrid(meta.targetDimensions, {
             fixtureAssetUrl: slot.fixtureAssetUrl,
             departmentId: slot.departmentId,
@@ -951,16 +961,6 @@ export async function loadBlenderStore({
           for (let f = 0; f < grid.facings; f++) {
             const xOff = (f - (grid.facings - 1) * 0.5) * grid.facingStep;
             for (let d = 0; d < grid.depthRows; d++) {
-              initialStockSummary.logicalStockCount += 1;
-              if (d >= grid.physicalDepthRows) {
-                virtualReserve[prod.id] = (virtualReserve[prod.id] || 0) + 1;
-                initialStockSummary.virtualReserveCount += 1;
-                continue;
-              }
-
-              initialStockSummary.physicalStockCount += 1;
-              physicalStockByProduct[prod.id] = (physicalStockByProduct[prod.id] || 0) + 1;
-
               const zOff = -d * grid.depthStep;
               const seed = (sIdx * 31 + f * 7 + d * 13) % 17;
               const jx = ((seed % 5) - 2) * 0.003;
@@ -975,13 +975,14 @@ export async function loadBlenderStore({
               dummy.quaternion.copy(quat);
               dummy.scale.set(meta.scale[0], meta.scale[1], meta.scale[2]);
               dummy.updateMatrix();
-
-              const cx = Math.floor(pos.x / cs);
-              const cz = Math.floor(pos.z / cs);
-              const cKey = `${cx},${cz}`;
-              if (!chunkBuckets.has(cKey)) chunkBuckets.set(cKey, { cx, cz, items: [] });
-              chunkBuckets.get(cKey).items.push({
+              fullCandidates.push({
                 slot,
+                shelfKey,
+                fixtureProfile: grid.fixtureProfile,
+                isFrontRow: d === 0,
+                isPhysicalByProfile: d < grid.physicalDepthRows,
+                facingIndex: f,
+                depthIndex: d,
                 pos,
                 quat,
                 matrix: dummy.matrix.clone(),
@@ -989,6 +990,145 @@ export async function loadBlenderStore({
               });
             }
           }
+        }
+
+        preparedProducts.push({
+          prod,
+          meta,
+          mDeptId,
+          baseGrid,
+          sub0,
+          sub1,
+          sub2,
+          mats0,
+          mats1,
+          mats2,
+          lod0Url,
+          lod1Url,
+          lod2Url,
+          trisLod0: countSubMeshTris(sub0),
+          trisLod1: countSubMeshTris(sub1),
+          trisLod2: countSubMeshTris(sub2),
+          fullCandidates,
+        });
+      }
+    }
+
+    function sampleEvenly(arr, count) {
+      if (count >= arr.length) return arr;
+      if (count <= 0) return [];
+      if (count === 1) return [arr[Math.floor(arr.length * 0.5)]];
+      const out = [];
+      const last = arr.length - 1;
+      for (let i = 0; i < count; i++) {
+        out.push(arr[Math.round((i * last) / (count - 1))]);
+      }
+      return out;
+    }
+
+    function populateProductsForDensity(densityKey) {
+      currentProductDensity = normalizeProductDensity(densityKey);
+      const preset = PRODUCT_DENSITY_PRESETS[currentProductDensity];
+
+      // Clear existing product chunks and stock state
+      for (const ch of [...chunkGroupRoot.children]) {
+        chunkGroupRoot.remove(ch);
+      }
+      spatialChunks.clear();
+      chunkList.length = 0;
+      for (const k of Object.keys(inventory)) delete inventory[k];
+      for (const k of Object.keys(virtualReserve)) delete virtualReserve[k];
+      for (const k of Object.keys(physicalStockByProduct)) delete physicalStockByProduct[k];
+      initialStockSummary.logicalStockCount = 0;
+      initialStockSummary.physicalStockCount = 0;
+      initialStockSummary.virtualReserveCount = 0;
+      allBoundRecords.length = 0;
+
+      // Pass 1: select per-shelf physical candidates according to preset & fixture profile
+      const shelfSelections = [];
+      let totalSelectedBeforeBudget = 0;
+
+      for (const entry of preparedProducts) {
+        const { prod, fullCandidates } = entry;
+        initialStockSummary.logicalStockCount += fullCandidates.length;
+
+        if (preset.id === "FULL") {
+          shelfSelections.push({ entry, selected: fullCandidates });
+          totalSelectedBeforeBudget += fullCandidates.length;
+          continue;
+        }
+
+        // Group candidates by shelf level
+        const byShelf = new Map();
+        for (const c of fullCandidates) {
+          if (!byShelf.has(c.shelfKey)) byShelf.set(c.shelfKey, []);
+          byShelf.get(c.shelfKey).push(c);
+        }
+
+        const entryShelves = [];
+        for (const [shelfKey, candidates] of byShelf.entries()) {
+          const isDisplayFixture =
+            candidates[0]?.fixtureProfile === "produce-bin" ||
+            candidates[0]?.fixtureProfile === "refrigerated-glass";
+          const eligible = candidates.filter((c) => {
+            if (isDisplayFixture) {
+              if (!preset.allowExtraDepth && !c.isFrontRow) return false;
+              return c.isPhysicalByProfile;
+            }
+            if (!c.isFrontRow) return false;
+            return c.facingIndex < preset.defaultFacings;
+          });
+          const pool = eligible.length ? eligible : [candidates[0]];
+          const shelfCap = isDisplayFixture && preset.allowExtraDepth
+            ? Math.min(pool.length, Math.max(preset.maxPerShelfLevel, 6))
+            : Math.min(pool.length, preset.maxPerShelfLevel);
+          const picked = sampleEvenly(pool, shelfCap);
+          entryShelves.push({ shelfKey, isDisplayFixture, picked });
+          totalSelectedBeforeBudget += picked.length;
+        }
+        shelfSelections.push({ entry, entryShelves });
+      }
+
+      // Pass 2: if total physical exceeds targetPhysical, scale shelves evenly while keeping >=1 per shelf
+      const scaleRatio =
+        preset.targetPhysical < Infinity && totalSelectedBeforeBudget > preset.targetPhysical
+          ? preset.targetPhysical / totalSelectedBeforeBudget
+          : 1;
+
+      const cs = SPATIAL_CHUNK_CONFIG.chunkSize;
+      for (const item of shelfSelections) {
+        const { entry } = item;
+        const { prod, mDeptId, baseGrid, sub0, sub1, sub2, mats0, mats1, mats2, lod0Url, lod1Url, lod2Url, trisLod0, trisLod1, trisLod2, fullCandidates } = entry;
+        const { tw, th, td } = baseGrid;
+
+        let chosen;
+        if (preset.id === "FULL") {
+          chosen = item.selected;
+        } else {
+          chosen = [];
+          for (const sh of item.entryShelves) {
+            if (scaleRatio < 1) {
+              const keep = Math.max(1, Math.round(sh.picked.length * scaleRatio));
+              chosen.push(...sampleEvenly(sh.picked, keep));
+            } else {
+              chosen.push(...sh.picked);
+            }
+          }
+        }
+
+        const reserveCount = Math.max(0, fullCandidates.length - chosen.length);
+        virtualReserve[prod.id] = reserveCount;
+        initialStockSummary.virtualReserveCount += reserveCount;
+        initialStockSummary.physicalStockCount += chosen.length;
+        physicalStockByProduct[prod.id] = chosen.length;
+
+        const chunkBuckets = new Map();
+        for (const c of chosen) {
+          const cx = Math.floor(c.pos.x / cs);
+          const cz = Math.floor(c.pos.z / cs);
+          const cKey = `${cx},${cz}`;
+          if (!chunkBuckets.has(cKey)) chunkBuckets.set(cKey, { cx, cz, items: [] });
+          chunkBuckets.get(cKey).items.push(c);
         }
 
         for (const { cx, cz, items } of chunkBuckets.values()) {
@@ -1027,7 +1167,6 @@ export async function loadBlenderStore({
 
           for (let i = 0; i < items.length; i++) {
             const { slot, pos, quat, matrix, placementId } = items[i];
-
             allBoundRecords.push({
               pos: new T.Vector3(pos.x, pos.y, pos.z),
               quat: quat.clone(),
@@ -1079,12 +1218,22 @@ export async function loadBlenderStore({
           }
         }
       }
-    }
-    for (const chunk of chunkList) {
-      if (!chunk.boundingBox.isEmpty()) {
-        chunk.boundingBox.getBoundingSphere(chunk.boundingSphere);
+
+      for (const chunk of chunkList) {
+        if (!chunk.boundingBox.isEmpty()) {
+          chunk.boundingBox.getBoundingSphere(chunk.boundingSphere);
+        }
       }
     }
+
+    populateProductsForDensity(currentProductDensity);
+    setProductDensity = (nextDensity) => {
+      const normalized = normalizeProductDensity(nextDensity);
+      if (normalized !== currentProductDensity) {
+        populateProductsForDensity(normalized);
+      }
+      return currentProductDensity;
+    };
   } else {
     warnings.push("Missing /models/products/product-asset-manifest.json");
   }
@@ -1143,6 +1292,8 @@ export async function loadBlenderStore({
     returnReserve,
     getStockSummary,
     getChunkStats,
+    setProductDensity,
+    getProductDensity,
     deptCenters,
     warnings,
     shelfDebugGroup,

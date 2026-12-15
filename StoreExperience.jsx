@@ -322,6 +322,23 @@ function ShoppingSession({ catalog }) {
                   onChange={(e) => updateRenderDebug({ ambientIntensity: parseFloat(e.target.value) })}
                 />
               </label>
+              <label style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                <span>Product Density</span>
+                <select
+                  value={renderDebug.productDensity || "MEDIUM"}
+                  onChange={(e) => {
+                    updateRenderDebug({ productDensity: e.target.value });
+                    refreshDebugTelemetry();
+                  }}
+                  style={{ fontSize: 11, background: "rgba(0,0,0,0.5)", color: "#faf8ef", border: "1px solid rgba(255,255,255,0.2)", borderRadius: 4, padding: "2px 4px" }}
+                >
+                  <option value="MINIMAL">Minimal (~1,000)</option>
+                  <option value="LOW">Low (~2,000)</option>
+                  <option value="MEDIUM">Medium (~3,000)</option>
+                  <option value="HIGH">High (~5,000)</option>
+                  <option value="FULL">Full (Original)</option>
+                </select>
+              </label>
               <label style={{ display: "flex", alignItems: "center", gap: 6 }}>
                 <input
                   type="checkbox"

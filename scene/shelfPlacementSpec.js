@@ -26,6 +26,56 @@ export const SHELF_PLACEMENT_SPEC = {
   maxDepthThreshold: 0.18,
 };
 
+export const PRODUCT_DENSITY_PRESETS = {
+  MINIMAL: {
+    id: "MINIMAL",
+    label: "Minimal (~1,000)",
+    targetPhysical: 1000,
+    maxPerShelfLevel: 2,
+    defaultFacings: 1,
+    allowExtraDepth: false,
+  },
+  LOW: {
+    id: "LOW",
+    label: "Low (~2,000)",
+    targetPhysical: 2000,
+    maxPerShelfLevel: 4,
+    defaultFacings: 1,
+    allowExtraDepth: false,
+  },
+  MEDIUM: {
+    id: "MEDIUM",
+    label: "Medium (~3,000)",
+    targetPhysical: 3000,
+    maxPerShelfLevel: 5,
+    defaultFacings: 1,
+    allowExtraDepth: true,
+  },
+  HIGH: {
+    id: "HIGH",
+    label: "High (~5,000)",
+    targetPhysical: 5000,
+    maxPerShelfLevel: 6,
+    defaultFacings: 2,
+    allowExtraDepth: true,
+  },
+  FULL: {
+    id: "FULL",
+    label: "Full (Original)",
+    targetPhysical: Infinity,
+    maxPerShelfLevel: Infinity,
+    defaultFacings: 2,
+    allowExtraDepth: true,
+  },
+};
+
+export const DEFAULT_PRODUCT_DENSITY = "MEDIUM";
+
+export function normalizeProductDensity(preset) {
+  const key = String(preset || DEFAULT_PRODUCT_DENSITY).toUpperCase();
+  return PRODUCT_DENSITY_PRESETS[key] ? key : DEFAULT_PRODUCT_DENSITY;
+}
+
 export const FIXTURE_STOCKING_PROFILES = {
   "produce-bin": {
     maxPhysicalDepthRows: 2,

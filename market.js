@@ -135,6 +135,8 @@ export function createMarket(host, ui, catalog) {
     returnReserve = () => {},
     getStockSummary = () => null,
     getChunkStats = () => null,
+    setStoreProductDensity = (d) => d,
+    getStoreProductDensity = () => "MEDIUM",
     shelfDebugGroup = null;
 
   const storeBounds = {
@@ -265,6 +267,7 @@ export function createMarket(host, ui, catalog) {
 
   const urlParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
   const deptParam = urlParams ? urlParams.get("dept") : null;
+  const densityParam = urlParams ? urlParams.get("density") : null;
   const refCamParam = urlParams ? urlParams.get("refcam") : null;
   const departmentsFilter = deptParam
     ? deptParam.split(",").map((s) => s.trim().toUpperCase()).filter(Boolean)
@@ -283,6 +286,7 @@ export function createMarket(host, ui, catalog) {
     rig,
     doorController,
     departmentsFilter,
+    productDensity: densityParam || "MEDIUM",
     onProgress: (info) => ui.onLoadProgress?.(info),
     onShellReady: (shellInfo) => {
       ex = shellInfo.ex;
@@ -314,6 +318,8 @@ export function createMarket(host, ui, catalog) {
       if (res?.returnReserve) returnReserve = res.returnReserve;
       if (res?.getStockSummary) getStockSummary = res.getStockSummary;
       if (res?.getChunkStats) getChunkStats = res.getChunkStats;
+      if (res?.setProductDensity) setStoreProductDensity = res.setProductDensity;
+      if (res?.getProductDensity) getStoreProductDensity = res.getProductDensity;
       updateSpatialChunks(cam, focusedPlacementId);
       if(!basketCleared)for(const id of ui.initialBasket||[]){
         if(inventory[id]?.length)takeStock(id);
@@ -1118,6 +1124,15 @@ export function createMarket(host, ui, catalog) {
     setQuality(q) {
       return lighting?.setQuality(q);
     },
+    getProductDensity() {
+      return getStoreProductDensity();
+    },
+    setProductDensity(preset) {
+      const next = setStoreProductDensity(preset);
+      focusedPlacementId = null;
+      updateSpatialChunks(cam, null);
+      return next;
+    },
     setMuted(m) {
       audio.setMuted(m);
     },
@@ -1189,11 +1204,15 @@ export function createMarket(host, ui, catalog) {
         cpuRenderMs: +perfTiming.avgRenderMs.toFixed(2),
         chunkStats: getChunkStats(),
         stockSummary: getStockSummary(),
+        productDensity: getStoreProductDensity(),
         fallbacks: assets.getFallbacks(),
       };
     },
     setRenderDebug(params) {
       lighting?.setDebugParams?.(params);
+      if (typeof params?.productDensity === "string") {
+        api.setProductDensity(params.productDensity);
+      }
       if (typeof params?.shelfDebug === "boolean" && shelfDebugGroup) {
         shelfDebugGroup.visible = params.shelfDebug;
       }

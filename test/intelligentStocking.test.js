@@ -217,6 +217,7 @@ test("intelligent stocking supports pickup, reserve replenishment, return, out-o
       inventory,
       checkouts: [],
       rig: new T.Group(),
+      productDensity: "HIGH",
     });
 
     // Initial counts:
