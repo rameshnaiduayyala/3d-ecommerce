@@ -37,6 +37,9 @@ export const ASSET_MANIFEST = {
     refrigeratedUnit: { url: "/models/fixtures/refrigerated-unit.glb", type: "glb" },
     checkoutCounter: { url: "/models/fixtures/checkout-counter.glb", type: "glb" },
   },
+  architecture: {
+    exterior: { url: "/models/architecture/market-lane-exterior.glb", type: "glb" },
+  },
 };
 
 export function createAssetManager({ dracoPath = null } = {}) {

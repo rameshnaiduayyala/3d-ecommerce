@@ -81,6 +81,7 @@ export function createEngine(host, ui, catalog) {
   let getStockSummary = () => null;
   let getChunkStats = () => null;
   let digitalDisplays = null;
+  let neighborhood = null;
   let checkoutMonitor = null;
   const _trolleyWorldPos = new T.Vector3();
   let doorsWereOpen = false;
@@ -291,6 +292,7 @@ export function createEngine(host, ui, catalog) {
       if (res?.getStockSummary) getStockSummary = res.getStockSummary;
       if (res?.getChunkStats) getChunkStats = res.getChunkStats;
       if (res?.digitalDisplays) digitalDisplays = res.digitalDisplays;
+      if (res?.neighborhood) neighborhood = res.neighborhood;
       checkoutMonitor = createCheckoutMonitorManager({
         set,
         checkouts,
@@ -796,6 +798,7 @@ export function createEngine(host, ui, catalog) {
     updateSpatialChunks(cam, focusedPlacementId);
     routeVisuals.animate(now, cam);
     digitalDisplays?.update(dt);
+    neighborhood?.updateVisibility(rig.position.z);
     if (checkoutMonitor) {
       cart.getWorldPosition(_trolleyWorldPos);
       checkoutMonitor.update(dt, rig.position, _trolleyWorldPos);

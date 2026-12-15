@@ -11,6 +11,8 @@ import {
 import { allocateRacksToCategories } from "./storeLayoutAllocator.js";
 import { buildDynamicStoreSignage, buildShelfPriceLabels } from "./dynamicSignage.js";
 import { createDigitalDisplayBoards } from "./digitalDisplays.js";
+import { buildExteriorProps } from "./exteriorProps.js";
+import { buildNeighborhoodBackground } from "./neighborhoodBackground.js";
 import { createStoreSurroundings } from "./surroundings.js";
 import {
   computeStockingGrid,
@@ -109,6 +111,26 @@ export async function loadBlenderStore({
   tuneSupermarketMaterials(shell, bakedMaps);
   set.add(shell);
   shell.updateMatrixWorld(true);
+
+  // Load modular exterior surroundings (road, parking, footpath, bollards, trolley bay)
+  const extUrl = "/models/architecture/market-lane-exterior.glb";
+  const extGltf = await assets.tryLoadGLB(extUrl);
+  if (extGltf?.scene) {
+    const ext = extGltf.scene.clone(true);
+    ext.name = "MarketLane_Exterior";
+    ext.userData.assetUrl = extUrl;
+    ext.userData.assetCategory = "architecture";
+    ext.traverse((o) => {
+      if (o.isMesh) {
+        o.receiveShadow = true;
+        o.castShadow = /Bollard|Corral/i.test(o.name);
+      }
+    });
+    tuneSupermarketMaterials(ext, bakedMaps);
+    set.add(ext);
+    buildExteriorProps(set);
+  }
+  const neighborhood = buildNeighborhoodBackground(set);
 
   let doorLeft = null;
   let doorRight = null;
@@ -1437,6 +1459,7 @@ export async function loadBlenderStore({
     rackAllocation,
     deptCenters,
     digitalDisplays,
+    neighborhood,
     warnings,
   };
 }

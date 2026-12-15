@@ -129,21 +129,22 @@ export function buildDynamicStoreSignage({ storeSettings = null, rackAssignments
   group.name = "MarketLane_DynamicSignage";
 
   // 1. Illuminated Exterior Storefront Branding
-  if (storeSettings?.storeName) {
+  const storefrontTitle = storeSettings?.storeName || "Vanom";
+  {
     const tex = createTextSignTexture(
-      storeSettings.storeName,
-      storeSettings.storeTagline || "",
+      storefrontTitle,
+      storeSettings?.storeTagline || "",
       { bg: "#14181e", fg: "#faf8ef", accent: "#d8ad48", width: 1024, height: 192 },
     );
     if (tex) {
-      const signGeo = isExpressStore ? new T.PlaneGeometry(4.8, 0.58) : new T.PlaneGeometry(7.2, 0.9);
-      const signMat = getCachedSignMaterial(`storefront|${storeSettings.storeName}|${storeSettings.storeTagline || ""}`, tex, {
+      const signGeo = isExpressStore ? new T.PlaneGeometry(5.0, 0.68) : new T.PlaneGeometry(7.2, 0.9);
+      const signMat = getCachedSignMaterial(`storefront|${storefrontTitle}|${storeSettings?.storeTagline || ""}`, tex, {
         emissive: true,
         doubleSide: false,
       });
       const signMesh = new T.Mesh(signGeo, signMat);
       signMesh.name = "Dynamic_Storefront_Sign";
-      signMesh.position.set(0, isExpressStore ? 3.26 : 4.3, isExpressStore ? 8.175 : 25.2);
+      signMesh.position.set(0, isExpressStore ? 3.28 : 4.3, isExpressStore ? 8.48 : 25.2);
       group.add(signMesh);
     }
   }
