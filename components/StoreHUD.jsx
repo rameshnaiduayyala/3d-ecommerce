@@ -17,14 +17,7 @@ export function StoreHUD({
   panel,
   world,
   location,
-  cameraMode,
   onToggleCamera,
-  trolleyAttached,
-  onToggleTrolley,
-  quality,
-  onCycleQuality,
-  muted,
-  onToggleMute,
   onInspectProduct,
   storeSettings = null,
 }) {
@@ -62,33 +55,8 @@ export function StoreHUD({
               Enter Store
             </button>
           )}
-          <button
-            className="glass"
-            onClick={onToggleTrolley}
-            title="Attach or park trolley (G)"
-          >
-            {trolleyAttached ? "Park Trolley" : "Grab Trolley"}
-          </button>
-          <button
-            className="glass"
-            onClick={onToggleCamera}
-            title="Switch First-Person / Third-Person (V)"
-          >
-            {cameraMode === "tpp" ? "3rd Person" : "1st Person"}
-          </button>
-          <button
-            className="glass"
-            onClick={onCycleQuality}
-            title="Graphics Quality"
-          >
-            GFX: {quality.toUpperCase()}
-          </button>
-          <button
-            className="glass"
-            onClick={onToggleMute}
-            title={muted ? "Unmute Store Audio" : "Mute Store Audio"}
-          >
-            {muted ? "Muted" : "Audio"}
+          <button className="directory" onClick={() => open("directory")}>
+            <Icon n="guide" /> Aisles
           </button>
           <button
             className="cartButton"
@@ -99,6 +67,14 @@ export function StoreHUD({
             <span>Trolley</span>
             <b>{count}</b>
             <em>{money(total)}</em>
+          </button>
+          <button
+            className="glass square"
+            onClick={() => open("controls")}
+            aria-label="Controls and settings"
+            title="Controls & Settings (H)"
+          >
+            <Icon n="help" />
           </button>
           <button
             className="glass square"
@@ -138,30 +114,9 @@ export function StoreHUD({
       <div className="hudBottom">
         <section className="location">
           <small>
-            <span /> CURRENT LOCATION
+            <span /> {location}
           </small>
-          <h1>{location}</h1>
-          <button className="directory" onClick={() => open("directory")}>
-            <Icon n="guide" /> Search &amp; Aisles <Icon n="arrow" />
-          </button>
         </section>
-        <div className="bindings">
-          <span>
-            <kbd>WASD</kbd> Move
-          </span>
-          <i />
-          <span>
-            <Icon n="mouse" /> {captured ? "Esc to unlock" : "Right-drag / Click"}
-          </span>
-          <i />
-          <span>
-            <kbd>V</kbd> Camera
-          </span>
-          <i />
-          <span>
-            <kbd>E</kbd> Collect · <kbd>F</kbd> Inspect
-          </span>
-        </div>
         <TouchPad
           world={world}
           open={open}
@@ -171,9 +126,6 @@ export function StoreHUD({
         />
         <div className="hudRight">
           <MiniMap world={world} />
-          <button className="help glass" onClick={() => open("controls")}>
-            <Icon n="help" /> Controls &amp; Settings
-          </button>
         </div>
       </div>
     </>

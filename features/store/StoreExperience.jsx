@@ -283,14 +283,7 @@ function ShoppingSession({ catalog, storeSettings = null, categoryTree = [] }) {
         notice={notice}
         busy={busy}
         world={world}
-        cameraMode={cameraMode}
         onToggleCamera={toggleCamera}
-        quality={quality}
-        onCycleQuality={cycleQuality}
-        muted={muted}
-        onToggleMute={toggleMute}
-        trolleyAttached={trolleyAttached}
-        onToggleTrolley={toggleTrolley}
         onInspectProduct={inspectProduct}
         storeSettings={storeSettings}
       />
@@ -309,6 +302,20 @@ function ShoppingSession({ catalog, storeSettings = null, categoryTree = [] }) {
           {panel === "controls" && (
             <div className="instructions">
               <div className="settingsGroup">
+                <div className="settingRow" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  <button className="action secondary" onClick={toggleTrolley}>
+                    {trolleyAttached ? "Park Trolley (G)" : "Grab Trolley (G)"}
+                  </button>
+                  <button className="action secondary" onClick={toggleCamera}>
+                    Camera: {cameraMode === "tpp" ? "3rd Person (V)" : "1st Person (V)"}
+                  </button>
+                  <button className="action secondary" onClick={cycleQuality}>
+                    Graphics: {quality.toUpperCase()}
+                  </button>
+                  <button className="action secondary" onClick={toggleMute}>
+                    Audio: {muted ? "Muted" : "On"}
+                  </button>
+                </div>
                 <label className="settingRow">
                   <span>Mouse sensitivity</span>
                   <input

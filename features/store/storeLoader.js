@@ -12,23 +12,10 @@ import { allocateRacksToCategories } from "./storeLayoutAllocator.js";
 import { buildDynamicStoreSignage, buildShelfPriceLabels } from "./dynamicSignage.js";
 import {
   computeStockingGrid,
-  createShelfPlacementDebugOverlay,
   PRODUCT_DENSITY_PRESETS,
   DEFAULT_PRODUCT_DENSITY,
   normalizeProductDensity,
 } from "./shelfPlacementSpec.js";
-
-const DEPT_MAP = {
-  produce: "PRODUCE",
-  grocery: "GROCERIES",
-  bakery: "BAKERY",
-  dairy: "DAIRY",
-  frozen: "FROZEN",
-  beverages: "BEVERAGES",
-  snacks: "SNACKS",
-  "personal-care": "PERSONAL_CARE",
-  household: "HOUSEHOLD",
-};
 
 export const SPATIAL_CHUNK_CONFIG = {
   chunkSize: 5.0,
@@ -343,9 +330,7 @@ export async function loadBlenderStore({
     );
 
     for (const item of batch.items) {
-      const fixtureUrl = item.departmentId === "CHECKOUT"
-        ? (layoutData.interactiveAssets?.checkoutStation || "/models/interactive/checkout-station.glb")
-        : item.assetUrl;
+      const fixtureUrl = item.assetUrl;
       const inst = await assets.cloneCachedGLB(fixtureUrl);
       if (!inst) continue;
 
@@ -930,7 +915,7 @@ export async function loadBlenderStore({
   const getProductDensity = () => currentProductDensity;
 
   const activeDepts = (catalog.departments || []).filter((dept) => {
-    const mDeptId = deptSlots[dept.id]?.length ? dept.id : (DEPT_MAP[dept.id] || dept.id.toUpperCase());
+    const mDeptId = deptSlots[dept.id]?.length ? dept.id : dept.id.toUpperCase();
     return (!departmentsFilter || departmentsFilter.includes(mDeptId)) && (deptSlots[mDeptId]?.length || 0) > 0 && (dept.products?.length || 0) > 0;
   });
 
@@ -943,7 +928,7 @@ export async function loadBlenderStore({
     const dummy = new T.Object3D();
 
     for (const dept of activeDepts) {
-      const mDeptId = deptSlots[dept.id]?.length ? dept.id : (DEPT_MAP[dept.id] || dept.id.toUpperCase());
+      const mDeptId = deptSlots[dept.id]?.length ? dept.id : dept.id.toUpperCase();
       const slots = deptSlots[mDeptId] || [];
 
       // Group slots by rackId + side (Front/Back) + shelf level so each shelf stocks one coherent category
@@ -1389,10 +1374,7 @@ export async function loadBlenderStore({
     warnings.push(`Missing or invalid trolley GLB: ${trolleyUrl}${detail ? ` (${detail})` : ""}`);
   }
 
-  const shelfDebugGroup = createShelfPlacementDebugOverlay(allSlotRecords, allBoundRecords);
-  scene.add(shelfDebugGroup);
-
-  report(100, "Market Lane ready");
+  report(100, "Store ready");
   return {
     updateDoors,
     updateSpatialChunks,
@@ -1407,6 +1389,5 @@ export async function loadBlenderStore({
     rackAllocation,
     deptCenters,
     warnings,
-    shelfDebugGroup,
   };
 }

@@ -33,6 +33,7 @@ export const ASSET_MANIFEST = {
     gondolaDouble: { url: "/models/fixtures/gondola-double.glb", type: "glb" },
     wallRack: { url: "/models/fixtures/wall-rack.glb", type: "glb" },
     bakeryShelfWood: { url: "/models/fixtures/bakery-shelf-wood.glb", type: "glb" },
+    checkoutCounter: { url: "/models/fixtures/checkout-counter.glb", type: "glb" },
   },
 };
 
