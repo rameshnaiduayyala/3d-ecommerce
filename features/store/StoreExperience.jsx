@@ -223,14 +223,14 @@ function ShoppingSession({ catalog, storeSettings = null, categoryTree = [] }) {
     <main className="experience" ref={shell}>
       <div className={"world" + (product ? " target" : "")} ref={host} />
       {loadState.active && !error && (
-        <div className="loadingScreen" role="status" aria-live="polite">
+        <div className="loadingOverlay" role="status" aria-live="polite">
           <div className="loadingCard">
-            <h1>{storeSettings?.storeName || "3D Store Foundation"}</h1>
+            <div className="loadingBrand">{storeSettings?.storeName || "STORE"}</div>
             <p className="loadingStage">{loadState.stage}</p>
-            <div className="loadingTrack">
-              <div className="loadingFill" style={{ width: `${Math.max(4, loadState.progress)}%` }} />
+            <div className="loadingBarTrack">
+              <div className="loadingBarFill" style={{ width: `${Math.max(4, loadState.progress)}%` }} />
             </div>
-            <small>{Math.round(loadState.progress)}%</small>
+            <small style={{ display: "block", marginTop: 8, opacity: 0.75 }}>{Math.round(loadState.progress)}%</small>
           </div>
         </div>
       )}

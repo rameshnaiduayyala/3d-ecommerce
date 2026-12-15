@@ -788,8 +788,151 @@ dialog::backdrop {
 .loadingBarFill {
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, #e5b869, #ffe2a8);
+  background: #e2e8f0;
   transition: width 0.25s ease;
+}
+
+/* === Minimal Immersive Retail UI Refinements === */
+.hudTop,
+.hudBottom {
+  left: clamp(14px, 2.5vw, 36px);
+  right: clamp(14px, 2.5vw, 36px);
+}
+.hudTop {
+  top: clamp(12px, 2.4vh, 26px);
+}
+.hudBottom {
+  bottom: clamp(14px, 2.8vh, 28px);
+}
+.identity {
+  gap: 10px;
+}
+.logo {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: rgba(18, 22, 28, 0.78);
+  color: #f8fafc;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+.identity strong {
+  font-size: 20px;
+  letter-spacing: -0.5px;
+  font-weight: 700;
+}
+.identity small {
+  font-size: 9px;
+  letter-spacing: 1.8px;
+  opacity: 0.78;
+}
+.glass,
+.cartButton,
+.directory,
+.minimap,
+.context,
+.inspectBtn {
+  background: rgba(15, 19, 24, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.22);
+  backdrop-filter: blur(10px);
+  color: #f4f6f8;
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.14s ease;
+}
+.glass:hover,
+.cartButton:hover,
+.directory:hover {
+  background: rgba(24, 30, 38, 0.86);
+  border-color: rgba(255, 255, 255, 0.24);
+}
+.cartButton,
+.glass,
+.directory {
+  min-height: 38px;
+  border-radius: 9px;
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.square {
+  width: 38px;
+  height: 38px;
+}
+.enterBtn {
+  background: rgba(248, 250, 252, 0.92);
+  color: #0f172a;
+  border-color: rgba(255, 255, 255, 0.9);
+  font-weight: 600;
+}
+.enterBtn:hover {
+  background: #ffffff;
+}
+.cartButton b {
+  background: #f1f5f9;
+  color: #0f172a;
+  border-radius: 5px;
+  min-width: 20px;
+  line-height: 20px;
+}
+.location small {
+  background: rgba(15, 19, 24, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(8px);
+  padding: 6px 11px;
+  border-radius: 999px;
+  font-size: 10px;
+  letter-spacing: 1.4px;
+  color: #e2e8f0;
+}
+.crosshair {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.72);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+}
+.crosshair::before,
+.crosshair::after {
+  display: none;
+}
+.crosshair.target {
+  width: 10px;
+  height: 10px;
+  background: transparent;
+  border: 1.5px solid #f59e0b;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.3);
+}
+.minimap {
+  padding: 5px;
+  border-radius: 10px;
+}
+.minimap span {
+  color: #cbd5e1;
+  font-size: 8px;
+}
+.catalogStatus {
+  background: #12161c;
+  color: #f8fafc;
+}
+@media (max-width: 768px) {
+  .identity small {
+    display: none;
+  }
+  .toolbar {
+    gap: 6px;
+  }
+  .cartButton span {
+    display: none;
+  }
+  .minimap canvas {
+    width: 96px;
+    height: 112px;
+  }
+  .contextGroup {
+    bottom: 120px;
+    flex-wrap: wrap;
+    justify-content: center;
+    width: 92vw;
+  }
 }
 .loadingWarnings {
   margin-top: 12px;
