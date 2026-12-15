@@ -144,6 +144,8 @@ export function createMarket(host, ui, catalog) {
     }
   };
   const input = firstPersonControls(canvas, {
+    onCapture: ui.onCapture,
+    onCaptureError: () => ui.say("Mouse look is active. Cursor lock is unavailable."),
     canMove: () => !paused && !job,
     interact: () => {
       if (!paused && focused && !job) collect(focused);
@@ -153,16 +155,17 @@ export function createMarket(host, ui, catalog) {
   let focused = null;
   const ray = new T.Raycaster(),
     upAxis = v(0, 1, 0);
+  let eyeHeight=1.62, jumpHeight=0, verticalSpeed=0;
   function cameraUpdate(moving) {
     cam.position.copy(
       rig.localToWorld(
-        v(0, 1.62 + (moving ? 0.012 * Math.sin(walkTime) : 0), -0.52),
+        v(0, eyeHeight + jumpHeight + (moving ? 0.012 * Math.sin(walkTime) : 0), -0.52),
       ),
     );
     cam.rotation.order = "YXZ";
     cam.rotation.set(input.pitch, rig.rotation.y - pi, 0, "YXZ");
     cam.updateMatrixWorld();
-    ray.setFromCamera({ x: 0, y: 0 }, cam);
+    ray.setFromCamera(input.pointer, cam);
     ray.far = 2.9;
     const hit = ray.intersectObjects(hits, false)[0];
     let id = hit?.object.userData.id || null;
@@ -212,7 +215,7 @@ export function createMarket(host, ui, catalog) {
       const { x, z } = input.movement();
       const delta = v(-x, 0, -z)
         .applyAxisAngle(upAxis, rig.rotation.y)
-        .multiplyScalar(dt * 2.15);
+        .multiplyScalar(dt * input.speed);
       const p = rig.position;
       if (walkable(p.x + delta.x, p.z)) {
         p.x += delta.x;
@@ -283,6 +286,14 @@ export function createMarket(host, ui, catalog) {
           }
         }
       }
+    }
+    if(!paused){
+      if(input.consumeJump() && !job && jumpHeight===0) verticalSpeed=3.4;
+      verticalSpeed-=9.81*dt;
+      jumpHeight=Math.max(0,jumpHeight+verticalSpeed*dt);
+      if(jumpHeight===0)verticalSpeed=0;
+      const targetHeight=input.crouched&&!job?1.18:1.62;
+      eyeHeight+=(targetHeight-eyeHeight)*(1-Math.exp(-12*dt));
     }
     cameraUpdate(moving);
     renderer.render(scene, cam);

@@ -2,7 +2,7 @@
 
 A fullscreen first-person grocery store built with React and Three.js. Run `npm install` and `npm run dev` locally. Use `npm run build` for production.
 
-Walk with WASD, arrow keys, or the touch pad. Drag to look around, or click the scene for mouse capture. Aim at a product and press E to collect it. B opens the trolley, M opens the aisle guide, and F toggles fullscreen.
+Move the mouse over the scene to look around immediately, and use WASD to walk or strafe. Press L for optional cursor lock and continuous turns. Hold Shift to sprint, press C to toggle crouch, and press Space to jump. Aim at a product and press F, E, or left click to collect. Tab opens the trolley during mouse capture. Esc releases the cursor. B opens the trolley, M opens the aisle guide, and Alt + Enter toggles fullscreen. Touch players can use the movement pad, drag to look, and tap Collect.
 
 ## Connect a catalog API
 

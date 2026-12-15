@@ -8,6 +8,7 @@ export function StoreHUD({
   open,
   full,
   fullscreen,
+  captured,
   product,
   error,
   notice,
@@ -44,16 +45,12 @@ export function StoreHUD({
             className="glass square"
             onClick={fullscreen}
             aria-label={full ? "Exit fullscreen" : "Enter fullscreen"}
-            title={full ? "Exit fullscreen (F)" : "Fullscreen (F)"}
+            title={full ? "Exit fullscreen (Alt + Enter)" : "Fullscreen (Alt + Enter)"}
           >
             <Icon n="expand" />
           </button>
         </div>
       </header>
-      <div
-        className={"reticle " + (product ? "target" : "")}
-        aria-hidden="true"
-      />
       {error && <p className="context">{error}</p>}
       {notice && (
         <div className="toast" role="status">
@@ -62,7 +59,7 @@ export function StoreHUD({
       )}
       {product && !panel && (
         <button className="context" onClick={() => world.current?.interact()}>
-          <kbd>E</kbd> Collect {product.name} <b>{money(product.price)}</b>
+          <kbd>F</kbd> Collect {product.name} <b>{money(product.price)}</b>
         </button>
       )}
       <div className="hudBottom">
@@ -81,7 +78,7 @@ export function StoreHUD({
           </span>
           <i />
           <span>
-            <Icon n="mouse" /> Look
+            <Icon n="mouse" /> {captured ? "Mouse locked" : "Mouse look"}
           </span>
           <i />
           <span>

@@ -26,6 +26,7 @@ function ShoppingSession({ catalog }) {
     [location, setLocation] = useState("Store entrance"),
     [focused, setFocus] = useState(null),
     [busy, setBusy] = useState(false),
+    [captured,setCaptured]=useState(false),
     [images, setImages] = useState({}),
     [panel, setPanel] = useState(""),
     [notice, setNotice] = useState(""),
@@ -41,6 +42,7 @@ function ShoppingSession({ catalog }) {
       world.current = createMarket(
         host.current,
         {
+          onCapture:setCaptured,
           setImages,
           setLocation,
           setBusy,
@@ -81,11 +83,14 @@ function ShoppingSession({ catalog }) {
   }
   useEffect(() => {
     function shortcut(e) {
-      if (e.ctrlKey || e.altKey || e.metaKey || e.repeat || panel) return;
+      if(e.repeat||e.ctrlKey||e.metaKey)return;
+      if(!panel && e.altKey && e.code==="Enter"){e.preventDefault();fullscreen();return;}
+      if(e.altKey||panel)return;
+      if(e.code==="Tab" && document.pointerLockElement===host.current?.querySelector("canvas")){e.preventDefault();open("trolley");return;}
       if (e.code === "KeyB") open("trolley");
       if (e.code === "KeyM") open("directory");
       if (e.code === "KeyH") open("controls");
-      if (e.code === "KeyF") fullscreen();
+
     }
     window.addEventListener("keydown", shortcut);
     return () => window.removeEventListener("keydown", shortcut);
@@ -97,7 +102,7 @@ function ShoppingSession({ catalog }) {
     product = goods.find((p) => p.id === focused);
   return (
     <main className="experience" ref={shell}>
-      <div className="world" ref={host} />
+      <div className={"world" + (product ? " target" : "")} ref={host} />
       <div className="shade" />
       <StoreHUD
         count={basket.length}
@@ -106,6 +111,7 @@ function ShoppingSession({ catalog }) {
           open,
           full,
           fullscreen,
+          captured,
           product,
           error,
           notice,
@@ -130,17 +136,21 @@ function ShoppingSession({ catalog }) {
           {panel === "controls" && (
             <div className="instructions">
               <p>
-                Walk with your trolley and aim the center dot at a product to
-                pick it up.
+                Walk with your trolley and point the mouse at a product to pick
+                it up.
               </p>
               {[
                 ["W A S D / ↑ ↓ ← →", "Walk"],
-                ["Mouse drag / touch drag", "Look around"],
-                ["Click the scene", "Capture mouse"],
+                ["Move mouse / drag on touch", "Look around"],
+                ["Hold Shift", "Sprint"],
+                ["C", "Toggle crouch"],
+                ["Space", "Jump"],
+                ["L", "Toggle cursor lock for continuous turns"],
                 ["Esc", "Release mouse or close panel"],
-                ["E / tap Collect", "Pick up a product"],
+                ["F / E / left click", "Collect targeted product"],
+                ["Tab (mouse captured)", "Open trolley"],
                 ["B / M", "Trolley / aisle guide"],
-                ["F", "Toggle fullscreen"],
+                ["Alt + Enter", "Toggle fullscreen"],
                 ["Q / R", "Turn left / right"],
               ].map(([a, b]) => (
                 <div key={a}>
