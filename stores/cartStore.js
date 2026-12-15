@@ -7,17 +7,12 @@ import {
   resolveProductOffer,
   updateCartItemQuantity,
 } from "../services/cart.service.js";
-import { readPending } from "../api/checkoutApi.js";
 
 const TROLLEY_STORAGE_KEY = "market.trolley";
 
 export function loadInitialCartItems(catalogById) {
   try {
-    const pending = readPending();
-    const raw =
-      pending?.cartItems ||
-      pending?.items ||
-      JSON.parse(sessionStorage.getItem(TROLLEY_STORAGE_KEY) || "[]");
+    const raw = JSON.parse(sessionStorage.getItem(TROLLEY_STORAGE_KEY) || "[]");
     return normalizeCartItems(raw, catalogById);
   } catch {
     return [];

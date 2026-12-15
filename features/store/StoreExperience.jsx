@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { QUALITY_CYCLE } from "../../config/movement.js";
 import { createEngine } from "../../engine/createEngine.js";
-import { readPending } from "../../api/checkoutApi.js";
 import {
   loadSavedInspectedId,
   loadSavedQuality,
@@ -12,7 +11,6 @@ import { useCart } from "../../hooks/useCart.js";
 import { useKeyboardShortcuts } from "../../hooks/useKeyboardShortcuts.js";
 import { StoreHUD } from "../../components/StoreHUD.jsx";
 import { Dialog } from "../../components/Dialog.jsx";
-import { Checkout } from "../checkout/Checkout.jsx";
 import { Trolley } from "../trolley/Trolley.jsx";
 import { Directory } from "../departments/Directory.jsx";
 import { ProductInspector } from "../products/ProductInspector.jsx";
@@ -49,7 +47,6 @@ function ShoppingSession({ catalog, storeSettings = null, categoryTree = [] }) {
   const [images, setImages] = useState({});
   const [panel, setPanel] = useState("");
   const [inspectedId, setInspectedId] = useState(() => loadSavedInspectedId(catalog.byId));
-  const [checkoutMode, setCheckoutMode] = useState(readPending() ? "quick" : "");
   const [cameraMode, setCameraMode] = useState("fpp");
   const [trolleyAttached, setTrolleyAttached] = useState(true);
   const [headBob, setHeadBob] = useState(true);
@@ -82,7 +79,6 @@ function ShoppingSession({ catalog, storeSettings = null, categoryTree = [] }) {
   }
 
   function open(p) {
-    if (checkoutMode) return;
     world.current?.pause(!!p);
     setPanel(p);
   }
@@ -146,7 +142,6 @@ function ShoppingSession({ catalog, storeSettings = null, categoryTree = [] }) {
       setError("Enable WebGL in your browser to enter the 3D scene.");
       console.error(e);
     }
-    if (readPending()) world.current?.pause(true);
     const onFs = () => setFull(!!document.fullscreenElement);
     document.addEventListener("fullscreenchange", onFs);
     return () => {
@@ -189,14 +184,8 @@ function ShoppingSession({ catalog, storeSettings = null, categoryTree = [] }) {
     });
   }
 
-  function beginCheckout(mode) {
-    setPanel("");
-    world.current?.pause(true);
-    setCheckoutMode(mode);
-  }
-
   useKeyboardShortcuts({
-    disabled: !!checkoutMode,
+    disabled: false,
     panel,
     open,
     worldRef: world,
@@ -278,47 +267,33 @@ function ShoppingSession({ catalog, storeSettings = null, categoryTree = [] }) {
           </div>
         </aside>
       )}
-      {!checkoutMode && (
-        <StoreHUD
-          count={cart.totalCount}
-          total={cart.total}
-          open={open}
-          full={full}
-          fullscreen={() =>
-            document.fullscreenElement
-              ? document.exitFullscreen()
-              : shell.current.requestFullscreen?.().catch(() => {})
-          }
-          location={location}
-          captured={captured}
-          product={product}
-          notice={notice}
-          busy={busy}
-          world={world}
-          cameraMode={cameraMode}
-          onToggleCamera={toggleCamera}
-          quality={quality}
-          onCycleQuality={cycleQuality}
-          muted={muted}
-          onToggleMute={toggleMute}
-          trolleyAttached={trolleyAttached}
-          onToggleTrolley={toggleTrolley}
-          onInspectProduct={inspectProduct}
-          storeSettings={storeSettings}
-        />
-      )}
-      {checkoutMode && (
-        <Checkout
-          mode={checkoutMode}
-          basket={cart.basket}
-          world={world}
-          onSuccess={cart.clearCart}
-          onClose={() => {
-            setCheckoutMode("");
-            world.current?.pause(false);
-          }}
-        />
-      )}
+      <StoreHUD
+        count={cart.totalCount}
+        total={cart.total}
+        open={open}
+        full={full}
+        fullscreen={() =>
+          document.fullscreenElement
+            ? document.exitFullscreen()
+            : shell.current.requestFullscreen?.().catch(() => {})
+        }
+        location={location}
+        captured={captured}
+        product={product}
+        notice={notice}
+        busy={busy}
+        world={world}
+        cameraMode={cameraMode}
+        onToggleCamera={toggleCamera}
+        quality={quality}
+        onCycleQuality={cycleQuality}
+        muted={muted}
+        onToggleMute={toggleMute}
+        trolleyAttached={trolleyAttached}
+        onToggleTrolley={toggleTrolley}
+        onInspectProduct={inspectProduct}
+        storeSettings={storeSettings}
+      />
       {panel && (
         <Dialog
           title={
@@ -389,8 +364,6 @@ function ShoppingSession({ catalog, storeSettings = null, categoryTree = [] }) {
               defaultCurrency={defaultCurrency}
               remove={cart.removeItem}
               updateQuantity={cart.setItemQuantity}
-              checkout={() => beginCheckout("quick")}
-              counterCheckout={() => beginCheckout("counter")}
             />
           )}
           {panel === "inspect" && (

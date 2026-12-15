@@ -1,5 +1,4 @@
 import { resolveCountryOffer } from "../mappers/product.mapper.js";
-import { checkoutRequest } from "../api/checkoutApi.js";
 import { getProductImageUrl } from "../features/products/productBox.js";
 
 export function getActiveVariants(product) {
@@ -284,10 +283,16 @@ export function getCartLineDetails(cartItems = [], catalogById, defaultCurrency 
  * Keeps checkout integration behind a separate cart/checkout service boundary
  * without inventing unprovided backend cart/auth/order/payment endpoints.
  */
-export function createCartCheckoutService(requestFn = checkoutRequest) {
+export function createCartCheckoutService(requestFn = null) {
+  const call = (action, body) => {
+    if (typeof requestFn !== "function") {
+      return Promise.reject(new Error("Checkout is not configured yet."));
+    }
+    return requestFn(action, body);
+  };
   return {
     validateOrder({ cartItems = [], promoCode = "", deliveryAddress = {} }) {
-      return requestFn("validate", {
+      return call("validate", {
         items: expandCartToProductIds(cartItems),
         cartItems,
         promoCode,
@@ -295,7 +300,7 @@ export function createCartCheckoutService(requestFn = checkoutRequest) {
       });
     },
     submitOrder({ cartItems = [], promoCode = "", deliveryAddress = {}, paymentMethod, quoteKey, attemptId }) {
-      return requestFn("orders", {
+      return call("orders", {
         items: expandCartToProductIds(cartItems),
         cartItems,
         promoCode,
@@ -306,7 +311,7 @@ export function createCartCheckoutService(requestFn = checkoutRequest) {
       });
     },
     checkStatus(action, attemptId) {
-      return requestFn(action, { attemptId });
+      return call(action, { attemptId });
     },
   };
 }

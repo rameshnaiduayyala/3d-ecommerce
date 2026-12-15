@@ -28,18 +28,11 @@ export const ASSET_MANIFEST = {
       fallback: "procedural",
       description: "Chrome & polymer supermarket shopping trolley with rotating wheels",
     },
-    checkout: {
-      url: "/models/interactive/checkout-station.glb",
-      type: "glb",
-      fallback: "procedural",
-      description: "Interactive checkout counter with conveyor belt, scanner, and POS",
-    },
   },
   fixtures: {
     gondolaDouble: { url: "/models/fixtures/gondola-double.glb", type: "glb" },
     wallRack: { url: "/models/fixtures/wall-rack.glb", type: "glb" },
     bakeryShelfWood: { url: "/models/fixtures/bakery-shelf-wood.glb", type: "glb" },
-    checkoutCounter: { url: "/models/fixtures/checkout-counter.glb", type: "glb" },
   },
 };
 

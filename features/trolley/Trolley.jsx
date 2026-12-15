@@ -1,6 +1,5 @@
 import React from "react";
 import { getCartLineDetails } from "../../services/cart.service.js";
-import { Icon } from "../../components/Icon.jsx";
 
 function formatMoney(value, currency = "USD") {
   try {
@@ -21,8 +20,6 @@ export function Trolley({
   defaultCurrency = "USD",
   remove,
   updateQuantity,
-  checkout,
-  counterCheckout,
 }) {
   const lines = getCartLineDetails(basket, catalogById, defaultCurrency);
   const total = lines.reduce((s, line) => s + line.price * line.quantity, 0);
@@ -73,22 +70,6 @@ export function Trolley({
       ))}
       <div className="subtotal">
         Subtotal <b>{formatMoney(total, currency)}</b>
-      </div>
-      <div className="checkoutActions">
-        <button
-          className="action"
-          disabled={!lines.length || busy}
-          onClick={counterCheckout}
-        >
-          Scan at Counter <Icon n="arrow" />
-        </button>
-        <button
-          className="action secondary"
-          disabled={!lines.length || busy}
-          onClick={checkout}
-        >
-          Quick Checkout
-        </button>
       </div>
     </>
   );

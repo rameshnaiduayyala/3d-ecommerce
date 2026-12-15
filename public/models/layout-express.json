@@ -12,7 +12,6 @@
     "z": 9.2
   },
   "interactiveAssets": {
-    "checkoutStation": "/models/interactive/checkout-station.glb",
     "trolley": "/models/interactive/shopping-trolley.glb"
   },
   "objects": [
@@ -607,33 +606,6 @@
           1,
           2.1,
           1.2
-        ]
-      }
-    },
-    {
-      "objectId": "CHECKOUT_01",
-      "departmentId": "CHECKOUT",
-      "assetUrl": "/models/fixtures/checkout-counter.glb",
-      "position": [
-        -3.8,
-        0,
-        4.2
-      ],
-      "rotation": [
-        0,
-        0,
-        0
-      ],
-      "collisionBounds": {
-        "center": [
-          -3.8,
-          0.675,
-          4.2
-        ],
-        "size": [
-          1.1,
-          1.35,
-          2.4
         ]
       }
     }
