@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as T from "three";
-import { buildDynamicStoreSignage, buildShelfPriceLabels } from "../features/store/dynamicSignage.js";
+import { buildDynamicStoreSignage, buildShelfPriceLabels, createTextSignTexture } from "../features/store/dynamicSignage.js";
 
 function withMockCanvas(fn) {
   const prevDoc = globalThis.document;
@@ -78,6 +78,11 @@ test("buildDynamicStoreSignage builds storefront, entrance/exit, suspended depar
     const r2 = group.getObjectByName("Dynamic_RackSign_GONDOLA_L_02");
     assert.ok(r1 && r2);
     // Identical department + section reuses cached material
+    const texUpright = createTextSignTexture("FEATURED PRODUCTS", "CURATED PICKS", { flipY: true });
+    const texGltf = createTextSignTexture("FEATURED PRODUCTS", "CURATED PICKS", { flipY: false });
+    assert.equal(texUpright.flipY, true);
+    assert.equal(texGltf.flipY, false);
+    assert.notEqual(texUpright, texGltf);
     assert.equal(r1.material, r2.material);
   });
 });

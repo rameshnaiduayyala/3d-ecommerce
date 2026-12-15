@@ -1146,6 +1146,8 @@ export async function loadBlenderStore({
             accent,
             width: 512,
             height: 112,
+            // GLB sign meshes use glTF top-left UV origin (V=0 top, V=1 bottom)
+            flipY: false,
           });
           if (signTex) {
             o.material = new T.MeshPhysicalMaterial({

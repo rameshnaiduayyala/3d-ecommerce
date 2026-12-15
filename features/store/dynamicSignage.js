@@ -42,10 +42,12 @@ export function createTextSignTexture(
     badge = "",
     width = 512,
     height = 128,
+    flipY = true,
   } = {},
 ) {
   if (typeof document === "undefined" || !document.createElement) return null;
-  const cacheKey = `${width}x${height}|${bg}|${fg}|${accent}|${badge}|${title}|${subtitle}`;
+  const fy = Boolean(flipY);
+  const cacheKey = `${width}x${height}|${bg}|${fg}|${accent}|${badge}|${title}|${subtitle}|fy:${fy ? 1 : 0}`;
   if (textureCache.has(cacheKey)) return textureCache.get(cacheKey);
 
   const canvas = document.createElement("canvas");
@@ -90,6 +92,7 @@ export function createTextSignTexture(
 
   const tex = new T.CanvasTexture(canvas);
   tex.colorSpace = T.SRGBColorSpace;
+  tex.flipY = fy;
   tex.anisotropy = 8;
   tex.needsUpdate = true;
   textureCache.set(cacheKey, tex);
