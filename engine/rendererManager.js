@@ -23,6 +23,7 @@ export function createRendererManager(host, { onResize } = {}) {
   function dispose() {
     ro.disconnect();
     renderer.domElement.remove();
+    renderer.forceContextLoss?.();
     renderer.dispose();
   }
 

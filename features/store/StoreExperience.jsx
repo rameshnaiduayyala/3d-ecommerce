@@ -10,6 +10,8 @@ import {
 import { useCart } from "../../hooks/useCart.js";
 import { useKeyboardShortcuts } from "../../hooks/useKeyboardShortcuts.js";
 import { StoreHUD } from "../../components/StoreHUD.jsx";
+import { IntroOverlay } from "../intro/IntroOverlay.jsx";
+import { APP_CREDITS } from "../../config/credits.js";
 import { Dialog } from "../../components/Dialog.jsx";
 import { Trolley } from "../trolley/Trolley.jsx";
 import { Directory } from "../departments/Directory.jsx";
@@ -60,6 +62,7 @@ function ShoppingSession({ catalog, storeSettings = null, categoryTree = [] }) {
   const [navState, setNavState] = useState(null);
   const [full, setFull] = useState(false);
   const [introActive, setIntroActive] = useState(false);
+  const [introSceneTitle, setIntroSceneTitle] = useState("");
   const [error, setError] = useState("");
   const [loadState, setLoadState] = useState({
     active: true,
@@ -120,7 +123,14 @@ function ShoppingSession({ catalog, storeSettings = null, categoryTree = [] }) {
           storeSettings,
           categoryTree,
           onCapture: setCaptured,
-          onIntroChange: setIntroActive,
+          onIntroChange: (st) => {
+            if (typeof st === "object" && st !== null) {
+              setIntroActive(!!st.active);
+              setIntroSceneTitle(st.sceneTitle || "");
+            } else {
+              setIntroActive(!!st);
+            }
+          },
           onQuality: (tier) => setQuality(tier),
           setImages,
           setLocation,
@@ -238,18 +248,19 @@ function ShoppingSession({ catalog, storeSettings = null, categoryTree = [] }) {
               <div className="loadingBarFill" style={{ width: `${Math.max(4, loadState.progress)}%` }} />
             </div>
             <small style={{ display: "block", marginTop: 8, opacity: 0.75 }}>{Math.round(loadState.progress)}%</small>
+            <small style={{ display: "block", marginTop: 12, opacity: 0.6, fontSize: 11, letterSpacing: "0.08em" }}>
+              Crafted by {APP_CREDITS.brandCredit}
+            </small>
           </div>
         </div>
       )}
       {introActive && !loadState.active && (
-        <div className="cinematicIntro" aria-label="Store introduction">
-          <div className="cinematicIntroTitle">
-            <span>WELCOME TO</span>
-            <strong>{storeSettings?.storeName || "MARKET LANE"}</strong>
-            <small>YOUR SHOPPING JOURNEY STARTS HERE</small>
-          </div>
-          <button type="button" onClick={() => world.current?.skipIntro?.()}>Skip intro</button>
-        </div>
+        <IntroOverlay
+          storeName={storeSettings?.storeName || "Vanom"}
+          storeTagline={storeSettings?.storeTagline || ""}
+          sceneTitle={introSceneTitle}
+          onSkip={() => world.current?.skipIntro?.()}
+        />
       )}
       {error && (
         <div className="error">
@@ -412,6 +423,18 @@ function ShoppingSession({ catalog, storeSettings = null, categoryTree = [] }) {
                     }}
                   />
                 </label>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingTop: 4 }}>
+                  <span>Store Introduction</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      close();
+                      world.current?.replayIntro?.();
+                    }}
+                  >
+                    Replay Store Tour
+                  </button>
+                </div>
               </div>
               {[
                 ["W / ↑, S / ↓", "Walk forward / backward"],
@@ -430,6 +453,26 @@ function ShoppingSession({ catalog, storeSettings = null, categoryTree = [] }) {
                   <span>{b}</span>
                 </div>
               ))}
+              <div style={{ marginTop: 14, paddingTop: 12, borderTop: "1px solid rgba(255,255,255,0.12)", display: "grid", gap: 4, fontSize: 12 }}>
+                <strong style={{ fontSize: 13, marginBottom: 2 }}>About</strong>
+                <div><span style={{ opacity: 0.7 }}>Application:</span> {APP_CREDITS.applicationName}</div>
+                <div><span style={{ opacity: 0.7 }}>Concept, Architecture &amp; Development:</span> {APP_CREDITS.brandCredit}</div>
+                <div><span style={{ opacity: 0.7 }}>Technologies:</span> {APP_CREDITS.technologies}</div>
+                {(APP_CREDITS.portfolioUrl || APP_CREDITS.contactUrl) && (
+                  <div style={{ display: "flex", gap: 12, marginTop: 4 }}>
+                    {APP_CREDITS.portfolioUrl && (
+                      <a href={APP_CREDITS.portfolioUrl} target="_blank" rel="noreferrer" style={{ color: "#d8ad48" }}>
+                        Portfolio
+                      </a>
+                    )}
+                    {APP_CREDITS.contactUrl && (
+                      <a href={APP_CREDITS.contactUrl} target="_blank" rel="noreferrer" style={{ color: "#d8ad48" }}>
+                        Contact
+                      </a>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
           )}
           {panel === "trolley" && (
