@@ -279,12 +279,6 @@ export function createEngine(host, ui, catalog) {
         }
       }
       updateSpatialChunks(cam, focusedPlacementId);
-    routeVisuals.animate(now, cam);
-    digitalDisplays?.update(dt);
-    if (checkoutMonitor) {
-      cart.getWorldPosition(_trolleyWorldPos);
-      checkoutMonitor.update(dt, rig.position, _trolleyWorldPos);
-    }
       ui.setLocation?.(currentLoc);
       for (const id of ui.initialBasket || []) addTrolleyUnits(id, 1);
     })

@@ -7,17 +7,18 @@ export function createNavigationManager({ collision }) {
     const yaw = rig.rotation.y;
     const x = rig.position.x;
     const z = rig.position.z;
-    if (canStand(x + dx, z + dz, yaw, withTrolley, doorsOpen)) {
+    const checkTrolley = withTrolley && canStand(x, z, yaw, true, doorsOpen);
+    if (canStand(x + dx, z + dz, yaw, checkTrolley, doorsOpen)) {
       rig.position.x = x + dx;
       rig.position.z = z + dz;
       return true;
     }
     let moved = false;
-    if (Math.abs(dx) > 1e-5 && canStand(x + dx, z, yaw, withTrolley, doorsOpen)) {
+    if (Math.abs(dx) > 1e-5 && canStand(x + dx, z, yaw, checkTrolley, doorsOpen)) {
       rig.position.x = x + dx;
       moved = true;
     }
-    if (Math.abs(dz) > 1e-5 && canStand(rig.position.x, z + dz, yaw, withTrolley, doorsOpen)) {
+    if (Math.abs(dz) > 1e-5 && canStand(rig.position.x, z + dz, yaw, checkTrolley, doorsOpen)) {
       rig.position.z = z + dz;
       moved = true;
     }

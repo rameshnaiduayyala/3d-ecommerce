@@ -1,4 +1,4 @@
-const MAX_PITCH = (80 * Math.PI) / 180;
+const MAX_PITCH = (75 * Math.PI) / 180;
 
 export function firstPersonControls(
   canvas,
@@ -24,7 +24,7 @@ export function firstPersonControls(
   let yaw = initialYaw;
   let pitch = -0.12;
   let sensitivity = 0.0022;
-  const damping = 24;
+  const damping = 30;
 
   let crouched = false;
   let jump = false;
@@ -56,8 +56,8 @@ export function firstPersonControls(
 
   function look(dx, dy, scale = 1) {
     if (!canMove() || (!dx && !dy)) return;
-    const clampedX = Math.max(-120, Math.min(120, dx));
-    const clampedY = Math.max(-120, Math.min(120, dy));
+    const clampedX = Math.max(-240, Math.min(240, dx));
+    const clampedY = Math.max(-240, Math.min(240, dy));
     targetYaw -= clampedX * sensitivity * scale;
     targetPitch = Math.max(
       -MAX_PITCH,
@@ -135,9 +135,9 @@ export function firstPersonControls(
           const dy = e.clientY - rightDrag.y;
           rightDrag.x = e.clientX;
           rightDrag.y = e.clientY;
-          look(dx, dy, 1.35);
+          look(dx, dy);
         } else if (lastMouse) {
-          look(e.clientX - lastMouse.x, e.clientY - lastMouse.y, 1.4);
+          look(e.clientX - lastMouse.x, e.clientY - lastMouse.y);
         }
         lastMouse = { x: e.clientX, y: e.clientY };
         return;
@@ -148,7 +148,7 @@ export function firstPersonControls(
       touchDrag.x = e.clientX;
       touchDrag.y = e.clientY;
       touchDrag.distance += Math.hypot(dx, dy);
-      look(dx, dy, 1.45);
+      look(dx, dy);
     },
     options,
   );
