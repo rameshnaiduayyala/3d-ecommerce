@@ -5,6 +5,7 @@ import { createNavigation } from "./scene/navigation.js";
 import { loadBlenderStore } from "./scene/blenderStore.js";
 import { createShopper, createTrolley } from "./scene/shopper.js";
 import { createCharacterController } from "./scene/characterController.js";
+import { createDoorController } from "./scene/doorController.js";
 import { firstPersonControls } from "./scene/firstPerson.js";
 import { createAssetManager } from "./scene/assets.js";
 import { setupCinematicLighting } from "./scene/lighting.js";
@@ -42,6 +43,9 @@ export function createMarket(host, ui, catalog) {
   scene.fog = new T.FogExp2("#dde4db", 0.015);
 
   const audio = createStoreAudio(cam);
+  const doorController = createDoorController({
+    onPlayDoorSound: () => audio.playDoor(),
+  });
   let lighting = null;
   setupCinematicLighting({ renderer, scene, assets, quality: "auto" }).then(
     (l) => {
@@ -224,6 +228,7 @@ export function createMarket(host, ui, catalog) {
     inventory,
     checkouts,
     rig,
+    doorController,
     departmentsFilter,
     onProgress: (info) => ui.onLoadProgress?.(info),
     onShellReady: (shellInfo) => {
@@ -371,11 +376,12 @@ export function createMarket(host, ui, catalog) {
   };
 
   let focused = null;
+  let focusedDoor = null;
 
   const input = firstPersonControls(canvas, {
     initialYaw: pi,
     allowJump: false,
-    hasTarget: () => !!focused,
+    hasTarget: () => !!(focused || focusedDoor),
     onCapture: ui.onCapture,
     onCaptureError: () =>
       ui.say("Right-drag to look around. Cursor lock is unavailable."),
@@ -384,6 +390,7 @@ export function createMarket(host, ui, catalog) {
       audio.unlock();
       if (!paused && !job) {
         if (focused) collect(focused);
+        else if (focusedDoor) doorController.toggleDoor(focusedDoor);
         else {
           const hw = cart.localToWorld(v(0, 0, -0.43));
           if (!trolleyAttached && rig.position.distanceTo(hw) <= 1.9) {
@@ -468,10 +475,18 @@ export function createMarket(host, ui, catalog) {
     ray.setFromCamera(input.pointer, cam);
     ray.far = MOVEMENT_CONFIG.reachDistance + camBlend * 3.0;
     const hit = ray.intersectObjects(hits, false)[0];
+    const doorHit = ray.intersectObjects(doorController.doorHits, false)[0];
     let id =
       hit && hit.point.distanceTo(rig.position) <= MOVEMENT_CONFIG.reachDistance
         ? hit.object.userData.id
         : null;
+    if (
+      id &&
+      hit.object.userData.doorGroupId &&
+      !doorController.isGroupAccessible(hit.object.userData.doorGroupId)
+    ) {
+      id = null;
+    }
     if (
       id &&
       blocks.some((b) => {
@@ -485,6 +500,15 @@ export function createMarket(host, ui, catalog) {
     )
       id = null;
     if (job || paused) id = null;
+
+    focusedDoor =
+      !id &&
+      !job &&
+      !paused &&
+      doorHit &&
+      doorHit.point.distanceTo(rig.position) <= MOVEMENT_CONFIG.reachDistance
+        ? doorHit.object.userData.doorId
+        : null;
 
     if (id !== focused) {
       focused = id;
@@ -532,6 +556,7 @@ export function createMarket(host, ui, catalog) {
     last = now;
     input.update(dt);
 
+    doorController.update(dt, rig.position);
     doorsHaveClearance = updateDoors(rig.position, dt);
     const doorNear = Math.hypot(rig.position.x - ex, rig.position.z - ez) < 3.1;
     if (doorNear !== doorsWereOpen) {

@@ -29,6 +29,7 @@ export async function loadBlenderStore({
   inventory,
   checkouts,
   rig,
+  doorController = null,
   departmentsFilter = null,
   onProgress,
   onShellReady,
@@ -104,7 +105,35 @@ export async function loadBlenderStore({
   }
 
   let doorOpenAmount = 0;
+  if (doorController && doorLeft && doorRight) {
+    doorController.registerDoor({
+      id: "Entrance_Door_Left",
+      groupId: "ENTRANCE",
+      mesh: doorLeft,
+      mode: "slide",
+      axis: "x",
+      openDelta: -1.35,
+      openSpeed: 6.5,
+      closeSpeed: 4.5,
+      autoProximity: 3.4,
+    });
+    doorController.registerDoor({
+      id: "Entrance_Door_Right",
+      groupId: "ENTRANCE",
+      mesh: doorRight,
+      mode: "slide",
+      axis: "x",
+      openDelta: 1.35,
+      openSpeed: 6.5,
+      closeSpeed: 4.5,
+      autoProximity: 3.4,
+    });
+  }
+
   function updateDoors(pos, dt) {
+    if (doorController && doorLeft && doorRight) {
+      return doorController.isGroupAccessible("ENTRANCE");
+    }
     const dist = Math.hypot(pos.x - entrancePos.x, pos.z - entrancePos.z);
     const targetOpen = dist < 3.4 ? 1 : 0;
     doorOpenAmount += (targetOpen - doorOpenAmount) * Math.min(1, dt * 6.5);
@@ -181,6 +210,14 @@ export async function loadBlenderStore({
         });
       }
 
+      // Register interactive doors/lids & internal fridge lighting
+      const doorGroupId = doorController?.registerFixtureDoors(
+        inst,
+        item.objectId,
+        item.departmentId,
+        scene,
+      );
+
       // Collect product placement anchors from instanced fixture
       inst.traverse((ch) => {
         if (ch.name.startsWith("Slot_")) {
@@ -192,6 +229,7 @@ export async function loadBlenderStore({
           (deptSlots[item.departmentId] ??= []).push({
             pos: wPos,
             quat: wQuat,
+            doorGroupId,
           });
         }
       });
@@ -265,6 +303,7 @@ export async function loadBlenderStore({
           proxy.scale.set(Math.max(tw, 0.14), Math.max(th, 0.14), Math.max(td, 0.14));
           proxy.userData.id = prod.id;
           proxy.userData.stockId = prod.id;
+          proxy.userData.doorGroupId = slot.doorGroupId || null;
           proxy.userData.instances = instancedMeshes.map((im) => ({ m: im, i }));
           scene.add(proxy);
           hits.push(proxy);
