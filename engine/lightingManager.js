@@ -182,6 +182,29 @@ export function tuneSupermarketMaterials(root, bakedMaps = null) {
             mat.normalScale?.set?.(0.18, 0.18);
           }
         }
+      } else if(name.endsWith("HeaderAcrylicSign")){
+        mat.envMapIntensity = 0.72;
+      } else if(name.startsWith("Feat_") || name.startsWith("Trend_") || name.startsWith("Best_")){
+        const isBareMetal = name.includes("Support") || name.includes("Bracket") || name.includes("Gold");
+        mat.envMapIntensity = isBareMetal ? 0.86 : 0.42;
+        if (!mat.userData._rackAoApplied) {
+          mat.userData._rackAoApplied = true;
+          mat.onBeforeCompile = (shader) => {
+            shader.vertexShader = shader.vertexShader
+              .replace("#include <common>", "#include <common>\nvarying vec3 vRackLocalPos;\nvarying vec3 vRackLocalNorm;")
+              .replace("#include <begin_vertex>", "#include <begin_vertex>\nvRackLocalPos = position;\nvRackLocalNorm = normal;");
+            shader.fragmentShader = shader.fragmentShader
+              .replace("#include <common>", "#include <common>\nvarying vec3 vRackLocalPos;\nvarying vec3 vRackLocalNorm;")
+              .replace(
+                "#include <dithering_fragment>",
+                `float undersideAo = vRackLocalNorm.y < -0.5 ? 0.90 : 1.0;
+                float baseAo = mix(0.92, 1.0, smoothstep(0.0, 0.22, vRackLocalPos.y));
+                gl_FragColor.rgb *= undersideAo * baseAo;
+                #include <dithering_fragment>`,
+              );
+          };
+          mat.customProgramCacheKey = () => "MarketLane_PromoRackAO_v1";
+        }
       } else if(name.startsWith("Gondola_") || name.startsWith("Wall_") || name.startsWith("Rack_")){
         mat.envMapIntensity = 0.36;
         if (!mat.userData._rackAoApplied) {

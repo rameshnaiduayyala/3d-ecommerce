@@ -1141,7 +1141,18 @@ export async function loadBlenderStore({
             height: 112,
           });
           if (signTex) {
-            o.material = new T.MeshBasicMaterial({ map: signTex });
+            o.material = new T.MeshPhysicalMaterial({
+              name: `${rackId}_HeaderAcrylicSign`,
+              map: signTex,
+              emissiveMap: signTex,
+              emissive: new T.Color("#ffffff"),
+              emissiveIntensity: 0.24,
+              roughness: 0.24,
+              metalness: 0.04,
+              clearcoat: 0.85,
+              clearcoatRoughness: 0.14,
+              envMapIntensity: 0.72,
+            });
           }
         }
       });
