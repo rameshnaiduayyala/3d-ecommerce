@@ -16,6 +16,12 @@ export const ASSET_MANIFEST = {
       fallback: "procedural-pmrem",
       description: "Interior supermarket equirectangular HDRI for reflections and IBL",
     },
+    outdoorHdri: {
+      url: "/assets/hdri/outdoor_daylight_1k.hdr",
+      type: "hdr",
+      fallback: "procedural-pmrem",
+      description: "Natural outdoor daylight equirectangular HDRI for exterior reflections",
+    },
   },
   architecture: {
     shell: {

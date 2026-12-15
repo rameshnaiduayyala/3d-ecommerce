@@ -150,15 +150,23 @@ export async function setupCinematicLighting({ renderer, scene, assets, quality 
   renderer.outputColorSpace = T.SRGBColorSpace;
 
   let envTarget = null;
+  let outdoorEnvTarget = null;
+  const pmrem = new T.PMREMGenerator(renderer);
   if (assets?.manifest?.environment?.storeHdri?.url) {
     const hdr = await assets.tryLoadHDRI(assets.manifest.environment.storeHdri.url);
     if (hdr) {
-      const pmrem = new T.PMREMGenerator(renderer);
       envTarget = pmrem.fromEquirectangular(hdr);
       hdr.dispose();
-      pmrem.dispose();
     }
   }
+  if (assets?.manifest?.environment?.outdoorHdri?.url) {
+    const outHdr = await assets.tryLoadHDRI(assets.manifest.environment.outdoorHdri.url);
+    if (outHdr) {
+      outdoorEnvTarget = pmrem.fromEquirectangular(outHdr);
+      outHdr.dispose();
+    }
+  }
+  pmrem.dispose();
   if (!envTarget) envTarget=buildProceduralEnvMap(renderer);
   scene.environment=envTarget.texture;
   scene.environmentIntensity=.48;
@@ -219,6 +227,6 @@ export async function setupCinematicLighting({ renderer, scene, assets, quality 
     },
     resize(){},
     render(sc,cam){renderer.render(sc,cam)},
-    dispose(){envTarget.dispose()},
+    dispose(){envTarget.dispose();outdoorEnvTarget?.dispose();},
   };
 }
