@@ -1,11 +1,10 @@
 import * as T from "three";
 
 export const INTRO_SCENES = [
-  { start: 0.0, end: 0.20, title: "Aerial Overview" },
-  { start: 0.20, end: 0.38, title: "Storefront" },
-  { start: 0.38, end: 0.52, title: "Entrance" },
-  { start: 0.52, end: 0.74, title: "Store Interior" },
-  { start: 0.74, end: 0.88, title: "Billing & Trolley" },
+  { start: 0.0, end: 0.16, title: "Our Store" },
+  { start: 0.16, end: 0.48, title: "Surrounding Environment" },
+  { start: 0.48, end: 0.64, title: "Store Entrance" },
+  { start: 0.64, end: 0.88, title: "Store Interior" },
   { start: 0.88, end: 1.01, title: "Start Shopping" },
 ];
 
@@ -17,44 +16,56 @@ export function getIntroSceneTitle(u) {
 }
 
 /**
- * Builds collision-free CatmullRomCurve3 camera position and look-at target paths
- * for the 6-scene store introduction.
+ * Builds separate smooth CatmullRomCurve3 camera-position and look-at target paths
+ * derived from the storefront anchor and outward normal:
+ * OUR STORE -> SURROUNDING ENVIRONMENT -> STORE ENTRANCE -> STORE INTERIOR -> START SHOPPING.
  */
 export function buildIntroCameraPaths({
   ex = 0,
   ez = 8.0,
+  outward = new T.Vector3(0, 0, 1),
   checkoutPos = null,
-  playerPos = new T.Vector3(0, 0, 9.0),
+  playerPos = new T.Vector3(0, 0, 10.5),
   playerYaw = Math.PI,
 } = {}) {
-  const cx = checkoutPos?.x ?? -3.2;
-  const cz = checkoutPos?.z ?? 5.0;
+  const out = outward.clone().setY(0).normalize();
+  const right = new T.Vector3(out.z, 0, -out.x).normalize();
+
+  const cx = checkoutPos?.x ?? -3.8;
+  const cz = checkoutPos?.z ?? 4.2;
   const px = playerPos?.x ?? ex;
   const py = (playerPos?.y ?? 0) + 1.65;
-  const pz = playerPos?.z ?? ez + 1.0;
+  const pz = playerPos?.z ?? ez + 2.5;
+
+  const anchor = (lat, h, fwd) =>
+    new T.Vector3(ex, h, ez)
+      .addScaledVector(right, lat)
+      .addScaledVector(out, fwd);
 
   const posPoints = [
-    new T.Vector3(ex - 11.5, 8.8, ez + 16.5), // Drone Aerial: wide high establishing sweep
-    new T.Vector3(ex + 8.5, 6.4, ez + 15.0),  // Drone Orbit: sweep across parking & neighborhood
-    new T.Vector3(ex + 4.2, 2.8, ez + 7.2),   // Drone Swoop: descend to storefront & Vanom sign
-    new T.Vector3(ex, 1.76, ez + 3.2),        // Drone Approach: align with automatic glass doors
-    new T.Vector3(ex, 1.74, ez - 1.8),        // Drone Entry: glide smoothly through open doors
-    new T.Vector3(ex + 0.6, 2.25, ez - 6.8),  // Drone Interior: elevated aisle flythrough
-    new T.Vector3(ex - 0.9, 2.15, ez - 11.2), // Drone Rear Sweep: showcase racks & digital displays
-    new T.Vector3(cx + 1.9, 1.85, cz + 2.0),  // Drone Checkout: bank toward billing desk & monitor
-    new T.Vector3(px, py, pz),                // Drone Settle: return to player eye height
+    anchor(0.0, 2.65, 5.0),     // 1. Start directly facing our Vanom storefront & branding
+    anchor(0.0, 3.85, 9.8),     // 2. Slowly move backward & upward
+    anchor(-4.8, 6.20, 15.6),   // 3. Reveal complete store building, parking, trees & roads
+    anchor(4.2, 5.20, 14.4),    // 4. Gentle partial aerial arc keeping store centered
+    anchor(0.6, 2.15, 4.8),     // 5. Smoothly descend and approach entrance
+    anchor(0.0, 1.74, -2.0),    // 6. Enter through automatic glass doors
+    anchor(0.0, 1.80, -6.8),    // 7. Smooth interior flythrough (racks, products, displays)
+    anchor(-1.2, 1.72, -2.2),   // 8. Glide past billing desk & customer monitor
+    new T.Vector3(px, py, pz),  // 9. Transition naturally to first-person player spawn
   ];
 
+  // Keep look-at locked on our store throughout the exterior reveal, then smoothly transition inside
   const lookPoints = [
-    new T.Vector3(ex, 1.8, ez - 1.5),         // Wide store & surroundings
-    new T.Vector3(ex, 2.2, ez + 1.5),         // Storefront & plaza
-    new T.Vector3(ex, 2.9, ez + 0.2),         // Vanom exterior sign
-    new T.Vector3(ex, 1.68, ez - 3.5),        // Entrance doors
-    new T.Vector3(ex, 1.55, ez - 8.5),        // Central aisle & shelves
-    new T.Vector3(ex, 1.55, ez - 14.5),       // Rear wall & digital boards
-    new T.Vector3(cx, 1.28, cz),              // Pivot to checkout
-    new T.Vector3(cx, 1.20, cz),              // Billing monitor & desk
-    new T.Vector3(px - Math.sin(playerYaw) * 4, py, pz - Math.cos(playerYaw) * 4),
+    anchor(0.0, 2.70, 0.0),     // 1. Locked onto Vanom storefront & sign
+    anchor(0.0, 2.40, 0.0),     // 2. Storefront focus
+    anchor(0.0, 2.05, -0.5),    // 3. Store building + surroundings behind
+    anchor(0.0, 2.05, -0.5),    // 4. Store building focus (never facing away)
+    anchor(0.0, 1.72, -1.5),    // 5. Entrance doors
+    anchor(0.0, 1.58, -9.0),    // 6. Central aisle racks & products
+    anchor(-0.6, 1.50, -13.5),  // 7. Rear aisle & digital displays
+    new T.Vector3(cx, 1.25, cz),// 8. Billing desk & customer monitor
+    // Note: cameraManager uses forwardVec = (sin(yaw), 0, cos(yaw)), so at yaw = PI this points -Z (into store)
+    new T.Vector3(px + Math.sin(playerYaw) * 4, py, pz + Math.cos(playerYaw) * 4),
   ];
 
   const posCurve = new T.CatmullRomCurve3(posPoints, false, "centripetal", 0.5);

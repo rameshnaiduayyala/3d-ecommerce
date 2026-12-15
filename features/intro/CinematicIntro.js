@@ -19,7 +19,7 @@ export function createCinematicIntro({
   doorController = null,
   getReducedMotion = null,
   onStateChange = null,
-  durationSec = 18.0,
+  durationSec = 15.5,
 } = {}) {
   let hasPlayed = false;
   let active = false;
@@ -30,7 +30,7 @@ export function createCinematicIntro({
 
   const _pos = new T.Vector3();
   const _look = new T.Vector3();
-  const _lookHelper = new T.Object3D();
+  const _lookHelper = new T.PerspectiveCamera();
 
   function finish() {
     if (!active) return;
@@ -64,6 +64,15 @@ export function createCinematicIntro({
     doorTriggerPos.set(ex, 0, ez + 0.2);
     elapsed = 0;
     active = true;
+
+    // Immediately orient camera to frame 0 (directly facing our storefront) before first render
+    if (cam) {
+      curves.posCurve.getPointAt(0, _pos);
+      curves.lookCurve.getPointAt(0, _look);
+      cam.position.copy(_pos);
+      cam.lookAt(_look);
+    }
+
     lastSceneTitle = getIntroSceneTitle(0);
     onStateChange?.({ active: true, progress: 0, sceneTitle: lastSceneTitle });
     return true;
@@ -86,13 +95,10 @@ export function createCinematicIntro({
     cam.position.copy(_pos);
     _lookHelper.position.copy(_pos);
     _lookHelper.lookAt(_look);
-    cam.quaternion.slerp(_lookHelper.quaternion, Math.min(1, dt * 8 + 0.25));
-    // Subtle drone banking roll that levels out smoothly before first-person handoff
-    const bankEnv = Math.sin(rawU * Math.PI);
-    cam.rotateZ(Math.sin(rawU * Math.PI * 3.0) * 0.025 * bankEnv);
+    cam.quaternion.slerp(_lookHelper.quaternion, Math.min(1, dt * 6 + 0.18));
 
-    // Open automatic sliding entrance doors before passing through in Scene 3
-    if (rawU >= 0.32 && rawU <= 0.60) {
+    // Open automatic sliding entrance doors before and while entering in Step 5-6
+    if (rawU >= 0.45 && rawU <= 0.72) {
       doorController?.update?.(dt, doorTriggerPos);
     }
 

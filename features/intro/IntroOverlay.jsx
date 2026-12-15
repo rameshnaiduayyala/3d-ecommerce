@@ -67,15 +67,18 @@ export function IntroOverlay({ storeName = "Vanom", storeTagline = "", sceneTitl
           alignSelf: "center",
           textAlign: "center",
           color: "#faf8ef",
-          animation: "introCreditFade 6.5s ease-in-out 1.2s both",
+          animation: "introCreditFade 7.5s ease-in-out 0.6s both",
           textShadow: "0 2px 14px rgba(0,0,0,0.55)",
         }}
       >
-        <div style={{ fontSize: 11, letterSpacing: "0.24em", textTransform: "uppercase", opacity: 0.78 }}>
-          DESIGNED &amp; DEVELOPED BY
+        <div style={{ fontSize: 12, letterSpacing: "0.28em", textTransform: "uppercase", opacity: 0.85 }}>
+          A TECH RAMMY CREATION
         </div>
-        <div style={{ fontSize: "clamp(18px, 2.4vw, 26px)", fontWeight: 600, letterSpacing: "0.04em", marginTop: 6 }}>
-          {APP_CREDITS.developerName}
+        <div style={{ fontSize: "clamp(24px, 3.4vw, 38px)", fontWeight: 700, letterSpacing: "0.04em", marginTop: 8 }}>
+          {storeName}
+        </div>
+        <div style={{ fontSize: 11, letterSpacing: "0.22em", textTransform: "uppercase", opacity: 0.72, marginTop: 10 }}>
+          DESIGNED &amp; DEVELOPED BY {APP_CREDITS.developerName}
         </div>
       </div>
 
