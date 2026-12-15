@@ -333,11 +333,18 @@ export async function loadBlenderStore({
         }
 
         const pkgTex = getPackagingTex(meta.packagingTexture);
+        const roughTex = meta.roughnessMap
+          ? assets.loadTexture(meta.roughnessMap, { colorSpace: T.NoColorSpace, flipY: false })
+          : null;
         const instancedMeshes = subMeshes.map((sm) => {
           const mat = sm.material.clone();
           if (pkgTex) {
             mat.map = pkgTex;
             mat.color.setHex(0xffffff);
+            if (roughTex) {
+              mat.roughnessMap = roughTex;
+              mat.roughness = 1.0;
+            }
             mat.needsUpdate = true;
           } else if (mat.color && meta.tintColor) {
             mat.color.lerp(new T.Color(meta.tintColor), 0.55);

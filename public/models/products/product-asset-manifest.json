@@ -92,7 +92,7 @@
       "name": "Rolled Oats",
       "departmentId": "grocery",
       "modelType": "box",
-      "asset": "/models/products/product-box.glb",
+      "asset": "/models/products/rice-bag.glb",
       "texture": null,
       "tintColor": "#e4c28e",
       "targetDimensions": [
@@ -110,7 +110,8 @@
         1,
         1
       ],
-      "packagingTexture": "/assets/textures/products/oats.png"
+      "packagingTexture": "/assets/textures/products/oats_diff_1k.png",
+      "roughnessMap": "/assets/textures/products/oats_rough_512.png"
     },
     "pasta": {
       "name": "Penne Pasta",
@@ -134,7 +135,8 @@
         0.9167,
         0.875
       ],
-      "packagingTexture": "/assets/textures/products/pasta.png"
+      "packagingTexture": "/assets/textures/products/pasta_diff_1k.png",
+      "roughnessMap": "/assets/textures/products/pasta_rough_512.png"
     },
     "beans": {
       "name": "Cannellini Beans",
@@ -181,7 +183,8 @@
         1,
         1
       ],
-      "packagingTexture": "/assets/textures/products/olive-oil.png"
+      "packagingTexture": "/assets/textures/products/olive-oil_diff_1k.png",
+      "roughnessMap": "/assets/textures/products/olive-oil_rough_512.png"
     },
     "bread": {
       "name": "Country Sourdough",
@@ -253,7 +256,8 @@
         1,
         1
       ],
-      "packagingTexture": "/assets/textures/products/milk.png"
+      "packagingTexture": "/assets/textures/products/milk_diff_1k.png",
+      "roughnessMap": "/assets/textures/products/milk_rough_512.png"
     },
     "yogurt": {
       "name": "Greek Yogurt",
@@ -277,7 +281,8 @@
         0.8571,
         1.2222
       ],
-      "packagingTexture": "/assets/textures/products/yogurt.png"
+      "packagingTexture": "/assets/textures/products/yogurt_diff_1k.png",
+      "roughnessMap": "/assets/textures/products/yogurt_rough_512.png"
     },
     "butter": {
       "name": "Cultured Butter",
@@ -469,7 +474,8 @@
         1,
         1
       ],
-      "packagingTexture": "/assets/textures/products/chips.png"
+      "packagingTexture": "/assets/textures/products/chips_diff_1k.png",
+      "roughnessMap": "/assets/textures/products/chips_rough_512.png"
     },
     "almonds": {
       "name": "Roasted Almonds",
