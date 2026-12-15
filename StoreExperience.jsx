@@ -353,9 +353,22 @@ function ShoppingSession({ catalog }) {
               product={inspectedProduct}
               department={inspectedDept}
               busy={busy}
+              inBasketCount={basket.filter((id) => id === inspectedId).length}
               onAdd={(id) => {
                 open("");
                 world.current.collect(id);
+              }}
+              onReturn={(id) => {
+                if (basket.includes(id)) {
+                  world.current.remove(id);
+                  setBasket((b) => {
+                    const next = [...b];
+                    next.splice(next.indexOf(id), 1);
+                    return next;
+                  });
+                  say("Returned to shelf");
+                }
+                open("");
               }}
             />
           )}

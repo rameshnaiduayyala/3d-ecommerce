@@ -1,9 +1,10 @@
 import React, { useEffect, useRef } from "react";
 import * as T from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { stock } from "../scene/models.js";
 import { money } from "../catalog.js";
 
-export function ProductInspector({ product, department, onAdd, busy }) {
+export function ProductInspector({ product, department, onAdd, onReturn, busy, inBasketCount = 0 }) {
   const mountRef = useRef(null);
 
   useEffect(() => {
@@ -31,6 +32,30 @@ export function ProductInspector({ product, department, onAdd, busy }) {
     const pivot = new T.Group();
     const mesh = stock(pivot, product, 0, -0.18, 0, 1.0);
     scene.add(pivot);
+
+    // Upgrade preview mesh with Blender GLB from product-asset-manifest.json when available
+    let disposed = false;
+    fetch("/models/products/product-asset-manifest.json")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((man) => {
+        const meta = man?.products?.[product.id];
+        if (!meta?.asset || disposed) return;
+        new GLTFLoader().load(meta.asset, (gltf) => {
+          if (disposed) return;
+          const glbRoot = gltf.scene;
+          glbRoot.scale.set(...meta.scale);
+          glbRoot.position.set(0, -meta.targetDimensions[1] * 0.5, 0);
+          glbRoot.traverse((m) => {
+            if (m.isMesh && m.material?.color && meta.tintColor) {
+              m.material = m.material.clone();
+              m.material.color.lerp(new T.Color(meta.tintColor), 0.55);
+            }
+          });
+          mesh.visible = false;
+          pivot.add(glbRoot);
+        });
+      })
+      .catch(() => {});
 
     let dragging = false;
     let lastX = 0;
@@ -98,6 +123,7 @@ export function ProductInspector({ product, department, onAdd, busy }) {
     frame = requestAnimationFrame(renderLoop);
 
     return () => {
+      disposed = true;
       cancelAnimationFrame(frame);
       dom.removeEventListener("pointerdown", onDown);
       window.removeEventListener("pointermove", onMove);
@@ -138,10 +164,45 @@ export function ProductInspector({ product, department, onAdd, busy }) {
           <dt>Barcode</dt>
           <dd>{product.barcode}</dd>
         </div>
+        {inBasketCount > 0 && (
+          <div>
+            <dt>In trolley</dt>
+            <dd>{inBasketCount}</dd>
+          </div>
+        )}
+        {product.description && (
+          <div>
+            <dt>Description</dt>
+            <dd>{product.description}</dd>
+          </div>
+        )}
+        {product.ingredients && (
+          <div>
+            <dt>Ingredients</dt>
+            <dd>{product.ingredients}</dd>
+          </div>
+        )}
+        {product.nutrition && (
+          <div>
+            <dt>Nutrition</dt>
+            <dd>{typeof product.nutrition === "string" ? product.nutrition : JSON.stringify(product.nutrition)}</dd>
+          </div>
+        )}
       </dl>
-      <button className="action" disabled={busy} onClick={() => onAdd(product.id)}>
-        Add to trolley · {money(product.price)}
-      </button>
+      <div className="inspectorActions" style={{ display: "flex", gap: "10px" }}>
+        <button className="action" disabled={busy} onClick={() => onAdd(product.id)}>
+          Add to trolley · {money(product.price)}
+        </button>
+        {onReturn && (
+          <button
+            className="action secondary"
+            disabled={busy}
+            onClick={() => onReturn(product.id)}
+          >
+            Return to shelf
+          </button>
+        )}
+      </div>
     </div>
   );
 }

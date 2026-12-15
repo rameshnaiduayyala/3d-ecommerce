@@ -106,6 +106,38 @@ export function createMarket(host, ui, catalog) {
   outlineBox.visible = false;
   scene.add(outlineBox);
 
+  const takenStack = Object.create(null);
+  let productManifestCache = null;
+  assets.loadJSON("/models/products/product-asset-manifest.json").then((m) => {
+    productManifestCache = m;
+  });
+
+  function spawnPickupMesh(id, pos) {
+    const meta = productManifestCache?.products?.[id];
+    const cached = meta?.asset ? assets.tryLoadGLB(meta.asset) : null;
+    const holder = new T.Group();
+    holder.position.copy(pos);
+    scene.add(holder);
+    // Use cached GLB synchronously if already resolved, else fallback to stock()
+    const fallback = stock(holder, catalog.byId.get(id), 0, 0, 0, 0.78);
+    if (cached && typeof cached.then === "function") {
+      cached.then((gltf) => {
+        if (!gltf?.scene || !holder.parent) return;
+        const clone = gltf.scene.clone(true);
+        clone.scale.set(...meta.scale);
+        clone.traverse((m) => {
+          if (m.isMesh && m.material?.color && meta.tintColor) {
+            m.material = m.material.clone();
+            m.material.color.lerp(new T.Color(meta.tintColor), 0.55);
+          }
+        });
+        fallback.visible = false;
+        holder.add(clone);
+      });
+    }
+    return holder;
+  }
+
   function takeStock(id) {
     const available = inventory[id],
       hand = arms[0].getWorldPosition(new T.Vector3());
@@ -114,11 +146,29 @@ export function createMarket(host, ui, catalog) {
         b.position.distanceToSquared(hand) - a.position.distanceToSquared(hand),
     );
     const item = available.pop();
-    for (const { m, i } of item.userData.instances) {
-      m.setMatrixAt(i, new T.Matrix4().makeScale(0, 0, 0));
+    const zeroMat = new T.Matrix4().makeScale(0, 0, 0);
+    item.userData.savedMatrices = item.userData.instances.map(({ m, i }) => {
+      const mat = new T.Matrix4();
+      m.getMatrixAt(i, mat);
+      m.setMatrixAt(i, zeroMat);
       m.instanceMatrix.needsUpdate = true;
-    }
+      return { m, i, mat };
+    });
+    (takenStack[id] ??= []).push(item);
     return item.position.clone();
+  }
+
+  function restoreStock(id) {
+    const item = takenStack[id]?.pop();
+    if (!item) return;
+    if (item.userData.savedMatrices) {
+      for (const { m, i, mat } of item.userData.savedMatrices) {
+        m.setMatrixAt(i, mat);
+        m.instanceMatrix.needsUpdate = true;
+      }
+      delete item.userData.savedMatrices;
+    }
+    (inventory[id] ??= []).push(item);
   }
 
   const shadow = new T.Mesh(
@@ -605,12 +655,7 @@ export function createMarket(host, ui, catalog) {
         reach = Math.min(1, job.elapsed / 0.35);
         if (job.elapsed > 0.39) {
           job.start = takeStock(job.id);
-          job.mesh = stock(
-            scene,
-            catalog.byId.get(job.id),
-            ...job.start.toArray(),
-            0.74,
-          );
+          job.mesh = spawnPickupMesh(job.id, job.start);
           audio.playPickup();
           job.elapsed = 0;
           job.stage = "carry";
@@ -658,7 +703,7 @@ export function createMarket(host, ui, catalog) {
       let reachTargetWorld = null;
       if (job?.stage === "walk") {
         const pt = targets[job.id]?.point;
-        reachStage = pt && pt.y > 1.35 ? "high" : "middle";
+        reachStage = pt ? (pt.y > 1.35 ? "high" : pt.y < 0.55 ? "bend" : "middle") : "middle";
         reachTargetWorld = pt || null;
       } else if (job?.stage === "carry" || job?.stage === "drop") {
         reachStage = "place";
@@ -804,6 +849,7 @@ export function createMarket(host, ui, catalog) {
     remove(id) {
       const i = physical.findIndex((p) => p.id === id);
       if (i >= 0) physical.splice(i, 1)[0].mesh.removeFromParent();
+      restoreStock(id);
     },
     clear() {
       physical.splice(0).forEach((p) => p.mesh.removeFromParent());
