@@ -94,6 +94,7 @@ export function allocateRacksToCategories(categoryTree = [], fixtureObjects = []
       isDirectParent: section.isDirectParent,
       isEmptyCategory: section.isEmpty,
       position: fixture.position,
+      rotation: fixture.rotation,
     };
     entry.allocatedRacks.push(assignment);
     rackAssignments.set(fixture.objectId, assignment);

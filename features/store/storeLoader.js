@@ -1175,6 +1175,7 @@ export async function loadBlenderStore({
             seenPriceLabels.add(labelKey);
             priceLabelRecords.push({
               productId: prod.id,
+              name: prod.name,
               price: prod.price,
               currency: prod.currency || storeSettings?.defaultCurrency || "USD",
               pos: c.pos,
@@ -1306,7 +1307,7 @@ export async function loadBlenderStore({
         }
       }
 
-      const prevLabels = set.getObjectByName("DynamicShelfPriceLabels");
+      const prevLabels = set.getObjectByName("MarketLane_DynamicPriceLabels");
       if (prevLabels) set.remove(prevLabels);
       if (priceLabelRecords.length) {
         set.add(buildShelfPriceLabels(priceLabelRecords));

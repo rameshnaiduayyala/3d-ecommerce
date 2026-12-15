@@ -1,94 +1,264 @@
 import * as T from "three";
 import { money } from "../../utils/currency.js";
 
-function createTextSignTexture(title, subtitle = "", { bg = "#171c22", fg = "#f7f5ef", accent = "#d8ad48", width = 512, height = 128 } = {}) {
+const textureCache = new Map();
+const materialCache = new Map();
+
+function fitTextFont(ctx, text, maxWidth, startPx, minPx = 14, weight = 700) {
+  let size = startPx;
+  while (size > minPx) {
+    ctx.font = `${weight} ${size}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+    if (typeof ctx.measureText !== "function") break;
+    if (ctx.measureText(text).width <= maxWidth) break;
+    size -= 2;
+  }
+  ctx.font = `${weight} ${size}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+  return size;
+}
+
+function drawFittedText(ctx, text, x, y, maxWidth, startPx, minPx = 14, weight = 700) {
+  const str = String(text || "").trim();
+  if (!str || typeof ctx.fillText !== "function") return;
+  fitTextFont(ctx, str, maxWidth, startPx, minPx, weight);
+  if (typeof ctx.measureText === "function" && ctx.measureText(str).width > maxWidth) {
+    // Soft ellipsis only if still wider than maxWidth at minPx
+    let trimmed = str;
+    while (trimmed.length > 4 && ctx.measureText(`${trimmed}…`).width > maxWidth) {
+      trimmed = trimmed.slice(0, -1);
+    }
+    ctx.fillText(`${trimmed}…`, x, y, maxWidth);
+  } else {
+    ctx.fillText(str, x, y, maxWidth);
+  }
+}
+
+export function createTextSignTexture(
+  title,
+  subtitle = "",
+  {
+    bg = "#171c22",
+    fg = "#f7f5ef",
+    accent = "#d8ad48",
+    badge = "",
+    width = 512,
+    height = 128,
+  } = {},
+) {
   if (typeof document === "undefined" || !document.createElement) return null;
+  const cacheKey = `${width}x${height}|${bg}|${fg}|${accent}|${badge}|${title}|${subtitle}`;
+  if (textureCache.has(cacheKey)) return textureCache.get(cacheKey);
+
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
 
+  // Charcoal / clean background + subtle top/bottom architectural accent
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, width, height);
   ctx.fillStyle = accent;
   ctx.fillRect(0, height - 6, width, 6);
 
-  ctx.fillStyle = fg;
+  const padX = Math.round(width * 0.06);
+  const maxTextW = width - padX * 2;
+
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  if (typeof ctx.fillText === "function") {
-    if (subtitle) {
-      ctx.font = "700 38px system-ui, -apple-system, sans-serif";
-      ctx.fillText(String(title || "").toUpperCase().slice(0, 26), width / 2, height * 0.38);
-      ctx.fillStyle = accent;
-      ctx.font = "600 22px system-ui, -apple-system, sans-serif";
-      ctx.fillText(String(subtitle || "").slice(0, 34), width / 2, height * 0.72);
-    } else {
-      ctx.font = "700 46px system-ui, -apple-system, sans-serif";
-      ctx.fillText(String(title || "").toUpperCase().slice(0, 22), width / 2, height * 0.48);
+
+  if (badge) {
+    ctx.fillStyle = accent;
+    ctx.font = `700 ${Math.round(height * 0.16)}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+    if (typeof ctx.fillText === "function") {
+      ctx.fillText(String(badge).toUpperCase(), width / 2, height * 0.22, maxTextW);
     }
+    ctx.fillStyle = fg;
+    drawFittedText(ctx, String(title || "").toUpperCase(), width / 2, height * 0.49, maxTextW, Math.round(height * 0.28), 16, 700);
+    if (subtitle) {
+      ctx.fillStyle = "#cfd5dc";
+      drawFittedText(ctx, subtitle, width / 2, height * 0.77, maxTextW, Math.round(height * 0.18), 12, 500);
+    }
+  } else if (subtitle) {
+    ctx.fillStyle = fg;
+    drawFittedText(ctx, String(title || "").toUpperCase(), width / 2, height * 0.36, maxTextW, Math.round(height * 0.30), 16, 700);
+    ctx.fillStyle = accent;
+    drawFittedText(ctx, subtitle, width / 2, height * 0.72, maxTextW, Math.round(height * 0.19), 13, 600);
+  } else {
+    ctx.fillStyle = fg;
+    drawFittedText(ctx, String(title || "").toUpperCase(), width / 2, height * 0.48, maxTextW, Math.round(height * 0.36), 18, 700);
   }
 
   const tex = new T.CanvasTexture(canvas);
   tex.colorSpace = T.SRGBColorSpace;
+  tex.anisotropy = 8;
   tex.needsUpdate = true;
+  textureCache.set(cacheKey, tex);
   return tex;
 }
 
+function getCachedSignMaterial(key, tex, { emissive = false, doubleSide = true } = {}) {
+  const matKey = `${key}|em:${emissive ? 1 : 0}|ds:${doubleSide ? 1 : 0}`;
+  if (materialCache.has(matKey)) return materialCache.get(matKey);
+  const mat = emissive
+    ? new T.MeshStandardMaterial({
+        map: tex,
+        emissiveMap: tex,
+        emissive: new T.Color("#ffffff"),
+        emissiveIntensity: 0.48,
+        roughness: 0.42,
+        metalness: 0.1,
+        side: doubleSide ? T.DoubleSide : T.FrontSide,
+      })
+    : new T.MeshBasicMaterial({
+        map: tex,
+        side: doubleSide ? T.DoubleSide : T.FrontSide,
+      });
+  materialCache.set(matKey, mat);
+  return mat;
+}
+
 /**
- * Generates dynamic Three.js signage for:
- * 1. Exterior storefront fascia (from live /store storeName + storeTagline)
- * 2. Department & child-section rack headers (from /categories/tree allocation)
+ * Generates dynamic Three.js retail signage from VanomShop API data:
+ * 1. Illuminated exterior storefront branding (/store)
+ * 2. Entrance & Exit signage
+ * 3. Suspended overhead department signs with aisle numbers
+ * 4. Modern rack headers & category section labels
  */
 export function buildDynamicStoreSignage({ storeSettings = null, rackAssignments = null, isExpressStore = true } = {}) {
   const group = new T.Group();
   group.name = "MarketLane_DynamicSignage";
 
-  // 1. Dynamic Exterior Storefront Sign (updates storeName without Blender re-export)
+  // 1. Illuminated Exterior Storefront Branding
   if (storeSettings?.storeName) {
     const tex = createTextSignTexture(
       storeSettings.storeName,
       storeSettings.storeTagline || "",
-      { width: 1024, height: 192 },
+      { bg: "#14181e", fg: "#faf8ef", accent: "#d8ad48", width: 1024, height: 192 },
     );
     if (tex) {
       const signGeo = isExpressStore ? new T.PlaneGeometry(4.8, 0.58) : new T.PlaneGeometry(7.2, 0.9);
-      const signMat = new T.MeshBasicMaterial({ map: tex });
+      const signMat = getCachedSignMaterial(`storefront|${storeSettings.storeName}|${storeSettings.storeTagline || ""}`, tex, {
+        emissive: true,
+        doubleSide: false,
+      });
       const signMesh = new T.Mesh(signGeo, signMat);
       signMesh.name = "Dynamic_Storefront_Sign";
-      if (isExpressStore) {
-        signMesh.position.set(0, 3.26, 8.175);
-      } else {
-        signMesh.position.set(0, 4.3, 25.2);
-      }
+      signMesh.position.set(0, isExpressStore ? 3.26 : 4.3, isExpressStore ? 8.175 : 25.2);
       group.add(signMesh);
     }
   }
 
-  // 2. Dynamic Shelf / Department Section Signage (1 compact plaque per allocated rack)
+  // 2. Entrance & Exit Signage
+  const doorSignGeo = new T.PlaneGeometry(0.84, 0.18);
+  const entranceTex = createTextSignTexture("ENTRANCE", "WELCOME", {
+    bg: "#161b22",
+    fg: "#faf8ef",
+    accent: "#49b675",
+    width: 512,
+    height: 112,
+  });
+  if (entranceTex) {
+    const entMesh = new T.Mesh(doorSignGeo, getCachedSignMaterial("entrance", entranceTex, { emissive: true, doubleSide: false }));
+    entMesh.name = "Dynamic_Entrance_Sign";
+    entMesh.position.set(0, 2.58, isExpressStore ? 8.135 : 25.15);
+    group.add(entMesh);
+  }
+  const exitTex = createTextSignTexture("EXIT", "THANK YOU FOR SHOPPING", {
+    bg: "#161b22",
+    fg: "#faf8ef",
+    accent: "#d8ad48",
+    width: 512,
+    height: 112,
+  });
+  if (exitTex) {
+    const exitMesh = new T.Mesh(doorSignGeo, getCachedSignMaterial("exit", exitTex, { emissive: true, doubleSide: false }));
+    exitMesh.name = "Dynamic_Exit_Sign";
+    exitMesh.position.set(0, 2.58, isExpressStore ? 7.86 : 24.6);
+    exitMesh.rotation.y = Math.PI;
+    group.add(exitMesh);
+  }
+
+  // 3. Suspended Department Signs + Aisle Numbers + Rack Headers & Category Labels
   if (rackAssignments && rackAssignments.size > 0) {
-    const signGeo = new T.PlaneGeometry(0.76, 0.18);
-    const seen = new Map();
+    const rackHeaderGeo = new T.PlaneGeometry(0.84, 0.16);
+    const deptBladeGeo = new T.PlaneGeometry(1.36, 0.28);
+    const rodGeo = new T.CylinderGeometry(0.006, 0.006, 0.44, 6);
+    const rodMat = new T.MeshStandardMaterial({ color: "#22272e", roughness: 0.4, metalness: 0.75 });
+
+    // Assign stable sequential aisle numbers per unique department
+    const deptGroups = new Map();
+    let aisleCounter = 1;
     for (const info of rackAssignments.values()) {
-      const labelKey = `${info.departmentName}|${info.sectionName}`;
-      let mat = seen.get(labelKey);
-      if (!mat) {
-        const tex = createTextSignTexture(info.departmentName, info.sectionName, {
-          bg: "#1e242c",
-          fg: "#faf8ef",
-          accent: "#e2b857",
-          width: 512,
-          height: 128,
+      const deptKey = info.departmentId || info.departmentName;
+      if (!deptGroups.has(deptKey)) {
+        deptGroups.set(deptKey, {
+          aisleNumber: String(aisleCounter++).padStart(2, "0"),
+          departmentName: info.departmentName || "Department",
+          positions: [],
         });
-        if (!tex) continue;
-        mat = new T.MeshBasicMaterial({ map: tex, side: T.DoubleSide });
-        seen.set(labelKey, mat);
       }
-      const plaque = new T.Mesh(signGeo, mat);
+      if (Array.isArray(info.position)) {
+        deptGroups.get(deptKey).positions.push(info.position);
+      }
+    }
+
+    // Create 1 overhead suspended blade sign per department
+    for (const [deptKey, deptInfo] of deptGroups.entries()) {
+      if (!deptInfo.positions.length) continue;
+      const sum = deptInfo.positions.reduce(
+        (acc, p) => [acc[0] + p[0], acc[1] + p[1], acc[2] + p[2]],
+        [0, 0, 0],
+      );
+      const cx = sum[0] / deptInfo.positions.length;
+      const cz = sum[2] / deptInfo.positions.length;
+      const bladeTex = createTextSignTexture(deptInfo.departmentName, "", {
+        badge: `AISLE ${deptInfo.aisleNumber}`,
+        bg: "#171c22",
+        fg: "#faf8ef",
+        accent: "#d8ad48",
+        width: 640,
+        height: 160,
+      });
+      if (!bladeTex) continue;
+      const bladeMat = getCachedSignMaterial(`dept_blade|${deptKey}|${deptInfo.aisleNumber}`, bladeTex, {
+        emissive: true,
+        doubleSide: true,
+      });
+      const blade = new T.Mesh(deptBladeGeo, bladeMat);
+      blade.name = `Dynamic_SuspendedDept_${deptKey}`;
+      blade.position.set(cx, 3.08, cz);
+      group.add(blade);
+
+      for (const rx of [-0.52, 0.52]) {
+        const rod = new T.Mesh(rodGeo, rodMat);
+        rod.position.set(cx + rx, 3.38, cz);
+        group.add(rod);
+      }
+    }
+
+    // Create rack header & category section label per allocated rack
+    for (const info of rackAssignments.values()) {
+      const deptKey = info.departmentId || info.departmentName;
+      const aisleNo = deptGroups.get(deptKey)?.aisleNumber || "01";
+      const headerTitle = info.sectionName || info.departmentName || "Section";
+      const headerSub = `AISLE ${aisleNo} · ${info.departmentName || ""}`;
+      const labelKey = `rack|${aisleNo}|${info.departmentName}|${headerTitle}`;
+      const tex = createTextSignTexture(headerTitle, headerSub, {
+        bg: "#1b2027",
+        fg: "#faf8ef",
+        accent: "#d8ad48",
+        width: 512,
+        height: 112,
+      });
+      if (!tex) continue;
+      const mat = getCachedSignMaterial(labelKey, tex, { emissive: false, doubleSide: true });
+      const plaque = new T.Mesh(rackHeaderGeo, mat);
       plaque.name = `Dynamic_RackSign_${info.rackId}`;
       const [px, , pz] = info.position || [0, 0, 0];
-      plaque.position.set(px, 2.26, pz);
+      plaque.position.set(px, 2.20, pz);
+      if (Array.isArray(info.rotation)) {
+        plaque.rotation.y = info.rotation[1] || 0;
+      }
       group.add(plaque);
     }
   }
@@ -97,33 +267,29 @@ export function buildDynamicStoreSignage({ storeSettings = null, rackAssignments
 }
 
 /**
- * Generates lightweight cached price label plaques for stocked shelf levels.
+ * Generates lightweight cached shelf-edge price label plaques for stocked shelf levels.
  */
 export function buildShelfPriceLabels(priceLabelRecords = []) {
   const group = new T.Group();
   group.name = "MarketLane_DynamicPriceLabels";
   if (!priceLabelRecords.length || typeof document === "undefined") return group;
 
-  const geo = new T.PlaneGeometry(0.11, 0.032);
-  const matCache = new Map();
+  const geo = new T.PlaneGeometry(0.115, 0.034);
   const fwd = new T.Vector3();
 
   for (const rec of priceLabelRecords) {
-    const key = `${rec.id}|${rec.price}|${rec.currency || ""}`;
-    let mat = matCache.get(key);
-    if (!mat) {
-      const priceText = money(rec.price ?? 0, rec.currency);
-      const tex = createTextSignTexture(priceText, rec.name || "", {
-        bg: "#f8f6ef",
-        fg: "#14181f",
-        accent: "#b93822",
-        width: 256,
-        height: 80,
-      });
-      if (!tex) continue;
-      mat = new T.MeshBasicMaterial({ map: tex });
-      matCache.set(key, mat);
-    }
+    const prodKey = rec.productId ?? rec.id ?? "";
+    const key = `price|${prodKey}|${rec.price}|${rec.currency || ""}|${rec.name || ""}`;
+    const priceText = money(rec.price ?? 0, rec.currency);
+    const tex = createTextSignTexture(priceText, rec.name || "", {
+      bg: "#f8f6ef",
+      fg: "#14181f",
+      accent: "#b93822",
+      width: 256,
+      height: 80,
+    });
+    if (!tex) continue;
+    const mat = getCachedSignMaterial(key, tex, { emissive: false, doubleSide: false });
     const label = new T.Mesh(geo, mat);
     fwd.set(0, 0, 1).applyQuaternion(rec.quat).normalize();
     label.position.copy(rec.pos).addScaledVector(fwd, 0.065);
