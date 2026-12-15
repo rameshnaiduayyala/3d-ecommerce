@@ -1,4 +1,5 @@
 import * as T from "three";
+import { money } from "../catalog.js";
 
 function createTextSignTexture(title, subtitle = "", { bg = "#171c22", fg = "#f7f5ef", accent = "#d8ad48", width = 512, height = 128 } = {}) {
   if (typeof document === "undefined" || !document.createElement) return null;
@@ -16,15 +17,17 @@ function createTextSignTexture(title, subtitle = "", { bg = "#171c22", fg = "#f7
   ctx.fillStyle = fg;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  if (subtitle) {
-    ctx.font = "700 38px system-ui, -apple-system, sans-serif";
-    ctx.fillText(String(title || "").toUpperCase().slice(0, 26), width / 2, height * 0.38);
-    ctx.fillStyle = accent;
-    ctx.font = "600 22px system-ui, -apple-system, sans-serif";
-    ctx.fillText(String(subtitle || "").slice(0, 34), width / 2, height * 0.72);
-  } else {
-    ctx.font = "700 46px system-ui, -apple-system, sans-serif";
-    ctx.fillText(String(title || "").toUpperCase().slice(0, 22), width / 2, height * 0.48);
+  if (typeof ctx.fillText === "function") {
+    if (subtitle) {
+      ctx.font = "700 38px system-ui, -apple-system, sans-serif";
+      ctx.fillText(String(title || "").toUpperCase().slice(0, 26), width / 2, height * 0.38);
+      ctx.fillStyle = accent;
+      ctx.font = "600 22px system-ui, -apple-system, sans-serif";
+      ctx.fillText(String(subtitle || "").slice(0, 34), width / 2, height * 0.72);
+    } else {
+      ctx.font = "700 46px system-ui, -apple-system, sans-serif";
+      ctx.fillText(String(title || "").toUpperCase().slice(0, 22), width / 2, height * 0.48);
+    }
   }
 
   const tex = new T.CanvasTexture(canvas);
@@ -90,5 +93,43 @@ export function buildDynamicStoreSignage({ storeSettings = null, rackAssignments
     }
   }
 
+  return group;
+}
+
+/**
+ * Generates lightweight cached price label plaques for stocked shelf levels.
+ */
+export function buildShelfPriceLabels(priceLabelRecords = []) {
+  const group = new T.Group();
+  group.name = "MarketLane_DynamicPriceLabels";
+  if (!priceLabelRecords.length || typeof document === "undefined") return group;
+
+  const geo = new T.PlaneGeometry(0.11, 0.032);
+  const matCache = new Map();
+  const fwd = new T.Vector3();
+
+  for (const rec of priceLabelRecords) {
+    const key = `${rec.id}|${rec.price}|${rec.currency || ""}`;
+    let mat = matCache.get(key);
+    if (!mat) {
+      const priceText = money(rec.price ?? 0, rec.currency);
+      const tex = createTextSignTexture(priceText, rec.name || "", {
+        bg: "#f8f6ef",
+        fg: "#14181f",
+        accent: "#b93822",
+        width: 256,
+        height: 80,
+      });
+      if (!tex) continue;
+      mat = new T.MeshBasicMaterial({ map: tex });
+      matCache.set(key, mat);
+    }
+    const label = new T.Mesh(geo, mat);
+    fwd.set(0, 0, 1).applyQuaternion(rec.quat).normalize();
+    label.position.copy(rec.pos).addScaledVector(fwd, 0.065);
+    label.position.y -= 0.018;
+    label.quaternion.copy(rec.quat);
+    group.add(label);
+  }
   return group;
 }

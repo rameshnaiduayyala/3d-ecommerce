@@ -9,7 +9,7 @@ import {
   createSharedProductBoxGeometry,
 } from "./productBox.js";
 import { allocateRacksToCategories } from "./storeLayoutAllocator.js";
-import { buildDynamicStoreSignage } from "./dynamicSignage.js";
+import { buildDynamicStoreSignage, buildShelfPriceLabels } from "./dynamicSignage.js";
 import {
   computeStockingGrid,
   createShelfPlacementDebugOverlay,
@@ -456,6 +456,22 @@ export async function loadBlenderStore({
     }
   }
   fixtureStats.fixtureChunks = fixtureChunkList.length;
+
+  const rackAllocation = Array.isArray(categoryTree) && categoryTree.length > 0
+    ? allocateRacksToCategories(categoryTree, layoutData.objects)
+    : null;
+  if (rackAllocation?.rackAssignments?.size) {
+    const remappedSlots = Object.create(null);
+    for (const [origDeptId, slots] of Object.entries(deptSlots)) {
+      for (const s of slots) {
+        const assigned = rackAllocation.rackAssignments.get(s.rackId);
+        const targetDeptId = assigned ? assigned.departmentId : origDeptId;
+        (remappedSlots[targetDeptId] ??= []).push({ ...s, departmentId: targetDeptId });
+      }
+    }
+    for (const k of Object.keys(deptSlots)) delete deptSlots[k];
+    Object.assign(deptSlots, remappedSlots);
+  }
 
   // 3. Populate Products via Spatially Chunked InstancedMesh (5m x 5m chunks, LOD0/LOD1/LOD2) + Raycast Proxies
   report(78, "Populating spatially chunked instanced products...");
@@ -972,7 +988,7 @@ export async function loadBlenderStore({
   const getProductDensity = () => currentProductDensity;
 
   const activeDepts = (catalog.departments || []).filter((dept) => {
-    const mDeptId = DEPT_MAP[dept.id] || dept.id.toUpperCase();
+    const mDeptId = deptSlots[dept.id]?.length ? dept.id : (DEPT_MAP[dept.id] || dept.id.toUpperCase());
     return (!departmentsFilter || departmentsFilter.includes(mDeptId)) && (deptSlots[mDeptId]?.length || 0) > 0 && (dept.products?.length || 0) > 0;
   });
 
@@ -985,7 +1001,7 @@ export async function loadBlenderStore({
     const dummy = new T.Object3D();
 
     for (const dept of activeDepts) {
-      const mDeptId = DEPT_MAP[dept.id] || dept.id.toUpperCase();
+      const mDeptId = deptSlots[dept.id]?.length ? dept.id : (DEPT_MAP[dept.id] || dept.id.toUpperCase());
       const slots = deptSlots[mDeptId] || [];
 
       // Group slots by rackId + side (Front/Back) + shelf level so each shelf level stocks coherent products
@@ -1137,18 +1153,24 @@ export async function loadBlenderStore({
           const isDisplayFixture =
             candidates[0]?.fixtureProfile === "produce-bin" ||
             candidates[0]?.fixtureProfile === "refrigerated-glass";
+          const isApiStore = Array.isArray(categoryTree) && categoryTree.length > 0;
+          const maxFacingsForProduct = isApiStore
+            ? Math.min(2, preset.defaultFacings)
+            : preset.defaultFacings;
           const eligible = candidates.filter((c) => {
             if (isDisplayFixture) {
               if (!preset.allowExtraDepth && !c.isFrontRow) return false;
               return c.isPhysicalByProfile;
             }
             if (!c.isFrontRow) return false;
-            return c.facingIndex < preset.defaultFacings;
+            return c.facingIndex < maxFacingsForProduct;
           });
           const pool = eligible.length ? eligible : [candidates[0]];
-          const shelfCap = isDisplayFixture && preset.allowExtraDepth
-            ? Math.min(pool.length, Math.max(preset.maxPerShelfLevel, 6))
-            : Math.min(pool.length, preset.maxPerShelfLevel);
+          const shelfCap = isApiStore
+            ? Math.min(pool.length, 2)
+            : isDisplayFixture && preset.allowExtraDepth
+              ? Math.min(pool.length, Math.max(preset.maxPerShelfLevel, 6))
+              : Math.min(pool.length, preset.maxPerShelfLevel);
           const picked = sampleEvenly(pool, shelfCap);
           entryShelves.push({ shelfKey, isDisplayFixture, picked });
           totalSelectedBeforeBudget += picked.length;
@@ -1164,6 +1186,9 @@ export async function loadBlenderStore({
       // Bucket ALL chosen products into 5m x 5m spatial chunks (1 InstancedMesh draw call per chunk!)
       const chunkBuckets = new Map();
       const cs = SPATIAL_CHUNK_CONFIG.chunkSize;
+
+      const priceLabelRecords = [];
+      const seenPriceLabels = new Set();
 
       for (const item of shelfSelections) {
         const { entry } = item;
@@ -1196,6 +1221,18 @@ export async function loadBlenderStore({
           const cKey = `${cx},${cz}`;
           if (!chunkBuckets.has(cKey)) chunkBuckets.set(cKey, { cx, cz, items: [] });
           chunkBuckets.get(cKey).items.push(c);
+
+          const labelKey = `${c.slot.rackId}_${c.shelfKey}_${prod.id}`;
+          if (!seenPriceLabels.has(labelKey)) {
+            seenPriceLabels.add(labelKey);
+            priceLabelRecords.push({
+              productId: prod.id,
+              price: prod.price,
+              currency: prod.currency || storeSettings?.defaultCurrency || "USD",
+              pos: c.pos,
+              quat: c.quat,
+            });
+          }
         }
       }
 
@@ -1320,6 +1357,12 @@ export async function loadBlenderStore({
           chunk.boundingBox.getBoundingSphere(chunk.boundingSphere);
         }
       }
+
+      const prevLabels = set.getObjectByName("DynamicShelfPriceLabels");
+      if (prevLabels) set.remove(prevLabels);
+      if (priceLabelRecords.length) {
+        set.add(buildShelfPriceLabels(priceLabelRecords));
+      }
     }
 
     populateProductsForDensity(currentProductDensity);
@@ -1332,9 +1375,6 @@ export async function loadBlenderStore({
     };
   }
 
-  const rackAllocation = Array.isArray(categoryTree) && categoryTree.length > 0
-    ? allocateRacksToCategories(categoryTree, layoutData.objects)
-    : null;
   if (storeSettings?.storeName || rackAllocation?.rackAssignments?.size) {
     const dynamicSignage = buildDynamicStoreSignage({
       storeSettings,

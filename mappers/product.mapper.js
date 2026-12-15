@@ -132,6 +132,7 @@ export function mapProduct(raw = {}, options = {}) {
     name: raw.name ?? "",
     slug: raw.slug ?? "",
     sku: raw.sku ?? "",
+    description: raw.description ?? "",
     type: raw.type ?? "SIMPLE",
     images: sortedImages,
     primaryImage: sortedImages[0]?.url ?? null,

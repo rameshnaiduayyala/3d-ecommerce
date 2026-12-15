@@ -191,6 +191,7 @@ export function createAssetManager({ dracoPath = null } = {}) {
   const fallbacks = new Map();
   const gltfLoader = new GLTFLoader();
   const texLoader = new T.TextureLoader();
+  texLoader.setCrossOrigin("anonymous");
   let draco = null;
   let dracoReady = Promise.resolve();
   if (dracoPath) {
@@ -297,8 +298,9 @@ export function createAssetManager({ dracoPath = null } = {}) {
     if (loadedDepartments.has(departmentId)) return;
     loadedDepartments.add(departmentId);
     for (const p of products) {
-      if (p?.id) {
-        loadTexture(`/assets/textures/products/${p.id}.png`, {
+      const url = p?.primaryImage || p?.image || (p?.id ? `/assets/textures/products/${p.id}.png` : null);
+      if (url) {
+        loadTexture(url, {
           colorSpace: T.SRGBColorSpace,
           flipY: true,
         });

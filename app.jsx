@@ -6,6 +6,80 @@ import { StoreExperience } from "./StoreExperience.jsx";
 
 const sharedCatalogStore = createCatalogStore();
 
+function collectFetchableCategoryIds(tree = []) {
+  const ids = [];
+  for (const root of tree) {
+    if (!root || root.isActive === false) continue;
+    const activeChildren = (root.children || []).filter((c) => c && c.isActive !== false);
+    if (activeChildren.length === 0 || (root.directCount ?? 0) > 0) {
+      if ((root.count ?? 0) > 0 || (root.directCount ?? 0) > 0) ids.push(root.id);
+    }
+    for (const ch of activeChildren) {
+      if ((ch.count ?? 0) > 0) ids.push(ch.id);
+    }
+  }
+  return [...new Set(ids)];
+}
+
+function buildApiCatalog(categoryTree = [], productsByCat = new Map(), fallbackCurrency = "USD") {
+  const activeRoots = categoryTree.filter((r) => r && r.isActive !== false);
+  const departments = [];
+  const allProducts = [];
+  const seenProdIds = new Set();
+
+  for (const root of activeRoots) {
+    const deptProducts = [];
+    const catIds = [root.id, ...(root.children || []).filter((c) => c && c.isActive !== false).map((c) => c.id)];
+    for (const cid of catIds) {
+      const entry = productsByCat.get(cid);
+      for (const p of entry?.items || []) {
+        if (seenProdIds.has(p.id)) continue;
+        seenProdIds.add(p.id);
+        const normalized = {
+          id: p.id,
+          name: p.name,
+          slug: p.slug,
+          sku: p.sku,
+          description: p.description || "",
+          type: p.type || "SIMPLE",
+          departmentId: root.id,
+          categoryId: p.categoryId || cid,
+          price: p.availability?.price ?? p.basePrice ?? 0,
+          currency: p.availability?.currency ?? fallbackCurrency,
+          stock: p.availability?.stock ?? 0,
+          inStock: p.availability?.inStock ?? true,
+          country: p.availability?.country ?? null,
+          countryId: p.availability?.countryId ?? null,
+          countries: p.countries || [],
+          availability: p.availability || null,
+          unit: p.variants?.[0]?.name || "",
+          color: "#e8e4da",
+          images: p.images || [],
+          image: p.primaryImage || null,
+          primaryImage: p.primaryImage || null,
+          variants: p.variants || [],
+          barcode: p.sku || p.id,
+          dims: [0.14, 0.18, 0.08],
+        };
+        deptProducts.push(normalized);
+        allProducts.push(normalized);
+      }
+    }
+    departments.push({
+      id: root.id,
+      name: root.name,
+      slug: root.slug,
+      products: deptProducts,
+    });
+  }
+
+  return {
+    products: allProducts,
+    departments,
+    byId: new Map(allProducts.map((p) => [p.id, p])),
+  };
+}
+
 function CatalogStore({ url }) {
   const [catalog, setCatalog] = useState(null),
     [storeSettings, setStoreSettings] = useState(null),
@@ -21,15 +95,36 @@ function CatalogStore({ url }) {
       sharedCatalogStore.loadStore({ signal: controller.signal }).catch(() => null),
       sharedCatalogStore.loadCategories({ signal: controller.signal }).catch(() => []),
     ])
-      .then(([data, settings, tree]) => {
+      .then(async ([localCatalog, settings, tree]) => {
         if (controller.signal.aborted) return;
         if (settings?.defaultCurrency) setDefaultCurrency(settings.defaultCurrency);
         if (settings?.storeName && typeof document !== "undefined") {
           document.title = settings.storeName;
         }
         setStoreSettings(settings);
-        setCategoryTree(Array.isArray(tree) ? tree : []);
-        setCatalog(data);
+        const safeTree = Array.isArray(tree) ? tree : [];
+        setCategoryTree(safeTree);
+
+        // Load real VanomShop products by categoryId when category tree is available
+        let finalCatalog = localCatalog;
+        if (safeTree.length > 0 && !settings?.isMaintenanceMode) {
+          const catIds = collectFetchableCategoryIds(safeTree);
+          await Promise.all(
+            catIds.map((categoryId) =>
+              sharedCatalogStore.loadCategoryProducts({ categoryId, limit: 20, signal: controller.signal }).catch(() => null),
+            ),
+          );
+          if (controller.signal.aborted) return;
+          const apiCatalog = buildApiCatalog(
+            safeTree,
+            sharedCatalogStore.getState().productsByCategory,
+            settings?.defaultCurrency || "USD",
+          );
+          if (apiCatalog.products.length > 0) {
+            finalCatalog = apiCatalog;
+          }
+        }
+        setCatalog(finalCatalog);
       })
       .catch((e) => {
         if (!controller.signal.aborted) setError(e.message);

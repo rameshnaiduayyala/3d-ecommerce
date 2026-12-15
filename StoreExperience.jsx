@@ -10,6 +10,15 @@ import { ProductInspector } from "./components/ProductInspector.jsx";
 
 import { money } from "./catalog.js";
 import { createMarket } from "./market.js";
+import {
+  addCartItem,
+  expandCartToProductIds,
+  isVariableProduct,
+  normalizeCartItems,
+  removeCartItem,
+  resolveProductOffer,
+  updateCartItemQuantity,
+} from "./services/cart.service.js";
 import "./style.css";
 
 const QUALITY_CYCLE = ["auto", "balanced", "ultra", "high", "medium", "low"];
@@ -35,14 +44,30 @@ function ShoppingSession({ catalog, storeSettings = null, categoryTree = [] }) {
     world = useRef(null),
     shell = useRef(null),
     timer = useRef(null);
-  const [basket, setBasket] = useState(()=>{try{return (readPending()?.items||JSON.parse(sessionStorage.getItem("market.trolley")||"[]")).filter(id=>catalog.byId.has(id))}catch{return []}}),
+  const defaultCurrency = storeSettings?.defaultCurrency || "USD";
+  const [basket, setBasket] = useState(() => {
+    try {
+      const pending = readPending();
+      const raw = pending?.cartItems || pending?.items || JSON.parse(sessionStorage.getItem("market.trolley") || "[]");
+      return normalizeCartItems(raw, catalog.byId);
+    } catch {
+      return [];
+    }
+  }),
     [location, setLocation] = useState("Store entrance"),
     [focused, setFocus] = useState(null),
     [busy, setBusy] = useState(false),
     [captured, setCaptured] = useState(false),
     [images, setImages] = useState({}),
     [panel, setPanel] = useState(""),
-    [inspectedId, setInspectedId] = useState(null),
+    [inspectedId, setInspectedId] = useState(() => {
+      try {
+        const savedId = sessionStorage.getItem("market.inspectedProductId");
+        return savedId && catalog.byId.has(savedId) ? savedId : null;
+      } catch {
+        return null;
+      }
+    }),
     [checkoutMode,setCheckoutMode]=useState(readPending()?"quick":""),
     [cameraMode, setCameraMode] = useState("fpp"),
     [trolleyAttached, setTrolleyAttached] = useState(true),
@@ -68,6 +93,12 @@ function ShoppingSession({ catalog, storeSettings = null, categoryTree = [] }) {
       error: "",
     });
 
+  useEffect(() => {
+    try {
+      if (inspectedId) sessionStorage.setItem("market.inspectedProductId", inspectedId);
+      else sessionStorage.removeItem("market.inspectedProductId");
+    } catch {}
+  }, [inspectedId]);
   useEffect(()=>{sessionStorage.setItem("market.trolley",JSON.stringify(basket))},[basket]);
   function beginCheckout(mode){setPanel("");world.current?.pause(true);setCheckoutMode(mode)}
   function say(s) {
@@ -95,7 +126,7 @@ function ShoppingSession({ catalog, storeSettings = null, categoryTree = [] }) {
         host.current,
         {
           initialQuality: quality,
-          initialBasket:basket,
+          initialBasket: expandCartToProductIds(basket),
           storeSettings,
           categoryTree,
           onCapture: setCaptured,
@@ -119,8 +150,24 @@ function ShoppingSession({ catalog, storeSettings = null, categoryTree = [] }) {
           },
           say,
           onCollect: (id) => {
-            setBasket((b) => [...b, id]);
-            say("Added to your trolley");
+            const prod = catalog.byId.get(id);
+            if (!prod) return;
+            if (isVariableProduct(prod)) {
+              world.current?.remove?.(id);
+              say("Select a variant before adding to your trolley");
+              inspectProduct(id);
+              return;
+            }
+            setBasket((b) => {
+              const res = addCartItem(b, { product: prod, quantity: 1, defaultCurrency });
+              if (!res.ok) {
+                world.current?.remove?.(id);
+                say(res.error);
+                return b;
+              }
+              say("Added to your trolley");
+              return res.items;
+            });
           },
         },
         catalog,
@@ -227,10 +274,17 @@ function ShoppingSession({ catalog, storeSettings = null, categoryTree = [] }) {
     return () => window.removeEventListener("keydown", shortcut);
   }, [panel,checkoutMode]);
 
-  const total = basket.reduce(
-      (s, id) => s + goods.find((p) => p.id === id).price,
-      0,
-    ),
+  const total = basket.reduce((s, item) => {
+      const p = catalog.byId.get(item.productId);
+      if (!p) return s;
+      const offer = resolveProductOffer(p, {
+        variantId: item.variantId,
+        countryId: item.countryId,
+        defaultCurrency,
+      });
+      return s + offer.price * (item.quantity || 1);
+    }, 0),
+    totalBasketCount = basket.reduce((s, item) => s + (item.quantity || 1), 0),
     product = goods.find((p) => p.id === focused),
     inspectedProduct = goods.find((p) => p.id === inspectedId),
     inspectedDept = inspectedProduct
@@ -471,7 +525,7 @@ function ShoppingSession({ catalog, storeSettings = null, categoryTree = [] }) {
         </div>
       )}
       {!checkoutMode && <StoreHUD
-        count={basket.length}
+        count={totalBasketCount}
         {...{
           total,
           open,
@@ -565,14 +619,39 @@ function ShoppingSession({ catalog, storeSettings = null, categoryTree = [] }) {
           )}
           {panel === "trolley" && (
             <Trolley
-              {...{ goods, basket, images, busy }}
-              remove={(id) => {
-                world.current.remove(id);
-                setBasket((b) => {
-                  const next = [...b];
-                  next.splice(next.indexOf(id), 1);
-                  return next;
+              catalogById={catalog.byId}
+              basket={basket}
+              images={images}
+              busy={busy}
+              defaultCurrency={defaultCurrency}
+              remove={(line) => {
+                world.current?.remove?.(line.productId);
+                setBasket((b) =>
+                  removeCartItem(b, {
+                    productId: line.productId,
+                    variantId: line.variantId,
+                    countryId: line.countryId,
+                    quantity: 1,
+                  }),
+                );
+              }}
+              updateQuantity={(line, nextQty) => {
+                const prod = catalog.byId.get(line.productId);
+                if (!prod) return;
+                const diff = nextQty - line.quantity;
+                const res = updateCartItemQuantity(basket, {
+                  product: prod,
+                  variantId: line.variantId,
+                  countryId: line.countryId,
+                  quantity: nextQty,
+                  defaultCurrency,
                 });
+                if (!res.ok) {
+                  say(res.error);
+                  return;
+                }
+                if (diff > 0) world.current?.addTrolleyUnits?.(line.productId, diff);
+                setBasket(res.items);
               }}
               checkout={()=>beginCheckout("quick")}
               counterCheckout={()=>beginCheckout("counter")}
@@ -582,20 +661,39 @@ function ShoppingSession({ catalog, storeSettings = null, categoryTree = [] }) {
             <ProductInspector
               product={inspectedProduct}
               department={inspectedDept}
+              cartItems={basket}
+              storeSettings={storeSettings}
               busy={busy}
-              inBasketCount={basket.filter((id) => id === inspectedId).length}
-              onAdd={(id) => {
+              onAdd={({ productId, variantId, countryId, quantity }) => {
+                const prod = catalog.byId.get(productId);
+                const res = addCartItem(basket, {
+                  product: prod,
+                  variantId,
+                  countryId,
+                  quantity,
+                  defaultCurrency,
+                });
+                if (!res.ok) {
+                  say(res.error);
+                  return;
+                }
+                setBasket(res.items);
+                world.current?.addTrolleyUnits?.(productId, quantity);
+                say(`Added ${quantity} to your trolley`);
                 open("");
-                world.current.collect(id);
               }}
-              onReturn={(id) => {
-                if (basket.includes(id)) {
-                  world.current.remove(id);
-                  setBasket((b) => {
-                    const next = [...b];
-                    next.splice(next.indexOf(id), 1);
-                    return next;
-                  });
+              onReturn={({ productId, variantId, countryId }) => {
+                const hasItem = basket.some(
+                  (it) =>
+                    it.productId === productId &&
+                    (variantId == null || it.variantId === variantId) &&
+                    (countryId == null || it.countryId === countryId),
+                );
+                if (hasItem) {
+                  world.current?.remove?.(productId);
+                  setBasket((b) =>
+                    removeCartItem(b, { productId, variantId, countryId, quantity: 1 }),
+                  );
                   say("Returned to shelf");
                 }
                 open("");

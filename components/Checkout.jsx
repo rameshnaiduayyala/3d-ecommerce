@@ -1,7 +1,8 @@
 import React,{useEffect,useReducer,useRef,useState} from 'react';
 import {Dialog} from './Dialog.jsx';
 import {checkoutReducer} from './checkoutState.js';
-import {checkoutRequest,pendingKey,readPending} from '../scene/checkoutApi.js';
+import { createCartCheckoutService, expandCartToProductIds } from "../services/cart.service.js";
+import { pendingKey, readPending } from "../scene/checkoutApi.js";
 import {money} from '../catalog.js';
 
 function amount(q,cents){return new Intl.NumberFormat('en-US',{style:'currency',currency:q.currency}).format(cents/100)}
@@ -12,8 +13,9 @@ function downloadReceipt(r){
  const text=['Market Lane',r.orderId,r.createdAt,...r.lines.map(l=>l.quantity+' × '+l.name+'  '+amount(r,l.amount)), 'Subtotal '+amount(r,r.subtotal),'Discount '+amount(r,r.discount),'Tax '+amount(r,r.tax),'Total '+amount(r,r.total),r.paymentMethod.toUpperCase()+' · '+r.paymentStatus,Object.values(r.address).join(', ')].join('\n');
  const url=URL.createObjectURL(new Blob([text],{type:'text/plain'}));const a=document.createElement('a');a.href=url;a.download='market-lane-'+r.orderId+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
+const cartCheckoutService = createCartCheckoutService();
 export function Checkout({mode,basket,world,onClose,onSuccess}){
- const saved=useRef(readPending()),ids=useRef([...basket]),inFlight=useRef(false),finished=useRef(false);
+ const saved=useRef(readPending()),cartItemsRef=useRef([...basket]),ids=useRef(expandCartToProductIds(basket)),inFlight=useRef(false),finished=useRef(false);
  const [s,send]=useReducer(checkoutReducer,{phase:saved.current?'pending':mode==='counter'?'lanes':'details',error:'',count:0});
  const [address,setAddress]=useState(saved.current?.deliveryAddress||{name:'',street:'',city:'',postalCode:'',country:''}),[promo,setPromo]=useState(saved.current?.promoCode||''),[method,setMethod]=useState('cod'),[working,setWorking]=useState(false);
  const go=(phase,data)=>send({phase,data}),error=e=>send({type:'error',message:e.message||'Request failed. Please retry.'});
@@ -25,8 +27,8 @@ export function Checkout({mode,basket,world,onClose,onSuccess}){
     world.current.pause(false);go('walking');
    }catch(e){error(e)}
  }
- function payload(){return {items:ids.current,promoCode:promo,deliveryAddress:address}}
- async function validate(e){e.preventDefault();await run(async()=>{go('validating');try{const q=await checkoutRequest('validate',payload());setMethod(q.methods[0]);go('review',{q})}catch(e){go('details');throw e}})}
+ function payload(){return {items:ids.current,cartItems:cartItemsRef.current,promoCode:promo,deliveryAddress:address}}
+ async function validate(e){e.preventDefault();await run(async()=>{go('validating');try{const q=await cartCheckoutService.validateOrder(payload());setMethod(q.methods[0]);go('review',{q})}catch(e){go('details');throw e}})}
  function handleResult(result){
    if(result.receipt?.orderId && Array.isArray(result.receipt.lines)){
      if(finished.current)return;finished.current=true;world.current?.endLane();onSuccess();sessionStorage.removeItem(pendingKey);saved.current=null;go('receipt',{receipt:result.receipt});return
@@ -41,15 +43,15 @@ export function Checkout({mode,basket,world,onClose,onSuccess}){
    go('submitting');
    const request={...payload(),paymentMethod:method,quoteKey:JSON.stringify(s.q),attemptId:crypto.randomUUID()};
    sessionStorage.setItem(pendingKey,JSON.stringify(request));saved.current=request;
-   try{handleResult(await checkoutRequest('orders',request))}
+   try{handleResult(await cartCheckoutService.submitOrder(request))}
    catch(e){if(e.status===400){sessionStorage.removeItem(pendingKey);saved.current=null;go('review')}else go('pending');throw e}
  })
  }
  async function check(action='status'){
  if(!saved.current)return;
- await run(async()=>{try{handleResult(await checkoutRequest(action,{attemptId:saved.current.attemptId}))}catch(e){
+ await run(async()=>{try{handleResult(await cartCheckoutService.checkStatus(action,saved.current.attemptId))}catch(e){
  if(e.status===404 && action==='cancel'){handleResult({cancelled:true});return}
- if(e.status===404 && action==='status'){handleResult(await checkoutRequest('orders',saved.current));return}
+ if(e.status===404 && action==='status'){handleResult(await cartCheckoutService.submitOrder(saved.current));return}
  throw e
  }})
  }

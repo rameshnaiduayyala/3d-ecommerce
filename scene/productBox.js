@@ -2,11 +2,23 @@ import * as T from "three";
 
 export const PRODUCT_BOX_TRIANGLES = 12;
 
+const imagePromiseCache = new Map();
+
 /**
- * Returns the authorized product image URL for a catalog SKU.
+ * Returns the authorized product image URL for a catalog SKU (supports API primaryImage or local asset).
  */
-export function getProductImageUrl(productId) {
-  return `/assets/textures/products/${productId}.png`;
+export function getProductImageUrl(productOrId) {
+  if (productOrId && typeof productOrId === "object") {
+    if (typeof productOrId.primaryImage === "string" && productOrId.primaryImage.trim()) {
+      return productOrId.primaryImage.trim();
+    }
+    if (typeof productOrId.image === "string" && productOrId.image.trim()) {
+      return productOrId.image.trim();
+    }
+    const id = productOrId.id;
+    return id ? `/assets/textures/products/${id}.png` : "";
+  }
+  return productOrId ? `/assets/textures/products/${productOrId}.png` : "";
 }
 
 /**
@@ -110,24 +122,34 @@ export function createInstancedProductBoxMaterial(atlasTexture) {
 }
 
 /**
- * Loads an HTMLImageElement safely; returns null in headless/Node environments.
+ * Loads an HTMLImageElement safely with CORS and caching; returns null in headless/Node environments.
  */
 function loadHtmlImage(url) {
-  if (typeof Image === "undefined") return Promise.resolve(null);
-  return new Promise((resolve) => {
+  if (typeof Image === "undefined" || !url) return Promise.resolve(null);
+  if (imagePromiseCache.has(url)) return imagePromiseCache.get(url);
+  const p = new Promise((resolve) => {
     const img = new Image();
     img.crossOrigin = "anonymous";
-    img.onload = () => resolve(img);
-    img.onerror = () => resolve(null);
+    const timer = setTimeout(() => resolve(null), 8000);
+    img.onload = () => {
+      clearTimeout(timer);
+      resolve(img);
+    };
+    img.onerror = () => {
+      clearTimeout(timer);
+      resolve(null);
+    };
     img.src = url;
   });
+  imagePromiseCache.set(url, p);
+  return p;
 }
 
 /**
- * Softens a hex color slightly for clean packaging side faces.
+ * Softens a hex color slightly for clean neutral packaging side faces.
  */
 export function toPackagingSideColor(hex) {
-  const c = new T.Color(hex || "#e2ded5");
+  const c = new T.Color(hex || "#e8e4da");
   return [c.r, c.g, c.b];
 }
 
@@ -149,7 +171,7 @@ export async function buildProductTextureAtlas(products = []) {
   const sideColorById = new Map();
 
   const images = await Promise.all(
-    products.map((p) => loadHtmlImage(getProductImageUrl(p.id))),
+    products.map((p) => loadHtmlImage(getProductImageUrl(p))),
   );
 
   let canvas = null;
@@ -201,8 +223,16 @@ export async function buildProductTextureAtlas(products = []) {
         ctx.drawImage(img, drawX, drawY, drawW, drawH);
       }
     } else if (ctx) {
-      ctx.fillStyle = p.color || "#d8d4ca";
+      // Missing-image fallback card with product name
+      ctx.fillStyle = p.color || "#e4e0d6";
       ctx.fillRect(cellX + pad, cellY + pad, inner, inner);
+      ctx.fillStyle = "#2b3036";
+      ctx.font = "600 22px system-ui, -apple-system, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      if (typeof ctx.fillText === "function") {
+        ctx.fillText(String(p.name || p.id || "Product").slice(0, 16), cellX + cellSize * 0.5, cellY + cellSize * 0.5);
+      }
     }
 
     // Canvas Y=0 is top; Three.js Texture (flipY=true) has V=1 at top

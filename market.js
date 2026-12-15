@@ -64,7 +64,7 @@ export function createMarket(host, ui, catalog) {
 
   const imgs = Object.create(null);
   for (const p of goods) {
-    imgs[p.id] = p.image || getProductImageUrl(p.id);
+    imgs[p.id] = getProductImageUrl(p);
   }
   ui.setImages({ ...imgs });
 
@@ -124,7 +124,7 @@ export function createMarket(host, ui, catalog) {
     const holder = new T.Group();
     holder.position.copy(pos);
     scene.add(holder);
-    const tex = assets.loadTexture(getProductImageUrl(id), {
+    const tex = assets.loadTexture(getProductImageUrl(product || id), {
       colorSpace: T.SRGBColorSpace,
       flipY: true,
     });
@@ -1175,6 +1175,19 @@ export function createMarket(host, ui, catalog) {
       const i = physical.findIndex((p) => p.id === id);
       if (i >= 0) physical.splice(i, 1)[0].mesh.removeFromParent();
       restoreStock(id);
+    },
+    addTrolleyUnits(id, count = 1) {
+      for (let n = 0; n < count; n++) {
+        if (inventory[id]?.length) takeStock(id);
+        const mesh = spawnPickupMesh(id, v(0, 0, 0));
+        cart.add(mesh);
+        mesh.position.set(
+          (physical.length % 2 - 0.5) * 0.22,
+          0.48 + Math.floor(physical.length / 6) * 0.12,
+          0.42 + ((Math.floor(physical.length / 2) % 3) - 1) * 0.13,
+        );
+        physical.push({ id, mesh });
+      }
     },
     clear() {
       basketCleared=true;
