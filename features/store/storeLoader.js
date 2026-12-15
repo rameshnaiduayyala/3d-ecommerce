@@ -922,6 +922,8 @@ export async function loadBlenderStore({
 
   let currentProductDensity = normalizeProductDensity(productDensity);
   const preparedProducts = [];
+  const mountedPromoIds = new Set();
+  const promoDisplays = [];
   let setProductDensity = () => currentProductDensity;
   const getProductDensity = () => currentProductDensity;
 
@@ -1059,9 +1061,6 @@ export async function loadBlenderStore({
         });
       }
     }
-
-    const mountedPromoIds = new Set();
-    const promoDisplays = [];
 
     // Shared helper to load and dynamically populate promotional displays (Featured / Trending / Best Sellers / New / Offers)
     async function mountPromotionalDisplay({
