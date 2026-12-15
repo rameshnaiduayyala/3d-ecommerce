@@ -37,37 +37,46 @@ export function createCheckoutMonitorManager({
 
   const screenTex = createCheckoutScreenTexture({ width: 768, height: 512 });
 
-  const root = new T.Group();
-  root.name = "Checkout_BillingMonitor";
-  root.position.set(counterPos.x + 0.55, 1.22, counterPos.z + 0.35);
-  root.rotation.y = -0.35;
-  set?.add?.(root);
-
-  const standMat = new T.MeshStandardMaterial({
-    color: "#1b2028",
-    roughness: 0.42,
-    metalness: 0.65,
-  });
-
-  const poleMesh = new T.Mesh(new T.CylinderGeometry(0.025, 0.032, 0.34, 8), standMat);
-  poleMesh.position.y = -0.17;
-  root.add(poleMesh);
-
-  const bezelMesh = new T.Mesh(new T.BoxGeometry(0.76, 0.52, 0.035), standMat);
-  bezelMesh.position.y = 0.12;
-  root.add(bezelMesh);
-
-  const standbyColor = new T.Color("#505862");
+  const standbyColor = new T.Color("#000000");
   const activeColor = new T.Color("#ffffff");
   const screenMat = new T.MeshBasicMaterial({
     color: standbyColor.clone(),
     map: screenTex.texture || null,
   });
 
-  const screenMesh = new T.Mesh(new T.PlaneGeometry(0.7, 0.46), screenMat);
-  screenMesh.name = "Checkout_BillingMonitor_Screen";
-  screenMesh.position.set(0, 0.12, 0.02);
-  root.add(screenMesh);
+  const embeddedScreen = primaryCheckout.station?.getObjectByName?.("Checkout_Monitor_Screen") || null;
+  let root = null;
+  let screenMesh = null;
+
+  if (embeddedScreen && embeddedScreen.isMesh) {
+    embeddedScreen.material = screenMat;
+    screenMesh = embeddedScreen;
+  } else {
+    root = new T.Group();
+    root.name = "Checkout_BillingMonitor";
+    root.position.set(counterPos.x + 0.55, 1.22, counterPos.z + 0.35);
+    root.rotation.y = -0.35;
+    set?.add?.(root);
+
+    const standMat = new T.MeshStandardMaterial({
+      color: "#1b2028",
+      roughness: 0.42,
+      metalness: 0.65,
+    });
+
+    const poleMesh = new T.Mesh(new T.CylinderGeometry(0.025, 0.032, 0.34, 8), standMat);
+    poleMesh.position.y = -0.17;
+    root.add(poleMesh);
+
+    const bezelMesh = new T.Mesh(new T.BoxGeometry(0.76, 0.52, 0.035), standMat);
+    bezelMesh.position.y = 0.12;
+    root.add(bezelMesh);
+
+    screenMesh = new T.Mesh(new T.PlaneGeometry(0.7, 0.46), screenMat);
+    screenMesh.name = "Checkout_BillingMonitor_Screen";
+    screenMesh.position.set(0, 0.12, 0.02);
+    root.add(screenMesh);
+  }
 
   let brightness = 0;
 
@@ -123,8 +132,12 @@ export function createCheckoutMonitorManager({
 
   function dispose() {
     screenTex.dispose();
-    disposeObject3D(root);
-    root.removeFromParent();
+    if (root) {
+      disposeObject3D(root);
+      root.removeFromParent();
+    } else {
+      screenMat.dispose();
+    }
   }
 
   return {
