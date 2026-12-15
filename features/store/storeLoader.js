@@ -11,6 +11,7 @@ import {
 import { allocateRacksToCategories } from "./storeLayoutAllocator.js";
 import { buildDynamicStoreSignage, buildShelfPriceLabels } from "./dynamicSignage.js";
 import { createDigitalDisplayBoards } from "./digitalDisplays.js";
+import { createStoreSurroundings } from "./surroundings.js";
 import {
   computeStockingGrid,
   PRODUCT_DENSITY_PRESETS,
@@ -149,6 +150,8 @@ export async function loadBlenderStore({
   if (rig) {
     rig.position.set(playerSpawnPos.x, 0, playerSpawnPos.z);
   }
+
+  if (isExpressStore) set.add(createStoreSurroundings({ entrance: entrancePos }));
 
   const doorOpenDelta = isExpressStore ? 1.15 : 1.35;
   let doorOpenAmount = 0;
