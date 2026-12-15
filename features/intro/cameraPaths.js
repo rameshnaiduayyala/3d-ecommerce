@@ -1,11 +1,12 @@
 import * as T from "three";
 
 export const INTRO_SCENES = [
-  { start: 0.0, end: 0.16, title: "Our Store" },
-  { start: 0.16, end: 0.48, title: "Surrounding Environment" },
-  { start: 0.48, end: 0.64, title: "Store Entrance" },
-  { start: 0.64, end: 0.88, title: "Store Interior" },
-  { start: 0.88, end: 1.01, title: "Start Shopping" },
+  { start: 0.0, end: 0.15, title: "Our Store" },
+  { start: 0.15, end: 0.35, title: "Reverse Reveal" },
+  { start: 0.35, end: 0.50, title: "Surrounding Environment" },
+  { start: 0.50, end: 0.65, title: "Store Entrance" },
+  { start: 0.65, end: 0.85, title: "Store Interior" },
+  { start: 0.85, end: 1.01, title: "Start Shopping" },
 ];
 
 export function getIntroSceneTitle(u) {

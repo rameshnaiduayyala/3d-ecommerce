@@ -121,6 +121,7 @@ export function createEngine(host, ui, catalog) {
     doorController,
     getReducedMotion: () => reducedMotionEnabled,
     onStateChange: (st) => ui.onIntroChange?.(st),
+    onExposureUpdate: (exp) => lighting?.setDebugParams?.({ exposure: exp }),
   });
 
   function skipIntro() {

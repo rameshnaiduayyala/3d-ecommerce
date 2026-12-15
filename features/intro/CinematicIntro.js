@@ -19,7 +19,8 @@ export function createCinematicIntro({
   doorController = null,
   getReducedMotion = null,
   onStateChange = null,
-  durationSec = 17.5,
+  onExposureUpdate = null,
+  durationSec = 20.0,
 } = {}) {
   let hasPlayed = false;
   let active = false;
@@ -37,6 +38,7 @@ export function createCinematicIntro({
     active = false;
     lastSceneTitle = "";
     hasPlayed = true;
+    onExposureUpdate?.(1.0);
     onStateChange?.({ active: false, progress: 1, sceneTitle: "" });
   }
 
@@ -97,9 +99,15 @@ export function createCinematicIntro({
     _lookHelper.lookAt(_look);
     cam.quaternion.slerp(_lookHelper.quaternion, Math.min(1, dt * 6 + 0.18));
 
-    // Open automatic sliding entrance doors before and while entering in Step 5-6
-    if (rawU >= 0.45 && rawU <= 0.72) {
+    // Open automatic sliding entrance doors before and while entering in Step 4-5
+    if (rawU >= 0.45 && rawU <= 0.70) {
       doorController?.update?.(dt, doorTriggerPos);
+    }
+
+    // Smooth daylight-to-interior exposure transition
+    if (onExposureUpdate) {
+      const interiorBlend = Math.max(0, Math.min(1, (rawU - 0.50) / 0.20));
+      onExposureUpdate(1.04 - 0.04 * interiorBlend);
     }
 
     const sceneTitle = getIntroSceneTitle(rawU);

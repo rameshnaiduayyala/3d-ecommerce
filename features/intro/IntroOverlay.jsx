@@ -103,7 +103,7 @@ export function IntroOverlay({ storeName = "Vanom", storeTagline = "", sceneTitl
               fontFamily: '"Cormorant Garamond", "Playfair Display", Georgia, serif',
             }}
           >
-            DEVELOPED BY
+            DESIGNED &amp; DEVELOPED
           </div>
           <div
             style={{
@@ -182,7 +182,7 @@ export function IntroOverlay({ storeName = "Vanom", storeTagline = "", sceneTitl
             height: 2,
             background: "#d8ad48",
             transformOrigin: "left center",
-            animation: "cinemaProgress 17.5s linear 0s forwards",
+            animation: "cinemaProgress 20.0s linear 0s forwards",
             opacity: 0.85,
           }}
         />

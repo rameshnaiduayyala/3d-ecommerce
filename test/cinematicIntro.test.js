@@ -16,7 +16,8 @@ test("buildIntroCameraPaths builds smooth CatmullRomCurve3 paths across all 6 sc
   assert.ok(posCurve instanceof T.CatmullRomCurve3);
   assert.ok(lookCurve instanceof T.CatmullRomCurve3);
   assert.equal(getIntroSceneTitle(0.05), "Our Store");
-  assert.equal(getIntroSceneTitle(0.25), "Surrounding Environment");
+  assert.equal(getIntroSceneTitle(0.25), "Reverse Reveal");
+  assert.equal(getIntroSceneTitle(0.42), "Surrounding Environment");
   assert.equal(getIntroSceneTitle(0.55), "Store Entrance");
   assert.equal(getIntroSceneTitle(0.75), "Store Interior");
   assert.equal(getIntroSceneTitle(0.95), "Start Shopping");
@@ -35,7 +36,7 @@ test("createCinematicIntro faces storefront at frame 0, triggers door opening, s
     doorController: { update: () => { doorUpdates += 1; } },
     getReducedMotion: () => false,
     onStateChange: (s) => states.push(s),
-    durationSec: 15.5,
+    durationSec: 20.0,
   });
 
   assert.equal(intro.start({ force: true, ex: 0, ez: 8 }), true);
@@ -45,13 +46,13 @@ test("createCinematicIntro faces storefront at frame 0, triggers door opening, s
   const fwd0 = new T.Vector3(0, 0, -1).applyQuaternion(cam.quaternion);
   assert.ok(fwd0.z < -0.5);
 
-  // During exterior reverse dolly (t = 2s, 4s), camera must STILL look -Z toward the store (no 180 flip!)
-  intro.update(2.0);
+  // During exterior reverse dolly (t = 4s), camera must STILL look -Z toward the store (no 180 flip!)
+  intro.update(4.0);
   const fwd2 = new T.Vector3(0, 0, -1).applyQuaternion(cam.quaternion);
   assert.ok(fwd2.z < -0.5, `Expected fwd2.z < -0.5, got ${fwd2.z}`);
 
-  // Advance to entrance (t = 6.5s more -> 8.5s -> rawU ~ 0.55)
-  intro.update(6.5);
+  // Advance to entrance (t = 7s more -> 11s -> rawU = 0.55)
+  intro.update(7.0);
   assert.ok(doorUpdates > 0);
   assert.equal(intro.isActive(), true);
 
