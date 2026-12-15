@@ -229,12 +229,23 @@ function ShoppingSession({ catalog }) {
       : null;
 
   const [debugOpen, setDebugOpen] = useState(false);
+  const [assetAuditOpen, setAssetAuditOpen] = useState(false);
+  const [assetTelemetry, setAssetTelemetry] = useState(null);
   const [renderDebug, setRenderDebug] = useState({
     exposure: 1.0,
     envIntensity: 0.48,
     ambientIntensity: 0.91,
     shadows: true,
   });
+
+  function refreshDebugTelemetry() {
+    if (world.current?.getRenderDebug) {
+      setRenderDebug(world.current.getRenderDebug());
+    }
+    if (world.current?.getAssetTelemetry) {
+      setAssetTelemetry(world.current.getAssetTelemetry());
+    }
+  }
 
   function updateRenderDebug(patch) {
     setRenderDebug((prev) => {
@@ -266,8 +277,8 @@ function ShoppingSession({ catalog }) {
           <button
             type="button"
             onClick={() => {
-              if (!debugOpen && world.current?.getRenderDebug) {
-                setRenderDebug(world.current.getRenderDebug());
+              if (!debugOpen) {
+                refreshDebugTelemetry();
               }
               setDebugOpen((v) => !v);
             }}
@@ -336,6 +347,13 @@ function ShoppingSession({ catalog }) {
                   <div>Post: {renderDebug.postCalls ?? 0} calls | {(renderDebug.postTriangles ?? 0).toLocaleString()} tris</div>
                   <div>Lights: {renderDebug.activeLights} | Shadow: {renderDebug.shadows ? renderDebug.shadowMapSize : "off"}</div>
                   <div>Textures: {renderDebug.textures} | Geos: {renderDebug.geometries}</div>
+                  {renderDebug.chunkStats && (
+                    <div style={{ borderTop: "1px solid rgba(255,255,255,0.12)", marginTop: 4, paddingTop: 4 }}>
+                      <div>Chunks ({renderDebug.chunkStats.chunkSize}m): {renderDebug.chunkStats.totalChunks} total | {renderDebug.chunkStats.visibleChunks} vis | {renderDebug.chunkStats.culledChunks} culled</div>
+                      <div>Prod Inst: {renderDebug.chunkStats.visibleProductInstances?.toLocaleString()} vis | {renderDebug.chunkStats.submittedProductInstances?.toLocaleString()} submitted</div>
+                      <div>LODs: L0 {renderDebug.chunkStats.lod0Count?.toLocaleString()} ({renderDebug.chunkStats.lod0Chunks}c) | L1 {renderDebug.chunkStats.lod1Count?.toLocaleString()} ({renderDebug.chunkStats.lod1Chunks}c) | L2 {renderDebug.chunkStats.lod2Count?.toLocaleString()} ({renderDebug.chunkStats.lod2Chunks}c)</div>
+                    </div>
+                  )}
                   <div>Passes: {renderDebug.postPasses?.join(", ")}</div>
                   {renderDebug.postFallbackReason && (
                     <div style={{ color: "#ff7b72", marginTop: 2 }}>Post fallback: {renderDebug.postFallbackReason}</div>
@@ -344,6 +362,51 @@ function ShoppingSession({ catalog }) {
                   {renderDebug.fallbacks?.map((f) => (
                     <div key={f.key} style={{ color: "#ffb86c", marginTop: 2 }}>• {f.key}</div>
                   ))}
+                  <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
+                    <button
+                      type="button"
+                      onClick={refreshDebugTelemetry}
+                      style={{ fontSize: 10, padding: "2px 6px", background: "rgba(255,255,255,0.12)", color: "#faf8ef", borderRadius: 4 }}
+                    >
+                      Refresh Stats
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!assetTelemetry) refreshDebugTelemetry();
+                        setAssetAuditOpen((v) => !v);
+                      }}
+                      style={{ fontSize: 10, padding: "2px 6px", background: "rgba(255,255,255,0.12)", color: "#faf8ef", borderRadius: 4 }}
+                    >
+                      {assetAuditOpen ? "Hide Asset Audit" : "Asset Audit (Top 20)"}
+                    </button>
+                  </div>
+                  {assetAuditOpen && assetTelemetry && (
+                    <div style={{ marginTop: 6, borderTop: "1px solid rgba(255,255,255,0.15)", paddingTop: 6, maxHeight: 300, overflowY: "auto", minWidth: 340 }}>
+                      <div style={{ fontWeight: 600, marginBottom: 4 }}>
+                        Scene: {assetTelemetry.summary.totalVisibleTris.toLocaleString()} tris ({assetTelemetry.summary.totalEstDrawCalls} calls) | Frustum: {assetTelemetry.summary.totalFrustumTris.toLocaleString()} tris ({assetTelemetry.summary.totalFrustumDrawCalls} calls)
+                      </div>
+                      <div style={{ opacity: 0.8, marginBottom: 4 }}>
+                        InstancedBatches: {assetTelemetry.summary.instancedBatchCount} | HitProxies: {assetTelemetry.summary.raycastProxyCount.toLocaleString()} | ContactShadows: {assetTelemetry.summary.contactShadowCount}
+                      </div>
+                      {assetTelemetry.top20.map((a, idx) => (
+                        <div key={a.filename} style={{ borderTop: "1px solid rgba(255,255,255,0.08)", padding: "3px 0", fontSize: 10 }}>
+                          <div style={{ fontWeight: 600, color: idx < 3 ? "#ff7b72" : "#faf8ef" }}>
+                            {idx + 1}. {a.filename.split("/").pop()} ({a.category})
+                          </div>
+                          <div>
+                            Meshes: {a.meshCount} | Mats: {a.materialCount} | Verts: {a.vertexCount.toLocaleString()} | Tris: {a.triangleCount.toLocaleString()}
+                          </div>
+                          <div>
+                            Inst: {a.runtimeInstances.toLocaleString()} | TotalTris: {a.totalTriangles.toLocaleString()} | Calls: {a.estDrawCalls} (frustum: {a.frustumDrawCalls})
+                          </div>
+                          <div style={{ opacity: 0.75 }}>
+                            Vis: {a.visibilityConfig.visibleSubmeshes}/{a.visibilityConfig.visibleSubmeshes + a.visibilityConfig.hiddenSubmeshes} | Cull: {a.visibilityConfig.frustumCulled} | {a.visibilityConfig.instancedBatches > 0 ? `Instanced(${a.visibilityConfig.instancedBatches})` : "Cloned"} | Shadow: {a.visibilityConfig.castShadow}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
             </div>

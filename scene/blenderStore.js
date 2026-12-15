@@ -15,6 +15,13 @@ const DEPT_MAP = {
   household: "HOUSEHOLD",
 };
 
+export const SPATIAL_CHUNK_CONFIG = {
+  chunkSize: 5.0,
+  lod0Dist: 4.5,
+  lod1Dist: 13.0,
+  hysteresis: 0.8,
+};
+
 /**
  * Loads the Blender-exported Market Lane architectural shell, dynamic fixture
  * layout from /models/layout.json, InstancedMesh product stock, and interactive trolley.
@@ -66,6 +73,8 @@ export async function loadBlenderStore({
   }
 
   shell.name = "MarketLane_Shell";
+  shell.userData.assetUrl = shellUrl;
+  shell.userData.assetCategory = "architecture";
   tuneSupermarketMaterials(shell, bakedMaps);
   set.add(shell);
   shell.updateMatrixWorld(true);
@@ -187,10 +196,15 @@ export async function loadBlenderStore({
     );
 
     for (const item of batch.items) {
-      const inst = (item.departmentId==="CHECKOUT" && await assets.cloneCachedGLB(layoutData.interactiveAssets?.checkoutStation || "/models/interactive/checkout-station.glb")) || await assets.cloneCachedGLB(item.assetUrl);
+      const fixtureUrl = item.departmentId === "CHECKOUT"
+        ? (layoutData.interactiveAssets?.checkoutStation || "/models/interactive/checkout-station.glb")
+        : item.assetUrl;
+      const inst = await assets.cloneCachedGLB(fixtureUrl);
       if (!inst) continue;
 
       inst.name = item.objectId;
+      inst.userData.assetUrl = fixtureUrl;
+      inst.userData.assetCategory = "fixture";
       tuneSupermarketMaterials(inst);
       // Selective shadow casting: only major structural fixture meshes cast dynamic shadows;
       // small shelves, brackets, and price strips rely on baked/contact shadows.
@@ -252,13 +266,223 @@ export async function loadBlenderStore({
     }
   }
 
-  // 3. Populate Products via InstancedMesh + Raycast Proxies
-  report(78, "Populating instanced products on shelves...");
+  // 3. Populate Products via Spatially Chunked InstancedMesh (5m x 5m chunks, LOD0/LOD1/LOD2) + Raycast Proxies
+  report(78, "Populating spatially chunked instanced products...");
   const allSlotRecords = [];
   const allBoundRecords = [];
+  const spatialChunks = new Map();
+  const chunkList = [];
+  const ZERO_MATRIX = new T.Matrix4().makeScale(0, 0, 0);
+  const chunkFrustum = new T.Frustum();
+  const chunkProjScreen = new T.Matrix4();
+  const chunkGroupRoot = new T.Group();
+  chunkGroupRoot.name = "MarketLane_ProductChunks";
+  set.add(chunkGroupRoot);
+
+  function extractSubMeshes(gltf) {
+    const subMeshes = [];
+    if (!gltf?.scene) return subMeshes;
+    gltf.scene.traverse((m) => {
+      if (m.isMesh) subMeshes.push(m);
+    });
+    return subMeshes;
+  }
+
+  function createSharedProductMaterials(subMeshes, meta, pkgTex, roughTex) {
+    const hasLabelMat = subMeshes.some((sm) => sm.material?.name === "Mat_ProdLabel");
+    return subMeshes.map((sm) => {
+      const mat = sm.material.clone();
+      const isLabel = !hasLabelMat || mat.name === "Mat_ProdLabel";
+      if (isLabel && pkgTex) {
+        mat.map = pkgTex;
+        mat.color.setHex(0xffffff);
+        if (roughTex) {
+          mat.roughnessMap = roughTex;
+          mat.roughness = 1.0;
+        }
+        mat.needsUpdate = true;
+      } else if (!pkgTex && isLabel && mat.color && meta.tintColor) {
+        mat.color.lerp(new T.Color(meta.tintColor), 0.55);
+      }
+      return mat;
+    });
+  }
+
+  function buildChunkLodMeshes(subMeshes, sharedMats, placements, lodUrl, prodId, chunkGroup, visible) {
+    if (!subMeshes.length) return [];
+    return subMeshes.map((sm, idx) => {
+      const im = new T.InstancedMesh(sm.geometry, sharedMats[idx], placements.length);
+      im.userData.assetUrl = lodUrl;
+      im.userData.assetCategory = "product";
+      im.userData.productId = prodId;
+      im.castShadow = false;
+      im.receiveShadow = true;
+      im.frustumCulled = true;
+      im.visible = visible;
+      for (let i = 0; i < placements.length; i++) {
+        im.setMatrixAt(i, placements[i].matrix);
+      }
+      im.instanceMatrix.needsUpdate = true;
+      im.computeBoundingBox();
+      im.computeBoundingSphere();
+      chunkGroup.add(im);
+      return im;
+    });
+  }
+
+  function getOrCreateChunk(cx, cz) {
+    const key = `${cx},${cz}`;
+    let chunk = spatialChunks.get(key);
+    if (!chunk) {
+      const cs = SPATIAL_CHUNK_CONFIG.chunkSize;
+      const group = new T.Group();
+      group.name = `ProductChunk_${cx}_${cz}`;
+      chunkGroupRoot.add(group);
+      chunk = {
+        key,
+        cx,
+        cz,
+        center: new T.Vector3((cx + 0.5) * cs, 1.2, (cz + 0.5) * cs),
+        group,
+        boundingBox: new T.Box3(),
+        boundingSphere: new T.Sphere(),
+        batches: [],
+        currentLod: 2,
+        visibleInFrustum: true,
+        totalInstances: 0,
+        activeInstances: 0,
+      };
+      spatialChunks.set(key, chunk);
+      chunkList.push(chunk);
+    }
+    return chunk;
+  }
+
+  function setProductInstanceTaken(proxy, taken) {
+    const { batch, instanceIndex, matrix, chunk } = proxy.userData;
+    if (!batch || instanceIndex === undefined) return;
+    if (!!proxy.userData.taken === !!taken) return;
+    proxy.userData.taken = !!taken;
+    const nextMat = taken ? ZERO_MATRIX : matrix;
+    for (const imList of [batch.lod0, batch.lod1, batch.lod2]) {
+      for (const im of imList) {
+        im.setMatrixAt(instanceIndex, nextMat);
+        im.instanceMatrix.needsUpdate = true;
+        im.computeBoundingBox();
+        im.computeBoundingSphere();
+      }
+    }
+    const delta = taken ? -1 : 1;
+    batch.activeInstances += delta;
+    if (chunk) chunk.activeInstances += delta;
+  }
+
+  function updateSpatialChunks(cam) {
+    if (!cam || !chunkList.length) return;
+    cam.updateMatrixWorld(true);
+    chunkProjScreen.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+    chunkFrustum.setFromProjectionMatrix(chunkProjScreen);
+
+    const { lod0Dist, lod1Dist, hysteresis } = SPATIAL_CHUNK_CONFIG;
+    const camPos = cam.position;
+
+    for (let i = 0; i < chunkList.length; i++) {
+      const chunk = chunkList[i];
+      const inFrustum = !chunk.boundingBox.isEmpty() && chunkFrustum.intersectsBox(chunk.boundingBox);
+      chunk.visibleInFrustum = inFrustum;
+      chunk.group.visible = inFrustum;
+      if (!inFrustum) continue;
+
+      const dist = chunk.boundingBox.distanceToPoint(camPos);
+      let nextLod = chunk.currentLod;
+      if (chunk.currentLod === 0) {
+        if (dist > lod0Dist + hysteresis) {
+          nextLod = dist > lod1Dist ? 2 : 1;
+        }
+      } else if (chunk.currentLod === 1) {
+        if (dist < lod0Dist - hysteresis * 0.5) nextLod = 0;
+        else if (dist > lod1Dist + hysteresis) nextLod = 2;
+      } else {
+        if (dist < lod0Dist - hysteresis * 0.5) nextLod = 0;
+        else if (dist < lod1Dist - hysteresis) nextLod = 1;
+      }
+
+      if (nextLod !== chunk.currentLod) {
+        chunk.currentLod = nextLod;
+        for (let b = 0; b < chunk.batches.length; b++) {
+          const batch = chunk.batches[b];
+          const hasLod0 = batch.lod0.length > 0;
+          const hasLod1 = batch.lod1.length > 0;
+          const hasLod2 = batch.lod2.length > 0;
+          const show0 = nextLod === 0 && hasLod0;
+          const show1 = (nextLod === 1 || (nextLod === 0 && !hasLod0) || (nextLod === 2 && !hasLod2)) && hasLod1;
+          const show2 = nextLod === 2 && hasLod2;
+          for (const im of batch.lod0) im.visible = show0;
+          for (const im of batch.lod1) im.visible = show1;
+          for (const im of batch.lod2) im.visible = show2;
+        }
+      }
+    }
+  }
+
+  function getChunkStats() {
+    let visibleChunks = 0;
+    let culledChunks = 0;
+    let visibleProductInstances = 0;
+    let submittedProductInstances = 0;
+    let lod0Count = 0;
+    let lod1Count = 0;
+    let lod2Count = 0;
+    let lod0Chunks = 0;
+    let lod1Chunks = 0;
+    let lod2Chunks = 0;
+
+    for (let i = 0; i < chunkList.length; i++) {
+      const c = chunkList[i];
+      if (c.visibleInFrustum) {
+        visibleChunks++;
+        visibleProductInstances += c.activeInstances;
+        submittedProductInstances += c.activeInstances;
+        if (c.currentLod === 0) {
+          lod0Chunks++;
+          lod0Count += c.activeInstances;
+        } else if (c.currentLod === 1) {
+          lod1Chunks++;
+          lod1Count += c.activeInstances;
+        } else {
+          lod2Chunks++;
+          lod2Count += c.activeInstances;
+        }
+      } else {
+        culledChunks++;
+      }
+    }
+
+    return {
+      chunkSize: SPATIAL_CHUNK_CONFIG.chunkSize,
+      totalChunks: chunkList.length,
+      visibleChunks,
+      culledChunks,
+      visibleProductInstances,
+      submittedProductInstances,
+      lod0Count,
+      lod1Count,
+      lod2Count,
+      lod0Chunks,
+      lod1Chunks,
+      lod2Chunks,
+    };
+  }
+
   if (productManifest?.products) {
     const uniqueProdAssets = [
-      ...new Set(Object.values(productManifest.products).map((p) => p.asset)),
+      ...new Set(
+        Object.values(productManifest.products).flatMap((p) => [
+          p.lods?.lod0 || p.asset,
+          p.lods?.lod1 || p.asset,
+          p.lods?.lod2 || p.asset,
+        ].filter(Boolean)),
+      ),
     ];
     await Promise.all(
       uniqueProdAssets.map(async (url) => {
@@ -304,15 +528,20 @@ export async function loadBlenderStore({
         const prod = dept.products[pIdx];
         const meta = productManifest.products[prod.id];
         if (!meta) continue;
-        const gltf = await assets.tryLoadGLB(meta.asset);
-        if (!gltf) continue;
+        const lod0Url = meta.lods?.lod0 || meta.asset;
+        const lod1Url = meta.lods?.lod1 || meta.asset;
+        const lod2Url = meta.lods?.lod2 || meta.asset;
+        const [gltf0, gltf1, gltf2] = await Promise.all([
+          assets.tryLoadGLB(lod0Url),
+          assets.tryLoadGLB(lod1Url),
+          assets.tryLoadGLB(lod2Url),
+        ]);
+        const sub0 = extractSubMeshes(gltf0);
+        const sub1 = extractSubMeshes(gltf1);
+        const sub2 = extractSubMeshes(gltf2);
+        if (!sub1.length && !sub0.length) continue;
 
-        const subMeshes = [];
-        gltf.scene.traverse((m) => {
-          if (m.isMesh) subMeshes.push(m);
-        });
-        if (!subMeshes.length) continue;
-
+        const refSubs = sub1.length ? sub1 : sub0;
         const assigned = prodSlots[pIdx];
         if (!assigned.length) assigned.push(slots[pIdx % slots.length]);
 
@@ -320,15 +549,26 @@ export async function loadBlenderStore({
           computeStockingGrid(meta.targetDimensions);
         // Normalize product bottom-center origin so even GLBs with minY > 0 rest flush on shelf
         let baseMinY = Infinity;
-        for (const sm of subMeshes) {
+        for (const sm of refSubs) {
           if (!sm.geometry.boundingBox) sm.geometry.computeBoundingBox();
           if (sm.geometry.boundingBox && sm.geometry.boundingBox.min.y < baseMinY) {
             baseMinY = sm.geometry.boundingBox.min.y;
           }
         }
         const yOriginOffset = Number.isFinite(baseMinY) ? -baseMinY * meta.scale[1] : 0;
-        const placements = [];
 
+        // Shared materials per LOD for this SKU (shared across all spatial chunks)
+        const pkgTex = getPackagingTex(meta.packagingTexture);
+        const roughTex = meta.roughnessMap
+          ? assets.loadTexture(meta.roughnessMap, { colorSpace: T.NoColorSpace, flipY: false })
+          : null;
+        const mats0 = createSharedProductMaterials(sub0, meta, pkgTex, roughTex);
+        const mats1 = createSharedProductMaterials(sub1, meta, pkgTex, roughTex);
+        const mats2 = createSharedProductMaterials(sub2, meta, pkgTex, roughTex);
+
+        // Bucket placements into 5m x 5m spatial chunks
+        const chunkBuckets = new Map();
+        const cs = SPATIAL_CHUNK_CONFIG.chunkSize;
         for (let sIdx = 0; sIdx < assigned.length; sIdx++) {
           const slot = assigned[sIdx];
           rightVec.set(1, 0, 0).applyQuaternion(slot.quat);
@@ -346,86 +586,98 @@ export async function loadBlenderStore({
                 .addScaledVector(fwdVec, zOff + jz);
               jitterQuat.setFromAxisAngle(upAxis, jYaw);
               const quat = slot.quat.clone().multiply(jitterQuat);
-              placements.push({ slot, pos, quat });
+              dummy.position.set(pos.x, pos.y + yOriginOffset, pos.z);
+              dummy.quaternion.copy(quat);
+              dummy.scale.set(meta.scale[0], meta.scale[1], meta.scale[2]);
+              dummy.updateMatrix();
+
+              const cx = Math.floor(pos.x / cs);
+              const cz = Math.floor(pos.z / cs);
+              const cKey = `${cx},${cz}`;
+              if (!chunkBuckets.has(cKey)) chunkBuckets.set(cKey, { cx, cz, items: [] });
+              chunkBuckets.get(cKey).items.push({
+                slot,
+                pos,
+                quat,
+                matrix: dummy.matrix.clone(),
+              });
             }
           }
         }
 
-        const hasLabelMat = subMeshes.some((sm) => sm.material?.name === "Mat_ProdLabel");
-        const pkgTex = getPackagingTex(meta.packagingTexture);
-        const roughTex = meta.roughnessMap
-          ? assets.loadTexture(meta.roughnessMap, { colorSpace: T.NoColorSpace, flipY: false })
-          : null;
-        const instancedMeshes = subMeshes.map((sm) => {
-          const mat = sm.material.clone();
-          const isLabel = !hasLabelMat || mat.name === "Mat_ProdLabel";
-          if (isLabel && pkgTex) {
-            mat.map = pkgTex;
-            mat.color.setHex(0xffffff);
-            if (roughTex) {
-              mat.roughnessMap = roughTex;
-              mat.roughness = 1.0;
+        for (const { cx, cz, items } of chunkBuckets.values()) {
+          const chunk = getOrCreateChunk(cx, cz);
+          const lod0 = buildChunkLodMeshes(sub0, mats0, items, lod0Url, prod.id, chunk.group, false);
+          const lod1 = buildChunkLodMeshes(sub1, mats1, items, lod1Url, prod.id, chunk.group, false);
+          const lod2 = buildChunkLodMeshes(sub2, mats2, items, lod2Url, prod.id, chunk.group, true);
+
+          const batch = {
+            prodId: prod.id,
+            lod0,
+            lod1,
+            lod2,
+            totalInstances: items.length,
+            activeInstances: items.length,
+          };
+          chunk.batches.push(batch);
+          chunk.totalInstances += items.length;
+          chunk.activeInstances += items.length;
+
+          const boundSource = lod1.length ? lod1 : lod0.length ? lod0 : lod2;
+          for (const im of boundSource) {
+            if (im.boundingBox) chunk.boundingBox.union(im.boundingBox);
+          }
+
+          for (let i = 0; i < items.length; i++) {
+            const { slot, pos, quat, matrix } = items[i];
+
+            allBoundRecords.push({
+              pos: new T.Vector3(pos.x, pos.y, pos.z),
+              quat: quat.clone(),
+              w: tw,
+              h: th,
+              d: td,
+            });
+
+            const proxy = new T.Mesh(hitGeo, hitMat);
+            proxy.position.set(pos.x, pos.y + th * 0.5, pos.z);
+            proxy.quaternion.copy(quat);
+            proxy.scale.set(Math.max(tw, 0.14), Math.max(th, 0.14), Math.max(td, 0.14));
+            proxy.userData.id = prod.id;
+            proxy.userData.stockId = prod.id;
+            proxy.userData.assetUrl = "procedural:productRaycastProxy";
+            proxy.userData.assetCategory = "proxy";
+            proxy.userData.doorGroupId = slot.doorGroupId || null;
+            proxy.userData.chunk = chunk;
+            proxy.userData.batch = batch;
+            proxy.userData.instanceIndex = i;
+            proxy.userData.matrix = matrix;
+            proxy.userData.taken = false;
+            scene.add(proxy);
+            hits.push(proxy);
+            (inventory[prod.id] ??= []).push(proxy);
+
+            if (!targets[prod.id]) {
+              const approachDir = new T.Vector3(0, 0, 1).applyQuaternion(slot.quat);
+              targets[prod.id] = {
+                point: new T.Vector3(pos.x, pos.y + th * 0.5, pos.z),
+                approach: new T.Vector3(
+                  pos.x + approachDir.x * 1.15,
+                  0,
+                  pos.z + approachDir.z * 1.15,
+                ),
+                rackId: slot.rackId,
+                slotName: slot.slotName,
+                departmentId: mDeptId,
+              };
             }
-            mat.needsUpdate = true;
-          } else if (!pkgTex && isLabel && mat.color && meta.tintColor) {
-            mat.color.lerp(new T.Color(meta.tintColor), 0.55);
-          }
-          const im = new T.InstancedMesh(sm.geometry, mat, placements.length);
-          // Stationary shelf products receive shadows without casting into the sun shadow map
-          im.castShadow = false;
-          im.receiveShadow = true;
-          set.add(im);
-          return im;
-        });
-
-        for (let i = 0; i < placements.length; i++) {
-          const { slot, pos, quat } = placements[i];
-          dummy.position.set(pos.x, pos.y + yOriginOffset, pos.z);
-          dummy.quaternion.copy(quat);
-          dummy.scale.set(meta.scale[0], meta.scale[1], meta.scale[2]);
-          dummy.updateMatrix();
-          for (const im of instancedMeshes) {
-            im.setMatrixAt(i, dummy.matrix);
-          }
-
-          allBoundRecords.push({
-            pos: new T.Vector3(pos.x, pos.y, pos.z),
-            quat: quat.clone(),
-            w: tw,
-            h: th,
-            d: td,
-          });
-
-          const proxy = new T.Mesh(hitGeo, hitMat);
-          proxy.position.set(pos.x, pos.y + th * 0.5, pos.z);
-          proxy.quaternion.copy(quat);
-          proxy.scale.set(Math.max(tw, 0.14), Math.max(th, 0.14), Math.max(td, 0.14));
-          proxy.userData.id = prod.id;
-          proxy.userData.stockId = prod.id;
-          proxy.userData.doorGroupId = slot.doorGroupId || null;
-          proxy.userData.instances = instancedMeshes.map((im) => ({ m: im, i }));
-          scene.add(proxy);
-          hits.push(proxy);
-          (inventory[prod.id] ??= []).push(proxy);
-
-          if (!targets[prod.id]) {
-            const approachDir = new T.Vector3(0, 0, 1).applyQuaternion(slot.quat);
-            targets[prod.id] = {
-              point: new T.Vector3(pos.x, pos.y + th * 0.5, pos.z),
-              approach: new T.Vector3(
-                pos.x + approachDir.x * 1.15,
-                0,
-                pos.z + approachDir.z * 1.15,
-              ),
-              rackId: slot.rackId,
-              slotName: slot.slotName,
-              departmentId: mDeptId,
-            };
           }
         }
-        for (const im of instancedMeshes) {
-          im.instanceMatrix.needsUpdate = true;
-        }
+      }
+    }
+    for (const chunk of chunkList) {
+      if (!chunk.boundingBox.isEmpty()) {
+        chunk.boundingBox.getBoundingSphere(chunk.boundingSphere);
       }
     }
   } else {
@@ -437,6 +689,8 @@ export async function loadBlenderStore({
   const trolleyUrl = layoutData.interactiveAssets?.trolley || assets.manifest.architecture.trolley.url;
   const trolleyGltf = await assets.cloneCachedGLB(trolleyUrl);
   if (trolleyGltf) {
+    trolleyGltf.userData.assetUrl = trolleyUrl;
+    trolleyGltf.userData.assetCategory = "interactive";
     tuneSupermarketMaterials(trolleyGltf);
     const trolleyWheels = [];
     const trolleySteerPivots = [];
@@ -458,6 +712,8 @@ export async function loadBlenderStore({
     for (let i = 0; i < 4; i++) {
       const parked = await assets.cloneCachedGLB(trolleyUrl);
       if (!parked) break;
+      parked.userData.assetUrl = trolleyUrl;
+      parked.userData.assetCategory = "interactive";
       tuneSupermarketMaterials(parked);
       parked.name = `Parked_Trolley_${String(i + 1).padStart(2, "0")}`;
       parked.position.set(6.9, 0, 26.0 + i * 0.46);
@@ -472,5 +728,13 @@ export async function loadBlenderStore({
   scene.add(shelfDebugGroup);
 
   report(100, "Market Lane ready");
-  return { updateDoors, deptCenters, warnings, shelfDebugGroup };
+  return {
+    updateDoors,
+    updateSpatialChunks,
+    setProductInstanceTaken,
+    getChunkStats,
+    deptCenters,
+    warnings,
+    shelfDebugGroup,
+  };
 }

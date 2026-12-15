@@ -39,7 +39,17 @@
         1.5385,
         1.8667
       ],
-      "packagingTexture": "/assets/textures/products/tomato.png"
+      "packagingTexture": "/assets/textures/products/tomato.png",
+      "lods": {
+        "lod0": "/models/products/lod0/vegetable-produce.glb",
+        "lod1": "/models/products/lod1/vegetable-produce.glb",
+        "lod2": "/models/products/lod2/vegetable-produce.glb"
+      },
+      "triangleCounts": {
+        "lod0": 308,
+        "lod1": 138,
+        "lod2": 66
+      }
     },
     "orange": {
       "name": "Navel Oranges",
@@ -63,7 +73,17 @@
         1.2941,
         1.8824
       ],
-      "packagingTexture": "/assets/textures/products/orange.png"
+      "packagingTexture": "/assets/textures/products/orange.png",
+      "lods": {
+        "lod0": "/models/products/lod0/fruit-produce.glb",
+        "lod1": "/models/products/lod1/fruit-produce.glb",
+        "lod2": "/models/products/lod2/fruit-produce.glb"
+      },
+      "triangleCounts": {
+        "lod0": 352,
+        "lod1": 140,
+        "lod2": 62
+      }
     },
     "apple": {
       "name": "Honeycrisp Apples",
@@ -86,7 +106,17 @@
         1,
         1,
         1
-      ]
+      ],
+      "lods": {
+        "lod0": "/models/products/lod0/apple-produce.glb",
+        "lod1": "/models/products/lod1/apple-produce.glb",
+        "lod2": "/models/products/lod2/apple-produce.glb"
+      },
+      "triangleCounts": {
+        "lod0": 7012,
+        "lod1": 350,
+        "lod2": 84
+      }
     },
     "oats": {
       "name": "Rolled Oats",
@@ -111,7 +141,17 @@
         1
       ],
       "packagingTexture": "/assets/textures/products/oats_diff_1k.png",
-      "roughnessMap": "/assets/textures/products/oats_rough_512.png"
+      "roughnessMap": "/assets/textures/products/oats_rough_512.png",
+      "lods": {
+        "lod0": "/models/products/lod0/rice-bag.glb",
+        "lod1": "/models/products/lod1/rice-bag.glb",
+        "lod2": "/models/products/lod2/rice-bag.glb"
+      },
+      "triangleCounts": {
+        "lod0": 1728,
+        "lod1": 206,
+        "lod2": 60
+      }
     },
     "pasta": {
       "name": "Penne Pasta",
@@ -136,7 +176,17 @@
         0.875
       ],
       "packagingTexture": "/assets/textures/products/pasta_diff_1k.png",
-      "roughnessMap": "/assets/textures/products/pasta_rough_512.png"
+      "roughnessMap": "/assets/textures/products/pasta_rough_512.png",
+      "lods": {
+        "lod0": "/models/products/lod0/product-box.glb",
+        "lod1": "/models/products/lod1/product-box.glb",
+        "lod2": "/models/products/lod2/product-box.glb"
+      },
+      "triangleCounts": {
+        "lod0": 540,
+        "lod1": 300,
+        "lod2": 76
+      }
     },
     "beans": {
       "name": "Cannellini Beans",
@@ -159,7 +209,17 @@
         1,
         1,
         1
-      ]
+      ],
+      "lods": {
+        "lod0": "/models/products/lod0/food-can.glb",
+        "lod1": "/models/products/lod1/food-can.glb",
+        "lod2": "/models/products/lod2/food-can.glb"
+      },
+      "triangleCounts": {
+        "lod0": 1348,
+        "lod1": 188,
+        "lod2": 59
+      }
     },
     "olive-oil": {
       "name": "Extra Virgin Olive Oil",
@@ -184,7 +244,17 @@
         1
       ],
       "packagingTexture": "/assets/textures/products/olive-oil_diff_1k.png",
-      "roughnessMap": "/assets/textures/products/olive-oil_rough_512.png"
+      "roughnessMap": "/assets/textures/products/olive-oil_rough_512.png",
+      "lods": {
+        "lod0": "/models/products/lod0/glass-bottle.glb",
+        "lod1": "/models/products/lod1/glass-bottle.glb",
+        "lod2": "/models/products/lod2/glass-bottle.glb"
+      },
+      "triangleCounts": {
+        "lod0": 3072,
+        "lod1": 244,
+        "lod2": 92
+      }
     },
     "bread": {
       "name": "Country Sourdough",
@@ -208,7 +278,17 @@
         1,
         1
       ],
-      "packagingTexture": "/assets/textures/products/bread.png"
+      "packagingTexture": "/assets/textures/products/bread.png",
+      "lods": {
+        "lod0": "/models/products/lod0/bread-loaf.glb",
+        "lod1": "/models/products/lod1/bread-loaf.glb",
+        "lod2": "/models/products/lod2/bread-loaf.glb"
+      },
+      "triangleCounts": {
+        "lod0": 396,
+        "lod1": 158,
+        "lod2": 62
+      }
     },
     "croissant": {
       "name": "Butter Croissants",
@@ -232,7 +312,17 @@
         0.75,
         1.0714
       ],
-      "packagingTexture": "/assets/textures/products/croissant.png"
+      "packagingTexture": "/assets/textures/products/croissant.png",
+      "lods": {
+        "lod0": "/models/products/lod0/bread-loaf.glb",
+        "lod1": "/models/products/lod1/bread-loaf.glb",
+        "lod2": "/models/products/lod2/bread-loaf.glb"
+      },
+      "triangleCounts": {
+        "lod0": 396,
+        "lod1": 158,
+        "lod2": 62
+      }
     },
     "milk": {
       "name": "Whole Milk",
@@ -257,7 +347,17 @@
         1
       ],
       "packagingTexture": "/assets/textures/products/milk_diff_1k.png",
-      "roughnessMap": "/assets/textures/products/milk_rough_512.png"
+      "roughnessMap": "/assets/textures/products/milk_rough_512.png",
+      "lods": {
+        "lod0": "/models/products/lod0/milk-carton.glb",
+        "lod1": "/models/products/lod1/milk-carton.glb",
+        "lod2": "/models/products/lod2/milk-carton.glb"
+      },
+      "triangleCounts": {
+        "lod0": 1140,
+        "lod1": 168,
+        "lod2": 50
+      }
     },
     "yogurt": {
       "name": "Greek Yogurt",
@@ -282,7 +382,17 @@
         1.2222
       ],
       "packagingTexture": "/assets/textures/products/yogurt_diff_1k.png",
-      "roughnessMap": "/assets/textures/products/yogurt_rough_512.png"
+      "roughnessMap": "/assets/textures/products/yogurt_rough_512.png",
+      "lods": {
+        "lod0": "/models/products/lod0/jar.glb",
+        "lod1": "/models/products/lod1/jar.glb",
+        "lod2": "/models/products/lod2/jar.glb"
+      },
+      "triangleCounts": {
+        "lod0": 832,
+        "lod1": 182,
+        "lod2": 74
+      }
     },
     "butter": {
       "name": "Cultured Butter",
@@ -306,7 +416,17 @@
         0.25,
         0.875
       ],
-      "packagingTexture": "/assets/textures/products/butter.png"
+      "packagingTexture": "/assets/textures/products/butter.png",
+      "lods": {
+        "lod0": "/models/products/lod0/product-box.glb",
+        "lod1": "/models/products/lod1/product-box.glb",
+        "lod2": "/models/products/lod2/product-box.glb"
+      },
+      "triangleCounts": {
+        "lod0": 540,
+        "lod1": 300,
+        "lod2": 76
+      }
     },
     "gelato": {
       "name": "Vanilla Bean Gelato",
@@ -330,7 +450,17 @@
         0.9286,
         1.2222
       ],
-      "packagingTexture": "/assets/textures/products/gelato.png"
+      "packagingTexture": "/assets/textures/products/gelato.png",
+      "lods": {
+        "lod0": "/models/products/lod0/jar.glb",
+        "lod1": "/models/products/lod1/jar.glb",
+        "lod2": "/models/products/lod2/jar.glb"
+      },
+      "triangleCounts": {
+        "lod0": 832,
+        "lod1": 182,
+        "lod2": 74
+      }
     },
     "berries": {
       "name": "Frozen Mixed Berries",
@@ -354,7 +484,17 @@
         0.9231,
         1
       ],
-      "packagingTexture": "/assets/textures/products/berries.png"
+      "packagingTexture": "/assets/textures/products/berries.png",
+      "lods": {
+        "lod0": "/models/products/lod0/snack-pouch.glb",
+        "lod1": "/models/products/lod1/snack-pouch.glb",
+        "lod2": "/models/products/lod2/snack-pouch.glb"
+      },
+      "triangleCounts": {
+        "lod0": 1728,
+        "lod1": 206,
+        "lod2": 60
+      }
     },
     "peas": {
       "name": "Garden Green Peas",
@@ -378,7 +518,17 @@
         0.8462,
         0.8571
       ],
-      "packagingTexture": "/assets/textures/products/peas.png"
+      "packagingTexture": "/assets/textures/products/peas.png",
+      "lods": {
+        "lod0": "/models/products/lod0/snack-pouch.glb",
+        "lod1": "/models/products/lod1/snack-pouch.glb",
+        "lod2": "/models/products/lod2/snack-pouch.glb"
+      },
+      "triangleCounts": {
+        "lod0": 1728,
+        "lod1": 206,
+        "lod2": 60
+      }
     },
     "sparkling": {
       "name": "Sparkling Mineral Water",
@@ -402,7 +552,17 @@
         1,
         1
       ],
-      "packagingTexture": "/assets/textures/products/sparkling.png"
+      "packagingTexture": "/assets/textures/products/sparkling.png",
+      "lods": {
+        "lod0": "/models/products/lod0/plastic-bottle.glb",
+        "lod1": "/models/products/lod1/plastic-bottle.glb",
+        "lod2": "/models/products/lod2/plastic-bottle.glb"
+      },
+      "triangleCounts": {
+        "lod0": 248,
+        "lod1": 138,
+        "lod2": 62
+      }
     },
     "oj": {
       "name": "Cold-Pressed Orange Juice",
@@ -426,7 +586,17 @@
         1,
         1
       ],
-      "packagingTexture": "/assets/textures/products/oj.png"
+      "packagingTexture": "/assets/textures/products/oj.png",
+      "lods": {
+        "lod0": "/models/products/lod0/milk-carton.glb",
+        "lod1": "/models/products/lod1/milk-carton.glb",
+        "lod2": "/models/products/lod2/milk-carton.glb"
+      },
+      "triangleCounts": {
+        "lod0": 1140,
+        "lod1": 168,
+        "lod2": 50
+      }
     },
     "espresso": {
       "name": "Iced Oat Latte",
@@ -450,7 +620,17 @@
         1,
         1
       ],
-      "packagingTexture": "/assets/textures/products/espresso.png"
+      "packagingTexture": "/assets/textures/products/espresso.png",
+      "lods": {
+        "lod0": "/models/products/lod0/beverage-can.glb",
+        "lod1": "/models/products/lod1/beverage-can.glb",
+        "lod2": "/models/products/lod2/beverage-can.glb"
+      },
+      "triangleCounts": {
+        "lod0": 244,
+        "lod1": 138,
+        "lod2": 60
+      }
     },
     "chips": {
       "name": "Sea Salt Kettle Chips",
@@ -475,7 +655,17 @@
         1
       ],
       "packagingTexture": "/assets/textures/products/chips_diff_1k.png",
-      "roughnessMap": "/assets/textures/products/chips_rough_512.png"
+      "roughnessMap": "/assets/textures/products/chips_rough_512.png",
+      "lods": {
+        "lod0": "/models/products/lod0/snack-pouch.glb",
+        "lod1": "/models/products/lod1/snack-pouch.glb",
+        "lod2": "/models/products/lod2/snack-pouch.glb"
+      },
+      "triangleCounts": {
+        "lod0": 1728,
+        "lod1": 206,
+        "lod2": 60
+      }
     },
     "almonds": {
       "name": "Roasted Almonds",
@@ -499,7 +689,17 @@
         1,
         1.3846
       ],
-      "packagingTexture": "/assets/textures/products/almonds.png"
+      "packagingTexture": "/assets/textures/products/almonds.png",
+      "lods": {
+        "lod0": "/models/products/lod0/beverage-can.glb",
+        "lod1": "/models/products/lod1/beverage-can.glb",
+        "lod2": "/models/products/lod2/beverage-can.glb"
+      },
+      "triangleCounts": {
+        "lod0": 244,
+        "lod1": 138,
+        "lod2": 60
+      }
     },
     "chocolate": {
       "name": "70% Dark Chocolate",
@@ -523,7 +723,17 @@
         0.375,
         0.25
       ],
-      "packagingTexture": "/assets/textures/products/chocolate.png"
+      "packagingTexture": "/assets/textures/products/chocolate.png",
+      "lods": {
+        "lod0": "/models/products/lod0/product-box.glb",
+        "lod1": "/models/products/lod1/product-box.glb",
+        "lod2": "/models/products/lod2/product-box.glb"
+      },
+      "triangleCounts": {
+        "lod0": 540,
+        "lod1": 300,
+        "lod2": 76
+      }
     },
     "handwash": {
       "name": "Botanical Hand Wash",
@@ -547,7 +757,17 @@
         0.6786,
         1
       ],
-      "packagingTexture": "/assets/textures/products/handwash.png"
+      "packagingTexture": "/assets/textures/products/handwash.png",
+      "lods": {
+        "lod0": "/models/products/lod0/plastic-bottle.glb",
+        "lod1": "/models/products/lod1/plastic-bottle.glb",
+        "lod2": "/models/products/lod2/plastic-bottle.glb"
+      },
+      "triangleCounts": {
+        "lod0": 248,
+        "lod1": 138,
+        "lod2": 62
+      }
     },
     "shampoo": {
       "name": "Cedarwood Shampoo",
@@ -571,7 +791,17 @@
         0.7857,
         0.75
       ],
-      "packagingTexture": "/assets/textures/products/shampoo.png"
+      "packagingTexture": "/assets/textures/products/shampoo.png",
+      "lods": {
+        "lod0": "/models/products/lod0/plastic-bottle.glb",
+        "lod1": "/models/products/lod1/plastic-bottle.glb",
+        "lod2": "/models/products/lod2/plastic-bottle.glb"
+      },
+      "triangleCounts": {
+        "lod0": 248,
+        "lod1": 138,
+        "lod2": 62
+      }
     },
     "soap": {
       "name": "Shea Moisture Soap",
@@ -595,7 +825,17 @@
         0.3333,
         0.75
       ],
-      "packagingTexture": "/assets/textures/products/soap.png"
+      "packagingTexture": "/assets/textures/products/soap.png",
+      "lods": {
+        "lod0": "/models/products/lod0/product-box.glb",
+        "lod1": "/models/products/lod1/product-box.glb",
+        "lod2": "/models/products/lod2/product-box.glb"
+      },
+      "triangleCounts": {
+        "lod0": 540,
+        "lod1": 300,
+        "lod2": 76
+      }
     },
     "detergent": {
       "name": "Eco Laundry Liquid",
@@ -618,7 +858,17 @@
         1,
         1,
         1
-      ]
+      ],
+      "lods": {
+        "lod0": "/models/products/lod0/bleach-bottle.glb",
+        "lod1": "/models/products/lod1/bleach-bottle.glb",
+        "lod2": "/models/products/lod2/bleach-bottle.glb"
+      },
+      "triangleCounts": {
+        "lod0": 4052,
+        "lod1": 278,
+        "lod2": 102
+      }
     },
     "towels": {
       "name": "Recycled Paper Towels",
@@ -642,7 +892,17 @@
         1.7143,
         1.3333
       ],
-      "packagingTexture": "/assets/textures/products/towels.png"
+      "packagingTexture": "/assets/textures/products/towels.png",
+      "lods": {
+        "lod0": "/models/products/lod0/jar.glb",
+        "lod1": "/models/products/lod1/jar.glb",
+        "lod2": "/models/products/lod2/jar.glb"
+      },
+      "triangleCounts": {
+        "lod0": 832,
+        "lod1": 182,
+        "lod2": 74
+      }
     },
     "dishsoap": {
       "name": "Lemon Dish Liquid",
@@ -665,7 +925,17 @@
         1,
         1,
         1
-      ]
+      ],
+      "lods": {
+        "lod0": "/models/products/lod0/cleaner-spray.glb",
+        "lod1": "/models/products/lod1/cleaner-spray.glb",
+        "lod2": "/models/products/lod2/cleaner-spray.glb"
+      },
+      "triangleCounts": {
+        "lod0": 6792,
+        "lod1": 339,
+        "lod2": 101
+      }
     }
   }
 }

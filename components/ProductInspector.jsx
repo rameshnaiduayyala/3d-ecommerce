@@ -40,8 +40,9 @@ export function ProductInspector({ product, department, onAdd, onReturn, busy, i
       .then((r) => (r.ok ? r.json() : null))
       .then((man) => {
         const meta = man?.products?.[product.id];
-        if (!meta?.asset || disposed) return;
-        new GLTFLoader().load(meta.asset, (gltf) => {
+        const lod0Url = meta?.lods?.lod0 || meta?.asset;
+        if (!lod0Url || disposed) return;
+        new GLTFLoader().load(lod0Url, (gltf) => {
           if (disposed) return;
           const glbRoot = gltf.scene;
           glbRoot.scale.set(...meta.scale);

@@ -88,8 +88,9 @@ export function createMarket(host, ui, catalog) {
         continue;
       }
       const meta = manifest.products[p.id];
-      if (!meta?.asset) continue;
-      const gltf = await assets.cloneCachedGLB(meta.asset);
+      const lod0Url = meta?.lods?.lod0 || meta?.asset;
+      if (!lod0Url) continue;
+      const gltf = await assets.cloneCachedGLB(lod0Url);
       if (!gltf) continue;
 
       applyProductMaterialOverrides(gltf, meta, assets.loadTexture);
@@ -127,6 +128,9 @@ export function createMarket(host, ui, catalog) {
   let ex = 0,
     ez = 24.87,
     updateDoors = () => false,
+    updateSpatialChunks = () => {},
+    setProductInstanceTaken = () => {},
+    getChunkStats = () => null,
     shelfDebugGroup = null;
 
   const storeBounds = {
@@ -156,7 +160,8 @@ export function createMarket(host, ui, catalog) {
 
   function spawnPickupMesh(id, pos) {
     const meta = productManifestCache?.products?.[id];
-    const cached = meta?.asset ? assets.tryLoadGLB(meta.asset) : null;
+    const lod0Url = meta?.lods?.lod0 || meta?.asset;
+    const cached = lod0Url ? assets.tryLoadGLB(lod0Url) : null;
     const holder = new T.Group();
     holder.position.copy(pos);
     scene.add(holder);
@@ -183,14 +188,18 @@ export function createMarket(host, ui, catalog) {
         b.position.distanceToSquared(hand) - a.position.distanceToSquared(hand),
     );
     const item = available.pop();
-    const zeroMat = new T.Matrix4().makeScale(0, 0, 0);
-    item.userData.savedMatrices = item.userData.instances.map(({ m, i }) => {
-      const mat = new T.Matrix4();
-      m.getMatrixAt(i, mat);
-      m.setMatrixAt(i, zeroMat);
-      m.instanceMatrix.needsUpdate = true;
-      return { m, i, mat };
-    });
+    if (item.userData.batch) {
+      setProductInstanceTaken(item, true);
+    } else if (item.userData.instances) {
+      const zeroMat = new T.Matrix4().makeScale(0, 0, 0);
+      item.userData.savedMatrices = item.userData.instances.map(({ m, i }) => {
+        const mat = new T.Matrix4();
+        m.getMatrixAt(i, mat);
+        m.setMatrixAt(i, zeroMat);
+        m.instanceMatrix.needsUpdate = true;
+        return { m, i, mat };
+      });
+    }
     (takenStack[id] ??= []).push(item);
     return item.position.clone();
   }
@@ -198,7 +207,9 @@ export function createMarket(host, ui, catalog) {
   function restoreStock(id) {
     const item = takenStack[id]?.pop();
     if (!item) return;
-    if (item.userData.savedMatrices) {
+    if (item.userData.batch) {
+      setProductInstanceTaken(item, false);
+    } else if (item.userData.savedMatrices) {
       for (const { m, i, mat } of item.userData.savedMatrices) {
         m.setMatrixAt(i, mat);
         m.instanceMatrix.needsUpdate = true;
@@ -277,6 +288,10 @@ export function createMarket(host, ui, catalog) {
         return;
       }
       if (res?.shelfDebugGroup) shelfDebugGroup = res.shelfDebugGroup;
+      if (res?.updateSpatialChunks) updateSpatialChunks = res.updateSpatialChunks;
+      if (res?.setProductInstanceTaken) setProductInstanceTaken = res.setProductInstanceTaken;
+      if (res?.getChunkStats) getChunkStats = res.getChunkStats;
+      updateSpatialChunks(cam);
       if(!basketCleared)for(const id of ui.initialBasket||[]){
         if(inventory[id]?.length)takeStock(id);
         const mesh=spawnPickupMesh(id,v(0,0,0));cart.add(mesh);
@@ -959,6 +974,7 @@ export function createMarket(host, ui, catalog) {
       cam.lookAt(0.0, 1.45, -1.0);
       cam.updateMatrixWorld(true);
     }
+    updateSpatialChunks(cam);
     const renderStart = performance.now();
     if (lighting) lighting.render(scene, cam);
     else renderer.render(scene, cam);
@@ -1129,6 +1145,7 @@ export function createMarket(host, ui, catalog) {
         cpuSimMs: +perfTiming.avgSimMs.toFixed(2),
         cpuCamRayMs: +perfTiming.avgCamRayMs.toFixed(2),
         cpuRenderMs: +perfTiming.avgRenderMs.toFixed(2),
+        chunkStats: getChunkStats(),
         fallbacks: assets.getFallbacks(),
       };
     },
@@ -1286,6 +1303,186 @@ export function createMarket(host, ui, catalog) {
           sceneTexturesFound: seenTextures.size,
           estTextureMemoryMB: +(estTextureBytes / (1024 * 1024)).toFixed(2),
         },
+      };
+    },
+    getAssetTelemetry() {
+      cam.updateMatrixWorld(true);
+      const frustum = new T.Frustum();
+      const projScreen = new T.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+      frustum.setFromProjectionMatrix(projScreen);
+      const box = new T.Box3();
+
+      const isObjVisible = (obj) => {
+        let cur = obj;
+        while (cur) {
+          if (!cur.visible) return false;
+          cur = cur.parent;
+        }
+        return true;
+      };
+
+      const findAssetMeta = (obj) => {
+        let cur = obj;
+        while (cur) {
+          if (cur.userData?.assetUrl) {
+            return {
+              url: cur.userData.assetUrl,
+              category: cur.userData.assetCategory || "other",
+              rootUuid: cur.uuid,
+            };
+          }
+          cur = cur.parent;
+        }
+        return {
+          url: `procedural:${obj.name || "unnamed"}`,
+          category: "procedural",
+          rootUuid: obj.uuid,
+        };
+      };
+
+      const byAsset = new Map();
+      let totalVisibleTris = 0;
+      let totalFrustumTris = 0;
+      let totalEstDrawCalls = 0;
+      let totalFrustumDrawCalls = 0;
+      let instancedBatchCount = 0;
+      let raycastProxyCount = 0;
+      let contactShadowCount = 0;
+
+      scene.traverse((obj) => {
+        if (!obj.isMesh || !obj.geometry) return;
+        const meta = findAssetMeta(obj);
+        if (meta.url === "procedural:productRaycastProxy") raycastProxyCount++;
+        if (meta.url === "procedural:contactShadow") contactShadowCount++;
+
+        let entry = byAsset.get(meta.url);
+        if (!entry) {
+          entry = {
+            filename: meta.url,
+            category: meta.category,
+            roots: new Set(),
+            firstRootUuid: null,
+            firstRootMeshCount: 0,
+            firstRootVerts: 0,
+            firstRootTris: 0,
+            materials: new Set(),
+            totalSubmeshes: 0,
+            visibleSubmeshes: 0,
+            hiddenSubmeshes: 0,
+            instancedBatches: 0,
+            runtimeInstances: 0,
+            totalTriangles: 0,
+            estDrawCalls: 0,
+            frustumTriangles: 0,
+            frustumDrawCalls: 0,
+            frustumCulledEnabled: 0,
+            castShadowCount: 0,
+          };
+          byAsset.set(meta.url, entry);
+        }
+
+        if (!entry.firstRootUuid) entry.firstRootUuid = meta.rootUuid;
+        entry.roots.add(meta.rootUuid);
+
+        const g = obj.geometry;
+        const verts = g.attributes.position?.count || 0;
+        const baseTris = g.index ? Math.floor(g.index.count / 3) : Math.floor(verts / 3);
+        const count = obj.isInstancedMesh ? obj.count : 1;
+
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        let matVisible = false;
+        for (const m of mats) {
+          if (!m) continue;
+          entry.materials.add(m.name || m.uuid);
+          if (m.visible !== false) matVisible = true;
+        }
+
+        const vis = isObjVisible(obj) && matVisible;
+        entry.totalSubmeshes++;
+        if (vis) entry.visibleSubmeshes++;
+        else entry.hiddenSubmeshes++;
+
+        if (obj.frustumCulled) entry.frustumCulledEnabled++;
+        if (obj.castShadow && vis) entry.castShadowCount++;
+
+        if (meta.rootUuid === entry.firstRootUuid) {
+          entry.firstRootMeshCount++;
+          entry.firstRootVerts += verts;
+          entry.firstRootTris += baseTris;
+        }
+
+        if (obj.isInstancedMesh) {
+          entry.instancedBatches++;
+          instancedBatchCount++;
+          // For product InstancedMeshes, count instances from the first submesh of each product batch
+          if (!entry.productBatchKeys) entry.productBatchKeys = new Set();
+          const pKey = obj.userData.productId || obj.uuid;
+          if (!entry.productBatchKeys.has(pKey)) {
+            entry.productBatchKeys.add(pKey);
+            entry.runtimeInstances += count;
+          }
+        }
+
+        if (vis) {
+          const tris = baseTris * count;
+          entry.totalTriangles += tris;
+          entry.estDrawCalls += 1;
+          totalVisibleTris += tris;
+          totalEstDrawCalls += 1;
+
+          let inFrustum = true;
+          if (obj.frustumCulled) {
+            box.setFromObject(obj);
+            inFrustum = frustum.intersectsBox(box);
+          }
+          if (inFrustum) {
+            entry.frustumTriangles += tris;
+            entry.frustumDrawCalls += 1;
+            totalFrustumTris += tris;
+            totalFrustumDrawCalls += 1;
+          }
+        }
+      });
+
+      const assetsList = [...byAsset.values()].map((e) => {
+        const instances = e.instancedBatches > 0 ? e.runtimeInstances : e.roots.size;
+        return {
+          filename: e.filename,
+          category: e.category,
+          meshCount: e.firstRootMeshCount,
+          materialCount: e.materials.size,
+          vertexCount: e.firstRootVerts,
+          triangleCount: e.firstRootTris,
+          runtimeInstances: instances,
+          totalTriangles: Math.round(e.totalTriangles),
+          estDrawCalls: e.estDrawCalls,
+          frustumTriangles: Math.round(e.frustumTriangles),
+          frustumDrawCalls: e.frustumDrawCalls,
+          visibilityConfig: {
+            visibleSubmeshes: e.visibleSubmeshes,
+            hiddenSubmeshes: e.hiddenSubmeshes,
+            frustumCulled: `${e.frustumCulledEnabled}/${e.totalSubmeshes}`,
+            instancedBatches: e.instancedBatches,
+            castShadow: e.castShadowCount,
+          },
+        };
+      });
+
+      assetsList.sort((a, b) => b.totalTriangles - a.totalTriangles || b.estDrawCalls - a.estDrawCalls);
+
+      return {
+        summary: {
+          uniqueAssets: assetsList.length,
+          totalVisibleTris: Math.round(totalVisibleTris),
+          totalFrustumTris: Math.round(totalFrustumTris),
+          totalEstDrawCalls,
+          totalFrustumDrawCalls,
+          instancedBatchCount,
+          raycastProxyCount,
+          contactShadowCount,
+        },
+        top20: assetsList.slice(0, 20),
+        allAssets: assetsList,
       };
     },
     dispose() {

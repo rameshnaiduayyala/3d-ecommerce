@@ -38,5 +38,5 @@ export function contactShadow(parent,x,y,z,width,depth){
   ctx.putImageData(data,0,0);contactMaterial=new T.MeshBasicMaterial({map:new T.CanvasTexture(c),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,toneMapped:false})
  }
  if(!contactGeo)contactGeo=new T.PlaneGeometry(1,1);
- const shadow=new T.Mesh(contactGeo,contactMaterial);shadow.position.set(x,y,z);shadow.scale.set(width,depth,1);shadow.rotation.x=-Math.PI/2;parent.add(shadow);
+ const shadow=new T.Mesh(contactGeo,contactMaterial);shadow.userData.assetUrl="procedural:contactShadow";shadow.userData.assetCategory="procedural";shadow.position.set(x,y,z);shadow.scale.set(width,depth,1);shadow.rotation.x=-Math.PI/2;parent.add(shadow);
 }
