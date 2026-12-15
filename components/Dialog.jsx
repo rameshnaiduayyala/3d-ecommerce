@@ -1,6 +1,6 @@
 import React, { useRef, useEffect } from "react";
 import { Icon } from "./Icon.jsx";
-export function Dialog({ title, onClose, children,locked=false }) {
+export function Dialog({ title, onClose, children, locked = false, wide = false }) {
   const ref = useRef(null);
   useEffect(() => {
     const dialog = ref.current;
@@ -10,6 +10,7 @@ export function Dialog({ title, onClose, children,locked=false }) {
   return (
     <dialog
       ref={ref}
+      className={wide ? "dialogWide" : ""}
       onCancel={(e) => {
         e.preventDefault();
         if(!locked)onClose();
@@ -18,7 +19,7 @@ export function Dialog({ title, onClose, children,locked=false }) {
         if (!locked && e.target === ref.current) onClose();
       }}
     >
-      <section className="sheet">
+      <section className={wide ? "sheet sheetWide" : "sheet"}>
         <header>
           <h2>{title}</h2>
           <button className="square" disabled={locked} aria-label="Close" onClick={onClose}>

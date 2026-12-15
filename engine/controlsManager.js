@@ -107,9 +107,9 @@ export function firstPersonControls(
           return;
         }
         if (e.button === 0) {
-          if (captured()) {
-            interact();
-          } else if (hasTarget()) {
+          if (hasTarget()) {
+            inspect?.();
+          } else if (captured()) {
             interact();
           } else {
             requestLock();
@@ -165,7 +165,8 @@ export function firstPersonControls(
       touchDrag = null;
       if (tapped) {
         setPointer(e);
-        interact();
+        if (hasTarget()) inspect?.();
+        else interact();
       }
     },
     options,

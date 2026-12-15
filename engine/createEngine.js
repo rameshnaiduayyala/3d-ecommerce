@@ -318,7 +318,10 @@ export function createEngine(host, ui, catalog) {
       else if (focusedDoor) doorController.toggleDoor(focusedDoor);
     },
     inspect: () => {
-      if (!paused && focused && !job) ui.onOpenInspector?.(focused);
+      if (!paused && !job) {
+        if (focused) ui.onOpenInspector?.(focused);
+        else if (focusedDoor) doorController.toggleDoor(focusedDoor);
+      }
     },
     cancelRoute: () => {
       path = [];
@@ -519,7 +522,7 @@ export function createEngine(host, ui, catalog) {
         : null;
       focusedDoor = doorHit && doorHit.distance <= 3.0 ? doorHit.object : null;
 
-      const hit = pickProduct(ray, MOVEMENT_CONFIG.reachDistance, rig.position);
+      const hit = pickProduct(ray, Math.max(MOVEMENT_CONFIG.reachDistance, 6.0), rig.position);
       if (hit?.placement && (!hit.placement.doorGroupId || doorController.isGroupAccessible(hit.placement.doorGroupId))) {
         const pl = hit.placement;
         if (focused !== pl.id) {

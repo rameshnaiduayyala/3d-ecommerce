@@ -107,7 +107,7 @@ export function StoreHUD({
             className="context inspectBtn"
             onClick={() => onInspectProduct(product.id)}
           >
-            <kbd>F</kbd> Inspect 3D
+            <kbd>Click</kbd> View Details
           </button>
         </div>
       )}

@@ -292,6 +292,7 @@ function ShoppingSession({ catalog, storeSettings = null, categoryTree = [] }) {
       />
       {panel && (
         <Dialog
+          wide={panel === "inspect"}
           title={
             {
               controls: "Controls & settings",
