@@ -1,0 +1,34 @@
+{
+  "status": "EXTERNAL_ASSET_REQUIRED",
+  "reason": "No rigged humanoid character or motion-capture animation library is installed in Blender MCP (external libraries/generators are off); a primitive mannequin was intentionally NOT substituted.",
+  "targetAssetPath": "/models/characters/shopper.glb",
+  "recommendedSources": [
+    "Mixamo / Ready Player Me / Blender Studio CC0 Human Rig (licensed for commercial use, glTF 2.0 / GLB)"
+  ],
+  "requiredAnimations": [
+    "idle",
+    "walk",
+    "turn",
+    "push_trolley",
+    "reach",
+    "bend",
+    "pickup",
+    "place"
+  ],
+  "trolleyHandAttachments": {
+    "leftTarget": "Trolley_Handle_Anchor_L",
+    "rightTarget": "Trolley_Handle_Anchor_R",
+    "localOffsetFromTrolleyRoot": {
+      "left": [
+        -0.18,
+        0.98,
+        0.47
+      ],
+      "right": [
+        0.18,
+        0.98,
+        0.47
+      ]
+    }
+  }
+}
