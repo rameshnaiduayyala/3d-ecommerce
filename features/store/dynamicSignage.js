@@ -288,15 +288,18 @@ function createDigitalPriceLabelTexture(rec) {
   const oldPrice = rec.oldPrice != null ? Number(rec.oldPrice) : null;
   const hasDiscount = Number.isFinite(oldPrice) && oldPrice > price && price > 0;
   const pctOff = hasDiscount ? Math.round(((oldPrice - price) / oldPrice) * 100) : 0;
+  const savings = hasDiscount ? oldPrice - price : 0;
   const badge = hasDiscount && pctOff >= 1
     ? `SAVE ${pctOff}%`
-    : rec.isBestSeller
-      ? "BEST SELLER"
-      : rec.isNew
-        ? "NEW"
-        : "";
+    : hasDiscount
+      ? "SPECIAL OFFER"
+      : rec.isBestSeller
+        ? "BEST SELLER"
+        : rec.isNew
+          ? "NEW"
+          : "";
   const badgeColor = hasDiscount ? "#b93822" : rec.isBestSeller ? "#b87c18" : "#1d6f42";
-  const key = `esl|${rec.productId ?? rec.id ?? ""}|${price}|${oldPrice ?? ""}|${rec.currency || ""}|${badge}|${rec.name || ""}`;
+  const key = `esl|${rec.productId ?? rec.id ?? ""}|${price}|${oldPrice ?? ""}|${rec.currency || ""}|${badge}|${rec.isSpecialOffer ? 1 : 0}|${rec.name || ""}`;
   if (textureCache.has(key)) return { key, tex: textureCache.get(key) };
 
   const width = 256;
@@ -307,40 +310,58 @@ function createDigitalPriceLabelTexture(rec) {
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
 
-  // Small yellow supermarket price label on white price strip
-  ctx.fillStyle = "#e6dfd2";
+  // Yellow supermarket price label (with crimson border highlight on Special Offers)
+  ctx.fillStyle = hasDiscount && rec.isSpecialOffer ? "#b93822" : "#e6dfd2";
   ctx.fillRect(0, 0, width, height);
-  ctx.fillStyle = "#f7dc4f";
+  ctx.fillStyle = hasDiscount ? "#fff3b0" : "#f7dc4f";
   ctx.fillRect(4, 4, width - 8, height - 8);
 
   if (badge) {
     ctx.fillStyle = badgeColor;
-    ctx.fillRect(4, 4, 96, 22);
+    ctx.fillRect(4, 4, 108, 22);
     ctx.fillStyle = "#ffffff";
     ctx.font = "700 12px system-ui, -apple-system, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    if (typeof ctx.fillText === "function") ctx.fillText(badge, 52, 15, 88);
+    if (typeof ctx.fillText === "function") ctx.fillText(badge, 58, 15, 100);
   }
 
   ctx.textAlign = "right";
   ctx.textBaseline = "middle";
   if (hasDiscount) {
-    ctx.fillStyle = "#6c757d";
+    ctx.fillStyle = "#5c646d";
     ctx.font = "600 13px system-ui, -apple-system, sans-serif";
     const oldStr = money(oldPrice, rec.currency);
-    if (typeof ctx.fillText === "function") ctx.fillText(oldStr, width - 12, 16, 90);
+    if (typeof ctx.fillText === "function") ctx.fillText(oldStr, width - 10, 15, 92);
+    if (typeof ctx.measureText === "function" && typeof ctx.moveTo === "function") {
+      const tw = Math.min(92, ctx.measureText(oldStr).width);
+      ctx.strokeStyle = "#b93822";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(width - 10 - tw, 15);
+      ctx.lineTo(width - 10, 15);
+      ctx.stroke();
+    }
+    if (savings > 0) {
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#9c2614";
+      ctx.font = "700 11px system-ui, -apple-system, sans-serif";
+      if (typeof ctx.fillText === "function") {
+        ctx.fillText(`SAVE ${money(savings, rec.currency)}`, 10, 39, 104);
+      }
+      ctx.textAlign = "right";
+    }
   }
 
   ctx.fillStyle = "#14181f";
   ctx.font = "800 28px system-ui, -apple-system, sans-serif";
   if (typeof ctx.fillText === "function") {
-    ctx.fillText(money(price, rec.currency), width - 12, 42, width - 24);
+    ctx.fillText(money(price, rec.currency), width - 10, 42, width - 118);
   }
 
   ctx.textAlign = "left";
   ctx.fillStyle = "#3a4048";
-  drawFittedText(ctx, String(rec.name || ""), 12, 70, width - 24, 15, 11, 600);
+  drawFittedText(ctx, String(rec.name || ""), 10, 70, width - 20, 15, 11, 600);
 
   const tex = new T.CanvasTexture(canvas);
   tex.colorSpace = T.SRGBColorSpace;
@@ -367,8 +388,8 @@ export function buildShelfPriceLabels(priceLabelRecords = []) {
     const mat = getCachedSignMaterial(built.key, built.tex, { emissive: false, doubleSide: false });
     const label = new T.Mesh(geo, mat);
     fwd.set(0, 0, 1).applyQuaternion(rec.quat).normalize();
-    label.position.copy(rec.pos).addScaledVector(fwd, 0.065);
-    label.position.y -= 0.018;
+    label.position.copy(rec.pos).addScaledVector(fwd, rec.labelFwdOffset ?? 0.065);
+    label.position.y += rec.labelYOffset ?? -0.018;
     label.quaternion.copy(rec.quat);
     group.add(label);
   }

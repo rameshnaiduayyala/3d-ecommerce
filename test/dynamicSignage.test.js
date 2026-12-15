@@ -22,6 +22,10 @@ function withMockCanvas(fn) {
               return { width: String(str).length * 20 };
             },
             fillText() {},
+            beginPath() {},
+            moveTo() {},
+            lineTo() {},
+            stroke() {},
           };
         },
       };
@@ -107,8 +111,22 @@ test("buildShelfPriceLabels creates and caches shelf price label materials", () 
         pos: new T.Vector3(0.2, 1.2, 0),
         quat,
       },
+      {
+        productId: "p-offer",
+        name: "Olive Oil Reserve",
+        price: 9.0,
+        oldPrice: 12.0,
+        isSpecialOffer: true,
+        labelFwdOffset: 0.102,
+        labelYOffset: -0.012,
+        currency: "USD",
+        pos: new T.Vector3(0.4, 1.2, 0),
+        quat,
+      },
     ]);
-    assert.equal(labels.children.length, 2);
+    assert.equal(labels.children.length, 3);
     assert.equal(labels.children[0].material, labels.children[1].material);
+    assert.ok(Math.abs(labels.children[2].position.z - 0.102) < 1e-4);
+    assert.ok(Math.abs(labels.children[2].position.y - 1.188) < 1e-4);
   });
 });

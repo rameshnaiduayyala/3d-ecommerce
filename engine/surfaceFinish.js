@@ -111,7 +111,7 @@ export function finishFloor(mesh, pavement) {
 
 let contactMaterial;
 let contactGeo;
-export function contactShadow(parent, x, y, z, width, depth) {
+export function getContactShadowMaterial() {
   if (!contactMaterial) {
     const c = document.createElement("canvas");
     c.width = c.height = 96;
@@ -134,12 +134,19 @@ export function contactShadow(parent, x, y, z, width, depth) {
       toneMapped: false,
     });
   }
+  return contactMaterial;
+}
+
+export function contactShadow(parent, x, y, z, width, depth, rotY = 0) {
+  const mat = getContactShadowMaterial();
   if (!contactGeo) contactGeo = new T.PlaneGeometry(1, 1);
-  const shadow = new T.Mesh(contactGeo, contactMaterial);
+  const shadow = new T.Mesh(contactGeo, mat);
   shadow.userData.assetUrl = "procedural:contactShadow";
   shadow.userData.assetCategory = "procedural";
   shadow.position.set(x, y, z);
   shadow.scale.set(width, depth, 1);
+  shadow.rotation.order = "YXZ";
+  shadow.rotation.y = rotY;
   shadow.rotation.x = -Math.PI / 2;
   parent.add(shadow);
 }

@@ -1,4 +1,4 @@
-import { contactShadow } from "../../engine/surfaceFinish.js";
+import { contactShadow, getContactShadowMaterial } from "../../engine/surfaceFinish.js";
 import * as T from "three";
 import { tuneSupermarketMaterials, loadBakedMaps } from "../../engine/lightingManager.js";
 import {
@@ -1141,11 +1141,11 @@ export async function loadBlenderStore({
         }
         if (o.name === signMeshName && o.isMesh) {
           const signTex = createTextSignTexture(title, subtitle, {
-            bg: "#14181e",
+            bg: "#13171d",
             fg: "#faf8ef",
             accent,
-            width: 512,
-            height: 112,
+            width: 1024,
+            height: 224,
             // GLB sign meshes use glTF top-left UV origin (V=0 top, V=1 bottom)
             flipY: false,
           });
@@ -1155,21 +1155,30 @@ export async function loadBlenderStore({
               map: signTex,
               emissiveMap: signTex,
               emissive: new T.Color("#ffffff"),
-              emissiveIntensity: 0.24,
-              roughness: 0.24,
+              emissiveIntensity: 0.34,
+              roughness: 0.22,
               metalness: 0.04,
-              clearcoat: 0.85,
+              clearcoat: 0.65,
               clearcoatRoughness: 0.14,
               envMapIntensity: 0.72,
             });
           }
+        } else if (
+          o.isMesh &&
+          o.material &&
+          accent &&
+          /GoldAccent|GoldTrim|HeaderYellowBar/.test(o.name)
+        ) {
+          o.material = o.material.clone();
+          o.material.color?.set?.(accent);
+          o.material.needsUpdate = true;
         }
       });
 
       tuneSupermarketMaterials(inst, bakedMaps);
       set.add(inst);
       inst.updateMatrixWorld(true);
-      contactShadow(set, position[0], 0.012, position[2], shadowSize[0], shadowSize[1]);
+      contactShadow(set, position[0], 0.012, position[2], shadowSize[0], shadowSize[1], rotY);
       solid(position[0], position[2], collisionSize[0], collisionSize[1]);
       promoDisplays.push({
         id: zoneId || rackId,
@@ -1207,11 +1216,18 @@ export async function loadBlenderStore({
       });
       promoSlots.sort((a, b) => a.slotName.localeCompare(b.slotName));
 
-      const slotsPerEntry = Math.max(1, Math.floor(promoSlots.length / Math.min(eligible.length, promoSlots.length)));
+      // Fill all shelf levels evenly using genuine eligible API products grouped in consecutive facings
+      const rightVecPromo = new T.Vector3();
+      const fwdVecPromo = new T.Vector3();
+      const totalSlots = promoSlots.length;
+      const numEligible = eligible.length;
+      const basePerEntry = Math.floor(totalSlots / numEligible);
+      const remainderEntries = totalSlots % numEligible;
       let slotCursor = 0;
-      for (const entry of eligible) {
-        if (slotCursor >= promoSlots.length) break;
-        const count = Math.min(slotsPerEntry, promoSlots.length - slotCursor);
+
+      for (let eIdx = 0; eIdx < numEligible && slotCursor < totalSlots; eIdx++) {
+        const entry = eligible[eIdx];
+        const allocatedSlots = Math.max(1, basePerEntry + (eIdx < remainderEntries ? 1 : 0));
         const { prod, mDeptId } = entry;
         const uvRect = atlas.uvRectById.get(prod.id) || [0, 0, 1, 1];
         const pageIndex = atlas.pageIndexById.get(prod.id) ?? 0;
@@ -1219,33 +1235,50 @@ export async function loadBlenderStore({
         const aspect = atlas.aspectById.get(prod.id) ?? null;
         const dims = computeAspectBoxDimensions(prod.dims, aspect);
         const [tw, th, td] = dims;
+        const doubleFacing = tw <= 0.145 && (prod.stock ?? 2) >= 2;
 
-        for (let k = 0; k < count; k++) {
+        for (let k = 0; k < allocatedSlots && slotCursor < totalSlots; k++) {
           const slot = promoSlots[slotCursor++];
           const shelfLevel = slot.slotName.match(/S0\d/)?.[0] || "S01";
-          dummy.position.copy(slot.pos);
-          dummy.quaternion.copy(slot.quat);
-          dummy.scale.set(tw, th, td);
-          dummy.updateMatrix();
-          entry.fullCandidates.push({
-            prod,
-            mDeptId,
-            dims,
-            uvRect,
-            pageIndex,
-            sideColor,
-            slot,
-            shelfKey: `${shelfPrefix}_${shelfLevel}`,
-            fixtureProfile,
-            isFrontRow: true,
-            isPhysicalByProfile: true,
-            facingIndex: k,
-            depthIndex: 0,
-            pos: slot.pos.clone(),
-            quat: slot.quat.clone(),
-            matrix: dummy.matrix.clone(),
-            placementId: `${prod.id}|${slot.rackId}|${slot.slotName}|${shelfPrefix.toLowerCase()}${k}`,
-          });
+          const labelFwdOffset =
+            fixtureProfile === "featured-display" && shelfLevel !== "S01" ? 0.112 : 0.102;
+          rightVecPromo.set(1, 0, 0).applyQuaternion(slot.quat);
+          fwdVecPromo.set(0, 0, 1).applyQuaternion(slot.quat);
+
+          const facingOffsets = doubleFacing ? [-(tw * 0.5 + 0.008), +(tw * 0.5 + 0.008)] : [0];
+          for (let fIdx = 0; fIdx < facingOffsets.length; fIdx++) {
+            const boxPos = slot.pos
+              .clone()
+              .addScaledVector(rightVecPromo, facingOffsets[fIdx])
+              .addScaledVector(fwdVecPromo, 0.012);
+            dummy.position.copy(boxPos);
+            dummy.quaternion.copy(slot.quat);
+            dummy.scale.set(tw, th, td);
+            dummy.updateMatrix();
+            entry.fullCandidates.push({
+              prod,
+              mDeptId,
+              dims,
+              uvRect,
+              pageIndex,
+              sideColor,
+              slot,
+              shelfKey: `${shelfPrefix}_${shelfLevel}`,
+              fixtureProfile,
+              isFrontRow: true,
+              isPhysicalByProfile: true,
+              isPromo: true,
+              isSpecialOffer: shelfPrefix === "SPECIAL_OFFERS",
+              labelFwdOffset,
+              labelYOffset: -0.012,
+              facingIndex: fIdx,
+              depthIndex: 0,
+              pos: boxPos,
+              quat: slot.quat.clone(),
+              matrix: dummy.matrix.clone(),
+              placementId: `${prod.id}|${slot.rackId}|${slot.slotName}|${shelfPrefix.toLowerCase()}${k}_${fIdx}`,
+            });
+          }
         }
       }
     }
@@ -1345,6 +1378,7 @@ export async function loadBlenderStore({
 
       const priceLabelRecords = [];
       const seenPriceLabels = new Set();
+      const promoShadowItems = [];
 
       for (const item of shelfSelections) {
         const { entry } = item;
@@ -1379,6 +1413,8 @@ export async function loadBlenderStore({
           if (!chunkBuckets.has(cKey)) chunkBuckets.set(cKey, { cx, cz, pageIndex: pIdx, items: [] });
           chunkBuckets.get(cKey).items.push(c);
 
+          if (c.isPromo) promoShadowItems.push(c);
+
           const labelKey = `${c.slot.rackId}_${c.shelfKey}_${prod.id}`;
           if (!seenPriceLabels.has(labelKey)) {
             seenPriceLabels.add(labelKey);
@@ -1389,6 +1425,9 @@ export async function loadBlenderStore({
               oldPrice: prod.oldPrice ?? prod.availability?.oldPrice ?? null,
               isNew: Boolean(prod.isNew),
               isBestSeller: Boolean(prod.isBestSeller),
+              isSpecialOffer: Boolean(c.isSpecialOffer),
+              labelFwdOffset: c.labelFwdOffset,
+              labelYOffset: c.labelYOffset,
               currency: prod.currency || storeSettings?.defaultCurrency || "USD",
               pos: c.pos,
               quat: c.quat,
@@ -1523,6 +1562,30 @@ export async function loadBlenderStore({
       if (prevLabels) set.remove(prevLabels);
       if (priceLabelRecords.length) {
         set.add(buildShelfPriceLabels(priceLabelRecords));
+      }
+
+      const prevPromoShadows = set.getObjectByName("MarketLane_PromoProductContactShadows");
+      if (prevPromoShadows) set.remove(prevPromoShadows);
+      if (promoShadowItems.length && typeof document !== "undefined") {
+        const sGeo = new T.PlaneGeometry(1, 1);
+        sGeo.rotateX(-Math.PI / 2);
+        const sMat = getContactShadowMaterial();
+        const shadowMesh = new T.InstancedMesh(sGeo, sMat, promoShadowItems.length);
+        shadowMesh.name = "MarketLane_PromoProductContactShadows";
+        shadowMesh.userData.assetUrl = "procedural:promoProductShadow";
+        shadowMesh.userData.assetCategory = "procedural";
+        for (let i = 0; i < promoShadowItems.length; i++) {
+          const c = promoShadowItems[i];
+          dummy.position.set(c.pos.x, c.pos.y + 0.0018, c.pos.z);
+          dummy.quaternion.copy(c.quat);
+          dummy.scale.set(c.dims[0] * 1.18, 1, c.dims[2] * 1.28);
+          dummy.updateMatrix();
+          shadowMesh.setMatrixAt(i, dummy.matrix);
+        }
+        shadowMesh.instanceMatrix.needsUpdate = true;
+        shadowMesh.computeBoundingBox();
+        shadowMesh.computeBoundingSphere();
+        set.add(shadowMesh);
       }
     }
 
