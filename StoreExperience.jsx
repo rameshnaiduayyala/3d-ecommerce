@@ -14,15 +14,22 @@ import "./style.css";
 
 const QUALITY_CYCLE = ["auto", "balanced", "ultra", "high", "medium", "low"];
 
-export function StoreExperience({ catalog }) {
+export function StoreExperience({ catalog, storeSettings = null, categoryTree = [] }) {
   // A replacement catalog starts a new scene and trolley together.
   const [session, setSession] = useState({ catalog, version: 0 });
   if (session.catalog !== catalog)
     setSession({ catalog, version: session.version + 1 });
-  return <ShoppingSession key={session.version} catalog={catalog} />;
+  return (
+    <ShoppingSession
+      key={session.version}
+      catalog={catalog}
+      storeSettings={storeSettings}
+      categoryTree={categoryTree}
+    />
+  );
 }
 
-function ShoppingSession({ catalog }) {
+function ShoppingSession({ catalog, storeSettings = null, categoryTree = [] }) {
   const goods = catalog.products;
   const host = useRef(null),
     world = useRef(null),
@@ -89,6 +96,8 @@ function ShoppingSession({ catalog }) {
         {
           initialQuality: quality,
           initialBasket:basket,
+          storeSettings,
+          categoryTree,
           onCapture: setCaptured,
           onQuality: (tier) => setQuality(tier),
           setImages,
@@ -441,7 +450,7 @@ function ShoppingSession({ catalog }) {
       {(loadState.active || loadState.error) && (
         <div className="loadingOverlay" role="status" aria-live="polite">
           <div className="loadingCard">
-            <div className="loadingBrand">MARKET LANE</div>
+            <div className="loadingBrand">{(storeSettings?.storeName || "Market Lane").toUpperCase()}</div>
             <div className="loadingStage">{loadState.error || loadState.stage}</div>
             {!loadState.error && (
               <div className="loadingBarTrack">
@@ -484,6 +493,7 @@ function ShoppingSession({ catalog }) {
           muted,
           onToggleMute: toggleMute,
           onInspectProduct: inspectProduct,
+          storeSettings,
         }}
       />}
       {checkoutMode && <Checkout mode={checkoutMode} basket={basket} world={world} onSuccess={()=>{world.current.clear();setBasket([]);sessionStorage.removeItem("market.trolley")}} onClose={()=>{setCheckoutMode("");world.current?.pause(false)}}/>}

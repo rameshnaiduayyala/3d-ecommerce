@@ -26,19 +26,30 @@ export function StoreHUD({
   muted,
   onToggleMute,
   onInspectProduct,
+  storeSettings = null,
 }) {
+  const brandName = storeSettings?.storeName || "Store";
+  const brandTagline = storeSettings?.storeTagline || "VIRTUAL SUPERMARKET";
   return (
     <>
       <header className="hudTop">
         <div className="identity">
           <span className="logo">
-            <Icon n="store" />
+            {storeSettings?.logoUrl ? (
+              <img
+                src={storeSettings.logoUrl}
+                alt={brandName}
+                style={{ width: 22, height: 22, objectFit: "contain", borderRadius: 4 }}
+              />
+            ) : (
+              <Icon n="store" />
+            )}
           </span>
           <div>
             <strong>
-              Market Lane<span>.</span>
+              {brandName}<span>.</span>
             </strong>
-            <small>VIRTUAL SUPERMARKET</small>
+            <small>{brandTagline}</small>
           </div>
         </div>
         <div className="toolbar">

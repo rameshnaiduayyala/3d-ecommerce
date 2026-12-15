@@ -1,5 +1,11 @@
-const currency=import.meta.env?.VITE_STORE_CURRENCY || "USD";
-export const money=value=>new Intl.NumberFormat("en-US",{style:"currency",currency}).format(value);
+let currentCurrency = import.meta.env?.VITE_STORE_CURRENCY || "USD";
+export function setDefaultCurrency(code) {
+  if (typeof code === "string" && code.trim()) {
+    currentCurrency = code.trim().toUpperCase();
+  }
+}
+export const money = (value, currencyCode = currentCurrency) =>
+  new Intl.NumberFormat("en-US", { style: "currency", currency: currencyCode || currentCurrency }).format(value);
 function requireText(value, field) {
   if (typeof value !== "string" || !value.trim())
     throw new Error("Catalog requires a nonempty " + field);

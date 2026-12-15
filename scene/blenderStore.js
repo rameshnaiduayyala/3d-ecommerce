@@ -8,6 +8,8 @@ import {
   createInstancedProductBoxMaterial,
   createSharedProductBoxGeometry,
 } from "./productBox.js";
+import { allocateRacksToCategories } from "./storeLayoutAllocator.js";
+import { buildDynamicStoreSignage } from "./dynamicSignage.js";
 import {
   computeStockingGrid,
   createShelfPlacementDebugOverlay,
@@ -71,6 +73,8 @@ export async function loadBlenderStore({
   departmentsFilter = null,
   productDensity = DEFAULT_PRODUCT_DENSITY,
   layoutUrl = "/models/layout.json",
+  storeSettings = null,
+  categoryTree = null,
   onProgress,
   onShellReady,
   onTrolleyLoaded,
@@ -138,6 +142,8 @@ export async function loadBlenderStore({
       obj.visible = false;
     } else if (obj.name === "Player_Spawn") {
       obj.getWorldPosition(playerSpawnPos);
+      obj.visible = false;
+    } else if (storeSettings?.storeName && (obj.name === "Sign_MarketLane_Text" || obj.name === "Sign_Express_Text")) {
       obj.visible = false;
     } else if (obj.name.startsWith("COL_") && obj.isMesh) {
       obj.visible = false;
@@ -1326,6 +1332,18 @@ export async function loadBlenderStore({
     };
   }
 
+  const rackAllocation = Array.isArray(categoryTree) && categoryTree.length > 0
+    ? allocateRacksToCategories(categoryTree, layoutData.objects)
+    : null;
+  if (storeSettings?.storeName || rackAllocation?.rackAssignments?.size) {
+    const dynamicSignage = buildDynamicStoreSignage({
+      storeSettings,
+      rackAssignments: rackAllocation?.rackAssignments || null,
+      isExpressStore,
+    });
+    set.add(dynamicSignage);
+  }
+
   // 4. Load Interactive Shopping Trolley & Populate Trolley_Station with Parked Trolleys
   report(94, "Loading interactive shopping trolley...");
   const trolleyUrl = layoutData.interactiveAssets?.trolley || assets.manifest.architecture.trolley.url;
@@ -1383,6 +1401,7 @@ export async function loadBlenderStore({
     getChunkStats,
     setProductDensity,
     getProductDensity,
+    rackAllocation,
     deptCenters,
     warnings,
     shelfDebugGroup,

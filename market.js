@@ -240,6 +240,8 @@ export function createMarket(host, ui, catalog) {
     departmentsFilter,
     productDensity: densityParam || "MEDIUM",
     layoutUrl: layoutParam === "large" ? "/models/layout.json" : "/models/layout-express.json",
+    storeSettings: ui.storeSettings || null,
+    categoryTree: ui.categoryTree || null,
     onProgress: (info) => ui.onLoadProgress?.(info),
     onShellReady: (shellInfo) => {
       ex = shellInfo.ex;
