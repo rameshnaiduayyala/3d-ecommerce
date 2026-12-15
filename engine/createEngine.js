@@ -108,6 +108,7 @@ export function createEngine(host, ui, catalog) {
     new T.EdgesGeometry(new T.BoxGeometry(1, 1, 1)),
     new T.LineBasicMaterial({ color: "#ffb86c", transparent: true, opacity: 0.9 }),
   );
+  outlineBox.raycast = () => {};
   outlineBox.visible = false;
   scene.add(outlineBox);
 
@@ -402,10 +403,13 @@ export function createEngine(host, ui, catalog) {
   let lastReportedDist = -1;
   let autoWalkActive = false;
   let focused = null;
+  let focusedPlacement = null;
   let focusedPlacementId = null;
   let focusedDoor = null;
   let focusedBanner = null;
   let focusedMonitor = null;
+  const _tmpPickCamPos = new T.Vector3();
+  const _tmpApproachDir = new T.Vector3();
   let frame = 0;
   let last = performance.now();
   let tabHidden = typeof document !== "undefined" ? document.hidden : false;
@@ -498,10 +502,18 @@ export function createEngine(host, ui, catalog) {
       ui.say?.("This product is sold out");
       return;
     }
+    const targeted = focusedPlacement?.id === id ? focusedPlacement : null;
     const t = targets[id];
-    if (!t) return;
-    if (rig.position.distanceTo(t.point) <= MOVEMENT_CONFIG.reachDistance) {
-      addTrolleyUnits(id, 1, { pos: t.point }, { animate: true });
+    const targetPoint = targeted?.position || t?.point;
+    const targetApproach = targeted?.approach || t?.approach || targetPoint;
+    if (!targetPoint) return;
+    if (rig.position.distanceTo(targetPoint) <= MOVEMENT_CONFIG.reachDistance) {
+      addTrolleyUnits(
+        id,
+        1,
+        targeted ? { pos: targeted.position, quat: targeted.quat } : { pos: targetPoint },
+        { animate: true },
+      );
       audio.playPick?.();
       ui.onCollect?.(id);
       if (shoppingListQueue.length && shoppingListQueue[0]?.id === id) {
@@ -515,17 +527,92 @@ export function createEngine(host, ui, catalog) {
       }
       return;
     }
-    const p = navigation.findPath(rig.position, t.approach, trolleyAttached, doorsHaveClearance);
+    const p = navigation.findPath(rig.position, targetApproach, trolleyAttached, doorsHaveClearance);
     if (!p) {
       ui.say?.("Move closer to this aisle");
       return;
     }
     path = p;
-    job = { id, target: t };
+    job = { id, target: { point: targetPoint, approach: targetApproach } };
     ui.setBusy?.(true);
     ui.onInspect?.(null);
+    focusedPlacement = null;
     outlineBox.visible = false;
     ui.say?.(`Walking to ${catalog.byId?.get(id)?.name || "product"}`);
+  }
+
+  function clearFocusedProduct() {
+    if (focused !== null) {
+      focused = null;
+      ui.onInspect?.(null);
+    }
+    focusedPlacement = null;
+    focusedPlacementId = null;
+    outlineBox.visible = false;
+  }
+
+  function updatePointerFocus() {
+    if (paused || job || cinematicIntro.isActive()) {
+      focusedDoor = null;
+      focusedBanner = null;
+      focusedMonitor = null;
+      clearFocusedProduct();
+      return;
+    }
+    cam.updateMatrixWorld(true);
+    ray.setFromCamera(input.pointer, cam);
+    const doorHit = doorController.doorHits.length
+      ? ray.intersectObjects(doorController.doorHits, false)[0] || null
+      : null;
+    focusedDoor = doorHit && doorHit.distance <= 3.0 ? doorHit.object : null;
+
+    const bannerHit = digitalDisplays?.screens?.length
+      ? ray.intersectObjects(digitalDisplays.screens, false)[0] || null
+      : null;
+    focusedBanner = bannerHit && bannerHit.distance <= 8.0 ? bannerHit.object : null;
+
+    const monitorHit = checkoutMonitor?.screenMesh
+      ? ray.intersectObject(checkoutMonitor.screenMesh, false)[0] || null
+      : null;
+    focusedMonitor = monitorHit && monitorHit.distance <= 3.5 ? monitorHit.object : null;
+
+    cam.getWorldPosition(_tmpPickCamPos);
+    const hit = pickProduct(
+      ray,
+      _tmpPickCamPos,
+      rig.position,
+      Math.max(MOVEMENT_CONFIG.reachDistance, 6.0),
+    );
+    if (hit?.placement && (!hit.placement.doorGroupId || doorController.isGroupAccessible(hit.placement.doorGroupId))) {
+      const pl = hit.placement;
+      if (focused !== pl.id) {
+        focused = pl.id;
+        ui.onInspect?.(pl.id);
+      }
+      focusedPlacementId = pl.placementId;
+      _tmpApproachDir.set(0, 0, 1).applyQuaternion(pl.quat).setY(0);
+      if (_tmpApproachDir.lengthSq() > 1e-6) {
+        _tmpApproachDir.normalize();
+      } else {
+        _tmpApproachDir.subVectors(rig.position, pl.position).setY(0).normalize();
+      }
+      focusedPlacement = {
+        id: pl.id,
+        position: pl.position.clone(),
+        quat: pl.quat.clone(),
+        approach: new T.Vector3(
+          pl.position.x + _tmpApproachDir.x * 1.15,
+          0,
+          pl.position.z + _tmpApproachDir.z * 1.15,
+        ),
+      };
+      outlineBox.visible = true;
+      outlineBox.position.copy(pl.position);
+      outlineBox.quaternion.copy(pl.quat);
+      outlineBox.scale.copy(pl.scale).multiplyScalar(1.06);
+    } else {
+      clearFocusedProduct();
+    }
   }
 
   const input = firstPersonControls(canvas, {
@@ -558,6 +645,7 @@ export function createEngine(host, ui, catalog) {
       ui.setBusy?.(false);
     },
     onCapture: ui.onCapture,
+    refreshTarget: updatePointerFocus,
     hasTarget: () => !!focused || !!focusedDoor || !!focusedBanner || !!focusedMonitor,
   });
 
@@ -798,48 +886,12 @@ export function createEngine(host, ui, catalog) {
       trolleyHandleR.getWorldPosition(_handleRVec);
     }
 
+    updateSpatialChunks(cam, focusedPlacementId);
+
     const tRay0 = performance.now();
-    if (!paused && !job) {
-      ray.setFromCamera(input.pointer, cam);
-      const doorHit = doorController.doorHits.length
-        ? ray.intersectObjects(doorController.doorHits, false)[0] || null
-        : null;
-      focusedDoor = doorHit && doorHit.distance <= 3.0 ? doorHit.object : null;
-
-      const bannerHit = digitalDisplays?.screens?.length
-        ? ray.intersectObjects(digitalDisplays.screens, false)[0] || null
-        : null;
-      focusedBanner = bannerHit && bannerHit.distance <= 8.0 ? bannerHit.object : null;
-
-      const monitorHit = checkoutMonitor?.screenMesh
-        ? ray.intersectObject(checkoutMonitor.screenMesh, false)[0] || null
-        : null;
-      focusedMonitor = monitorHit && monitorHit.distance <= 3.5 ? monitorHit.object : null;
-
-      const hit = pickProduct(ray, Math.max(MOVEMENT_CONFIG.reachDistance, 6.0), rig.position);
-      if (hit?.placement && (!hit.placement.doorGroupId || doorController.isGroupAccessible(hit.placement.doorGroupId))) {
-        const pl = hit.placement;
-        if (focused !== pl.id) {
-          focused = pl.id;
-          ui.onInspect?.(pl.id);
-        }
-        focusedPlacementId = pl.placementId;
-        outlineBox.visible = true;
-        outlineBox.position.copy(pl.position);
-        outlineBox.quaternion.copy(pl.quat);
-        outlineBox.scale.copy(pl.scale).multiplyScalar(1.06);
-      } else {
-        if (focused !== null) {
-          focused = null;
-          ui.onInspect?.(null);
-        }
-        focusedPlacementId = null;
-        outlineBox.visible = false;
-      }
-    }
+    updatePointerFocus();
     const tRay1 = performance.now();
 
-    updateSpatialChunks(cam, focusedPlacementId);
     routeVisuals.animate(now, cam);
     digitalDisplays?.update(dt);
     neighborhood?.updateVisibility(rig.position.z);

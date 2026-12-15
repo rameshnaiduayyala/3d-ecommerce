@@ -12,6 +12,7 @@ import {
 import { allocateRacksToCategories } from "./storeLayoutAllocator.js";
 import { buildDynamicStoreSignage, buildShelfPriceLabels, createTextSignTexture } from "./dynamicSignage.js";
 import { buildStoreEnvironmentalDetails } from "./storeDetails.js";
+import { pickProductFromChunks } from "./productPicking.js";
 import { buildMerchandisingCollections } from "../../services/merchandising.service.js";
 import { allocatePromotionalPlacements, buildPromotionalSignage } from "./promotionalRackManager.js";
 import { createDigitalDisplayBoards } from "./digitalDisplays.js";
@@ -749,58 +750,16 @@ export async function loadBlenderStore({
   };
   const pickBoxHitTmp = new T.Vector3();
 
-  function pickProduct(raycaster, camPos, rigPos, maxReachDist) {
-    const t0 = typeof performance !== "undefined" ? performance.now() : Date.now();
-    const candidateMeshes = [];
-    let candidateChunks = 0;
-
-    for (let i = 0; i < chunkList.length; i++) {
-      const chunk = chunkList[i];
-      if (!chunk.visibleInFrustum || chunk.activeInstances <= 0) continue;
-      if (chunk.boundingBox.isEmpty()) continue;
-      if (chunk.boundingBox.distanceToPoint(camPos) > raycaster.far) continue;
-      if (!raycaster.ray.intersectsBox(chunk.boundingBox, pickBoxHitTmp)) continue;
-
-      candidateChunks++;
-      for (let b = 0; b < chunk.batches.length; b++) {
-        const batch = chunk.batches[b];
-        if (batch.activeInstances <= 0) continue;
-        for (const imList of [batch.lod0, batch.lod1, batch.lod2]) {
-          for (let m = 0; m < imList.length; m++) {
-            if (imList[m].visible) candidateMeshes.push(imList[m]);
-          }
-        }
-      }
-    }
-
-    pickStats.candidateChunks = candidateChunks;
-    pickStats.candidateMeshes = candidateMeshes.length;
-
-    if (!candidateMeshes.length) {
-      pickStats.lastPickMs = (typeof performance !== "undefined" ? performance.now() : Date.now()) - t0;
-      return null;
-    }
-
-    const intersections = raycaster.intersectObjects(candidateMeshes, false);
-    for (let i = 0; i < intersections.length; i++) {
-      const hit = intersections[i];
-      if (hit.instanceId === undefined) continue;
-      const batch = hit.object.userData?.batch;
-      const placement = batch?.placements?.[hit.instanceId];
-      if (!placement || placement.taken) continue;
-      if (rigPos && hit.point.distanceTo(rigPos) > maxReachDist) continue;
-      pickStats.lastPickMs = (typeof performance !== "undefined" ? performance.now() : Date.now()) - t0;
-      return {
-        placement,
-        point: hit.point,
-        distance: hit.distance,
-        instanceId: hit.instanceId,
-        object: hit.object,
-      };
-    }
-
-    pickStats.lastPickMs = (typeof performance !== "undefined" ? performance.now() : Date.now()) - t0;
-    return null;
+  function pickProduct(raycaster, camPosOrMaxDist, rigPos, maxReachDist) {
+    return pickProductFromChunks({
+      raycaster,
+      chunkList,
+      camPosOrMaxDist,
+      rigPos,
+      maxReachDist,
+      pickStats,
+      pickBoxHitTmp,
+    });
   }
 
   function updateSpatialChunks(cam, focusedPlacementId = null) {

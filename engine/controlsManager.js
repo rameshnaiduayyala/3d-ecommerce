@@ -11,6 +11,7 @@ export function firstPersonControls(
     onCapture,
     onCaptureError,
     hasTarget = () => false,
+    refreshTarget,
     allowJump = false,
   },
 ) {
@@ -100,7 +101,10 @@ export function firstPersonControls(
       if (!canMove()) return;
       canvas.focus();
       if (e.pointerType === "mouse") {
-        if (!captured()) setPointer(e);
+        if (!captured()) {
+          setPointer(e);
+          refreshTarget?.();
+        }
         if (e.button === 2) {
           rightDrag = { id: e.pointerId, x: e.clientX, y: e.clientY };
           canvas.setPointerCapture(e.pointerId);
@@ -130,19 +134,17 @@ export function firstPersonControls(
       if (e.pointerType === "mouse") {
         if (captured()) return;
         setPointer(e);
-        if (rightDrag?.id === e.pointerId) {
+        if (rightDrag && rightDrag.id === e.pointerId) {
           const dx = e.clientX - rightDrag.x;
           const dy = e.clientY - rightDrag.y;
           rightDrag.x = e.clientX;
           rightDrag.y = e.clientY;
           look(dx, dy);
-        } else if (lastMouse) {
-          look(e.clientX - lastMouse.x, e.clientY - lastMouse.y);
         }
         lastMouse = { x: e.clientX, y: e.clientY };
         return;
       }
-      if (touchDrag?.id !== e.pointerId) return;
+      if (!touchDrag || touchDrag.id !== e.pointerId) return;
       const dx = e.clientX - touchDrag.x;
       const dy = e.clientY - touchDrag.y;
       touchDrag.x = e.clientX;
@@ -156,15 +158,16 @@ export function firstPersonControls(
   canvas.addEventListener(
     "pointerup",
     (e) => {
-      if (rightDrag?.id === e.pointerId) {
+      if (rightDrag && rightDrag.id === e.pointerId) {
         rightDrag = null;
         return;
       }
-      if (touchDrag?.id !== e.pointerId) return;
+      if (!touchDrag || touchDrag.id !== e.pointerId) return;
       const tapped = touchDrag.distance < 6;
       touchDrag = null;
       if (tapped) {
         setPointer(e);
+        refreshTarget?.();
         if (hasTarget()) inspect?.();
         else interact();
       }
