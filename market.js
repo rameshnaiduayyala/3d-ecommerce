@@ -281,6 +281,7 @@ export function createMarket(host, ui, catalog) {
     });
 
   let path = [],
+    shoppingListQueue = [],
     job = null,
     last = performance.now(),
     frame = 0,
@@ -316,10 +317,58 @@ export function createMarket(host, ui, catalog) {
     bounds: storeBounds,
   });
 
+  // Subtle 3D floor guidance arrows along active A* walking route
+  const arrowShape = new T.Shape();
+  arrowShape.moveTo(0, 0.16);
+  arrowShape.lineTo(0.13, -0.06);
+  arrowShape.lineTo(0.05, -0.06);
+  arrowShape.lineTo(0.05, -0.14);
+  arrowShape.lineTo(-0.05, -0.14);
+  arrowShape.lineTo(-0.05, -0.06);
+  arrowShape.lineTo(-0.13, -0.06);
+  arrowShape.closePath();
+  const arrowGeo = new T.ShapeGeometry(arrowShape);
+  arrowGeo.rotateX(-pi / 2);
+  const arrowMat = new T.MeshBasicMaterial({
+    color: "#ffd07b",
+    transparent: true,
+    opacity: 0.72,
+    depthWrite: false,
+  });
+  const MAX_ARROWS = 64;
+  const routeArrows = new T.InstancedMesh(arrowGeo, arrowMat, MAX_ARROWS);
+  routeArrows.count = 0;
+  routeArrows.frustumCulled = false;
+  scene.add(routeArrows);
+  const arrowDummy = new T.Object3D();
+
+  function updateRouteArrows() {
+    if (!path.length) {
+      routeArrows.count = 0;
+      return;
+    }
+    let idx = 0;
+    let prev = rig.position;
+    for (let i = 0; i < path.length && idx < MAX_ARROWS; i += 2) {
+      const pt = path[i];
+      const dx = pt.x - prev.x;
+      const dz = pt.z - prev.z;
+      if (Math.hypot(dx, dz) < 0.35) continue;
+      arrowDummy.position.set(pt.x, 0.025, pt.z);
+      arrowDummy.rotation.set(0, Math.atan2(dx, dz), 0);
+      arrowDummy.updateMatrix();
+      routeArrows.setMatrixAt(idx++, arrowDummy.matrix);
+      prev = pt;
+    }
+    routeArrows.count = idx;
+    routeArrows.instanceMatrix.needsUpdate = true;
+  }
+
   function route(goal) {
     const safeGoal = nearestWalkable(goal.x, goal.z);
     const next = findPath(rig.position, safeGoal);
     path = next || [];
+    updateRouteArrows();
     return next !== null;
   }
 
@@ -567,24 +616,40 @@ export function createMarket(host, ui, catalog) {
     let speedMag = 0;
 
     if (!paused && path.length) {
-      const target = path[0],
-        d = target.clone().sub(rig.position),
-        dist = d.length();
-      if (dist < 0.04) {
-        path.shift();
+      const manual = input.movement();
+      if (Math.abs(manual.x) > 0.05 || Math.abs(manual.z) > 0.05) {
+        // Manual keyboard/touch movement immediately overrides automatic navigation
+        path = [];
+        shoppingListQueue = [];
+        updateRouteArrows();
       } else {
-        const autoSpeed = trolleyAttached
-          ? MOVEMENT_CONFIG.trolleySpeed
-          : MOVEMENT_CONFIG.walkSpeed;
-        const step = Math.min(dist, autoSpeed * dt);
-        const moveDx = (d.x / dist) * step;
-        const moveDz = (d.z / dist) * step;
-        rig.position.x += moveDx;
-        rig.position.z += moveDz;
-        const targetYaw = Math.atan2(d.x, d.z);
-        steerToward(targetYaw, dt, 8);
-        input.setYaw(rig.rotation.y);
-        speedMag = autoSpeed;
+        const target = path[0],
+          d = target.clone().sub(rig.position),
+          dist = d.length();
+        if (dist < 0.08) {
+          path.shift();
+          updateRouteArrows();
+          if (!path.length && shoppingListQueue.length) {
+            const nextStop = shoppingListQueue.shift();
+            if (nextStop) {
+              ui.say(`Arrived near ${nextStop.name} (${shoppingListQueue.length} stops left)`);
+              route(nextStop.approach);
+            }
+          }
+        } else {
+          const autoSpeed = trolleyAttached
+            ? MOVEMENT_CONFIG.trolleySpeed
+            : MOVEMENT_CONFIG.walkSpeed;
+          const step = Math.min(dist, autoSpeed * dt);
+          const moveDx = (d.x / dist) * step;
+          const moveDz = (d.z / dist) * step;
+          rig.position.x += moveDx;
+          rig.position.z += moveDz;
+          const targetYaw = Math.atan2(d.x, d.z);
+          steerToward(targetYaw, dt, 8);
+          input.setYaw(rig.rotation.y);
+          speedMag = autoSpeed;
+        }
       }
       velX = 0;
       velZ = 0;
@@ -786,7 +851,39 @@ export function createMarket(host, ui, catalog) {
       collect(id);
     },
     visit(d) {
+      shoppingListQueue = [];
       if (!job && destinations.has(d)) route(destinations.get(d));
+    },
+    visitProduct(id) {
+      shoppingListQueue = [];
+      const t = targets[id];
+      if (!job && t) route(t.approach);
+    },
+    visitList(productIds) {
+      if (job || !productIds?.length) return;
+      const remaining = productIds
+        .map((id) => ({ id, name: catalog.byId.get(id)?.name || id, approach: targets[id]?.approach }))
+        .filter((s) => !!s.approach);
+      if (!remaining.length) return;
+      const ordered = [];
+      let cur = rig.position.clone();
+      while (remaining.length) {
+        remaining.sort((a, b) => a.approach.distanceToSquared(cur) - b.approach.distanceToSquared(cur));
+        const next = remaining.shift();
+        ordered.push(next);
+        cur = next.approach;
+      }
+      const first = ordered.shift();
+      shoppingListQueue = ordered;
+      route(first.approach);
+      ui.say(`Navigating shopping list (${ordered.length + 1} stops)`);
+    },
+    getProductLocations() {
+      const out = Object.create(null);
+      for (const [id, t] of Object.entries(targets)) {
+        out[id] = { rackId: t.rackId, slotName: t.slotName, departmentId: t.departmentId };
+      }
+      return out;
     },
     visitPoint(x, z) {
       if (!job) route(v(x, 0, z));
@@ -849,6 +946,14 @@ export function createMarket(host, ui, catalog) {
         yaw: rig.rotation.y,
         back: -25.0,
         bounds: storeBounds,
+        entrance: { x: ex, z: ez },
+        trolleyStation: { x: 6.9, z: 26.75 },
+        path: path.map((p) => ({ x: p.x, z: p.z })),
+        departments: [...destinations.entries()].map(([id, vec]) => ({
+          id,
+          x: vec.x,
+          z: vec.z,
+        })),
         bays: blocks
           .filter((b) => b.w < 10 && b.d < 10)
           .map((b) => ({

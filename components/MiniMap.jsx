@@ -44,6 +44,28 @@ export function MiniMap({ world }) {
         ctx.fillRect(mapX(ch.x) - 3, mapY(ch.z) - 3, 6, 6);
       }
 
+      // Entrance & Trolley Station markers
+      if (snap.entrance) {
+        ctx.fillStyle = "#7ce0a8";
+        ctx.fillRect(mapX(snap.entrance.x) - 4, mapY(snap.entrance.z) - 2, 8, 4);
+      }
+      if (snap.trolleyStation) {
+        ctx.fillStyle = "#7eb8ff";
+        ctx.fillRect(mapX(snap.trolleyStation.x) - 3, mapY(snap.trolleyStation.z) - 3, 6, 6);
+      }
+
+      // Active A* walking route path
+      if (snap.path?.length) {
+        ctx.strokeStyle = "#ffd07b";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(mapX(snap.x), mapY(snap.z));
+        for (const pt of snap.path) {
+          ctx.lineTo(mapX(pt.x), mapY(pt.z));
+        }
+        ctx.stroke();
+      }
+
       // Shopper position & facing cone
       const px = mapX(snap.x);
       const py = mapY(snap.z);

@@ -230,6 +230,8 @@ export async function loadBlenderStore({
             pos: wPos,
             quat: wQuat,
             doorGroupId,
+            rackId: item.objectId,
+            slotName: ch.name,
           });
         }
       });
@@ -318,6 +320,9 @@ export async function loadBlenderStore({
                 0,
                 slot.pos.z + approachDir.z * 1.15,
               ),
+              rackId: slot.rackId,
+              slotName: slot.slotName,
+              departmentId: mDeptId,
             };
           }
         }

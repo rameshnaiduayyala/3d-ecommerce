@@ -376,9 +376,18 @@ function ShoppingSession({ catalog }) {
             <Directory
               departments={catalog.departments}
               {...{ images, busy }}
+              productLocations={world.current?.getProductLocations?.() || {}}
               visit={(d) => {
                 open("");
                 world.current.visit(d);
+              }}
+              visitProduct={(id) => {
+                open("");
+                world.current.visitProduct(id);
+              }}
+              visitList={(ids) => {
+                open("");
+                world.current.visitList(ids);
               }}
               inspect={(id) => inspectProduct(id)}
               collect={(id) => {
