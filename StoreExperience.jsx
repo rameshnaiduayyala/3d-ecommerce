@@ -1,3 +1,5 @@
+import {Checkout} from "./components/Checkout.jsx";
+import {readPending} from "./scene/checkoutApi.js";
 import React, { useState, useRef, useEffect } from "react";
 
 import { StoreHUD } from "./components/StoreHUD.jsx";
@@ -26,7 +28,7 @@ function ShoppingSession({ catalog }) {
     world = useRef(null),
     shell = useRef(null),
     timer = useRef(null);
-  const [basket, setBasket] = useState([]),
+  const [basket, setBasket] = useState(()=>{try{return (readPending()?.items||JSON.parse(sessionStorage.getItem("market.trolley")||"[]")).filter(id=>catalog.byId.has(id))}catch{return []}}),
     [location, setLocation] = useState("Store entrance"),
     [focused, setFocus] = useState(null),
     [busy, setBusy] = useState(false),
@@ -34,7 +36,7 @@ function ShoppingSession({ catalog }) {
     [images, setImages] = useState({}),
     [panel, setPanel] = useState(""),
     [inspectedId, setInspectedId] = useState(null),
-    [scannedCount, setScannedCount] = useState(0),
+    [checkoutMode,setCheckoutMode]=useState(readPending()?"quick":""),
     [cameraMode, setCameraMode] = useState("fpp"),
     [trolleyAttached, setTrolleyAttached] = useState(true),
     [headBob, setHeadBob] = useState(true),
@@ -52,6 +54,8 @@ function ShoppingSession({ catalog }) {
       error: "",
     });
 
+  useEffect(()=>{sessionStorage.setItem("market.trolley",JSON.stringify(basket))},[basket]);
+  function beginCheckout(mode){setPanel("");world.current?.pause(true);setCheckoutMode(mode)}
   function say(s) {
     setNotice(s);
     clearTimeout(timer.current);
@@ -59,6 +63,7 @@ function ShoppingSession({ catalog }) {
   }
 
   function open(p) {
+    if(checkoutMode)return;
     world.current?.pause(!!p);
     setPanel(p);
   }
@@ -74,6 +79,7 @@ function ShoppingSession({ catalog }) {
       world.current = createMarket(
         host.current,
         {
+          initialBasket:basket,
           onCapture: setCaptured,
           onQuality: (tier) => setQuality(tier),
           setImages,
@@ -105,6 +111,7 @@ function ShoppingSession({ catalog }) {
       setError("Enable WebGL in your browser to enter the store.");
       console.error(e);
     }
+    if(readPending())world.current?.pause(true);
     const onFs = () => setFull(!!document.fullscreenElement);
     document.addEventListener("fullscreenchange", onFs);
     return () => {
@@ -159,6 +166,7 @@ function ShoppingSession({ catalog }) {
 
   useEffect(() => {
     function shortcut(e) {
+      if(checkoutMode)return;
       if (
         e.repeat ||
         e.ctrlKey ||
@@ -199,7 +207,7 @@ function ShoppingSession({ catalog }) {
     }
     window.addEventListener("keydown", shortcut);
     return () => window.removeEventListener("keydown", shortcut);
-  }, [panel]);
+  }, [panel,checkoutMode]);
 
   const total = basket.reduce(
       (s, id) => s + goods.find((p) => p.id === id).price,
@@ -238,7 +246,7 @@ function ShoppingSession({ catalog }) {
           </div>
         </div>
       )}
-      <StoreHUD
+      {!checkoutMode && <StoreHUD
         count={basket.length}
         {...{
           total,
@@ -262,7 +270,8 @@ function ShoppingSession({ catalog }) {
           onToggleMute: toggleMute,
           onInspectProduct: inspectProduct,
         }}
-      />
+      />}
+      {checkoutMode && <Checkout mode={checkoutMode} basket={basket} world={world} onSuccess={()=>{world.current.clear();setBasket([]);sessionStorage.removeItem("market.trolley")}} onClose={()=>{setCheckoutMode("");world.current?.pause(false)}}/>}
       {panel && (
         <Dialog
           title={
@@ -340,12 +349,8 @@ function ShoppingSession({ catalog }) {
                   return next;
                 });
               }}
-              checkout={() => open("checkout")}
-              counterCheckout={() => {
-                world.current.visitCheckout();
-                setScannedCount(0);
-                open("scanner");
-              }}
+              checkout={()=>beginCheckout("quick")}
+              counterCheckout={()=>beginCheckout("counter")}
             />
           )}
           {panel === "inspect" && (
@@ -395,72 +400,6 @@ function ShoppingSession({ catalog }) {
                 world.current.collect(id);
               }}
             />
-          )}
-          {panel === "scanner" && (
-            <div className="scannerBox">
-              <p>
-                Scan each item across the checkout barcode reader (
-                {scannedCount} / {basket.length} scanned).
-              </p>
-              <div className="scannerList">
-                {basket.map((id, idx) => {
-                  const item = goods.find((p) => p.id === id);
-                  const done = idx < scannedCount;
-                  return (
-                    <div
-                      key={idx}
-                      className={"scanRow " + (done ? "scanned" : "")}
-                    >
-                      <span>{item.name}</span>
-                      <small>{item.barcode}</small>
-                      <b>{done ? money(item.price) : "Pending"}</b>
-                    </div>
-                  );
-                })}
-              </div>
-              {scannedCount < basket.length ? (
-                <button
-                  className="action"
-                  onClick={() => {
-                    world.current?.playScan();
-                    setScannedCount((n) => n + 1);
-                  }}
-                >
-                  Scan next item (
-                  {goods.find((p) => p.id === basket[scannedCount])?.name})
-                </button>
-              ) : (
-                <button className="action" onClick={() => open("checkout")}>
-                  Proceed to review order · {money(total)}
-                </button>
-              )}
-            </div>
-          )}
-          {panel === "checkout" && (
-            <>
-              <p>{basket.length} items in your virtual order.</p>
-              <div className="subtotal">
-                Order total <b>{money(total)}</b>
-              </div>
-              <button
-                className="action"
-                onClick={() => {
-                  world.current.clear();
-                  setBasket([]);
-                  open("done");
-                }}
-              >
-                Finish shopping
-              </button>
-            </>
-          )}
-          {panel === "done" && (
-            <>
-              <p>Your virtual order is complete.</p>
-              <button className="action" onClick={() => open("")}>
-                Return to the store
-              </button>
-            </>
           )}
         </Dialog>
       )}

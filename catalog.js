@@ -1,4 +1,5 @@
-export const money = (value) => "$" + value.toFixed(2);
+const currency=import.meta.env?.VITE_STORE_CURRENCY || "USD";
+export const money=value=>new Intl.NumberFormat("en-US",{style:"currency",currency}).format(value);
 function requireText(value, field) {
   if (typeof value !== "string" || !value.trim())
     throw new Error("Catalog requires a nonempty " + field);

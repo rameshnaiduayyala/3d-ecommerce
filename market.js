@@ -1,3 +1,4 @@
+import {money} from "./catalog.js";
 import * as T from "three";
 import { planStore } from "./scene/layout.js";
 import { v, pi, group, stock, batch } from "./scene/models.js";
@@ -110,6 +111,7 @@ export function createMarket(host, ui, catalog) {
   outlineBox.visible = false;
   scene.add(outlineBox);
 
+  let basketCleared=false;
   const takenStack = Object.create(null);
   let productManifestCache = null;
   assets.loadJSON("/models/products/product-asset-manifest.json").then((m) => {
@@ -252,6 +254,11 @@ export function createMarket(host, ui, catalog) {
         ui.onLoadError?.(res.error);
         return;
       }
+      if(!basketCleared)for(const id of ui.initialBasket||[]){
+        if(inventory[id]?.length)takeStock(id);
+        const mesh=spawnPickupMesh(id,v(0,0,0));cart.add(mesh);
+        mesh.position.set((physical.length%2-.5)*.22,.48+Math.floor(physical.length/6)*.12,.42+((Math.floor(physical.length/2)%3)-1)*.13);physical.push({id,mesh})
+      }
       if (res?.warnings?.length) {
         ui.say(`${res.warnings.length} asset warning(s) — check console`);
         console.warn("Market Lane asset warnings:", res.warnings);
@@ -282,6 +289,7 @@ export function createMarket(host, ui, catalog) {
 
   let path = [],
     shoppingListQueue = [],
+    laneSession = null,
     job = null,
     last = performance.now(),
     frame = 0,
@@ -317,7 +325,76 @@ export function createMarket(host, ui, catalog) {
     bounds: storeBounds,
   });
 
-  // Subtle 3D floor guidance arrows along active A* walking route
+  // Dynamic 3D POS billing monitor screen texture
+  const posCanvas = document.createElement("canvas");
+  posCanvas.width = 512;
+  posCanvas.height = 320;
+  const posCtx = posCanvas.getContext("2d");
+  const posTexture = new T.CanvasTexture(posCanvas);
+  posTexture.colorSpace = T.SRGBColorSpace;
+
+  function drawPOSMonitor(itemName = "READY TO SCAN", itemPrice = "", runningTotal = 0, count = 0) {
+    posCtx.fillStyle = "#0e222a";
+    posCtx.fillRect(0, 0, 512, 320);
+    posCtx.fillStyle = "#1f4232";
+    posCtx.fillRect(0, 0, 512, 58);
+    posCtx.fillStyle = "#ffe2a8";
+    posCtx.font = "bold 26px sans-serif";
+    posCtx.fillText("MARKET LANE · POS", 22, 38);
+    posCtx.fillStyle = "#e8f0ec";
+    posCtx.font = "bold 28px sans-serif";
+    posCtx.fillText(itemName.slice(0, 26), 22, 122);
+    posCtx.fillStyle = "#9fd4b6";
+    posCtx.font = "24px monospace";
+    posCtx.fillText(itemPrice ? `Item: ${itemPrice}` : "Place items on belt", 22, 168);
+    posCtx.fillStyle = "#ffffff";
+    posCtx.font = "bold 32px monospace";
+    posCtx.fillText(`TOTAL: ${money(runningTotal)} (${count})`, 22, 268);
+    posTexture.needsUpdate = true;
+
+  }
+  function endLane(){
+    if(!laneSession)return;
+    for(const item of laneSession.saved){
+      cart.attach(item.mesh);item.mesh.position.copy(item.position);item.mesh.quaternion.copy(item.rotation);
+    }
+    laneSession.screen.removeFromParent();laneSession.screen.geometry.dispose();laneSession.screen.material.dispose();
+    laneSession=null;path=[];updateRouteArrows();
+  }
+  function startLane(id,ids,onScan,onReady,onError){
+    const counter=checkouts.find(c=>c.id===id);
+    if(!counter||job||laneSession||!trolleyAttached)throw Error("Bring your trolley to an available checkout lane.");
+    if(ids.length!==physical.length || ids.some((id,i)=>physical[i].id!==id))throw Error("Your trolley is still synchronizing. Try again.");
+    if(!route(counter.point))throw Error("This checkout lane is unreachable. Choose another lane.");
+    shoppingListQueue=[];input.reset();input.releaseLock();audio.unlock();
+    const screen=new T.Mesh(new T.PlaneGeometry(.86,.54),new T.MeshBasicMaterial({map:posTexture,side:T.DoubleSide}));
+    counter.station.add(screen);screen.position.set(.3,1.44,-.29);screen.rotation.y=-Math.PI/2;
+    const point=(x,y,z)=>counter.station.localToWorld(v(x,y,z));
+    laneSession={counter,screen,onScan,onReady,onError,phase:"walking",index:0,total:0,time:0,
+      saved:physical.map(({mesh,id})=>({mesh,id,position:mesh.position.clone(),rotation:mesh.quaternion.clone()})),
+      belt:point(0,.91,.89),scanner:point(0,.91,-.33),bag:point(0,.92,-.89)};
+    drawPOSMonitor();
+  }
+  function advanceLane(dt){
+    const ls=laneSession;if(!ls)return;
+    if(ls.phase==="walking"){
+      if(path.length)return;
+      if(rig.position.distanceTo(ls.counter.point)>2.5){ls.onError("Could not reach this lane.");return}
+      ls.phase="scanning";
+    }
+    if(ls.phase!=="scanning")return;
+    const item=ls.saved[ls.index];if(!item)return;
+    if(ls.time===0){scene.attach(item.mesh);ls.start=item.mesh.position.clone()}
+    const prev=ls.time;ls.time+=dt;
+    if(ls.time<.6){const f=ls.time/.6;item.mesh.position.lerpVectors(ls.start,ls.belt,f);item.mesh.position.y+=Math.sin(Math.PI*f)*.27}
+    else if(ls.time<1.45)item.mesh.position.lerpVectors(ls.belt,ls.scanner,(ls.time-.6)/.85);
+    else {
+      const end=ls.bag.clone();end.x+=(ls.index%2-.5)*.19;end.y+=Math.floor(ls.index/2)*.055;
+      item.mesh.position.lerpVectors(ls.scanner,end,Math.min(1,(ls.time-1.45)/.4));
+      if(prev<1.45){const p=catalog.byId.get(item.id);ls.total+=Math.round(p.price*100);audio.playScan();drawPOSMonitor(p.name,money(p.price),ls.total/100,ls.index+1);ls.onScan(ls.index+1,p.name,ls.total/100)}
+    }
+    if(ls.time>=1.85){ls.index++;ls.time=0;if(ls.index===ls.saved.length){ls.phase="review";ls.onReady()}}
+  }
   const arrowShape = new T.Shape();
   arrowShape.moveTo(0, 0.16);
   arrowShape.lineTo(0.13, -0.06);
@@ -434,7 +511,7 @@ export function createMarket(host, ui, catalog) {
     onCapture: ui.onCapture,
     onCaptureError: () =>
       ui.say("Right-drag to look around. Cursor lock is unavailable."),
-    canMove: () => !paused && !job,
+    canMove: () => !paused && !job && !laneSession,
     interact: () => {
       audio.unlock();
       if (!paused && !job) {
@@ -461,7 +538,7 @@ export function createMarket(host, ui, catalog) {
     inspect: () => {
       if (!paused && focused && !job) ui.onOpenInspector?.(focused);
     },
-    cancelRoute: () => (path = []),
+    cancelRoute: () => {if(!laneSession)path=[];},
   });
 
   const ray = new T.Raycaster(),
@@ -617,7 +694,7 @@ export function createMarket(host, ui, catalog) {
 
     if (!paused && path.length) {
       const manual = input.movement();
-      if (Math.abs(manual.x) > 0.05 || Math.abs(manual.z) > 0.05) {
+      if (!laneSession && (Math.abs(manual.x) > 0.05 || Math.abs(manual.z) > 0.05)) {
         // Manual keyboard/touch movement immediately overrides automatic navigation
         path = [];
         shoppingListQueue = [];
@@ -784,6 +861,7 @@ export function createMarket(host, ui, catalog) {
       }
     }
 
+    advanceLane(dt);
     const headYawOffset = Math.atan2(
       Math.sin(input.yaw - rig.rotation.y),
       Math.cos(input.yaw - rig.rotation.y),
@@ -839,6 +917,10 @@ export function createMarket(host, ui, catalog) {
     }
 
     cameraUpdate(dt, speedMag / MOVEMENT_CONFIG.walkSpeed);
+    if(laneSession && laneSession.phase!=="walking"){
+      const station=laneSession.counter.station;
+      cam.position.copy(station.localToWorld(v(-2.05,1.85,1.55)));cam.lookAt(station.localToWorld(v(0,.95,-.05)));
+    }
     if (lighting) lighting.render(scene, cam);
     else renderer.render(scene, cam);
     frame = requestAnimationFrame(tick);
@@ -935,9 +1017,8 @@ export function createMarket(host, ui, catalog) {
     setMuted(m) {
       audio.setMuted(m);
     },
-    playScan() {
-      audio.playScan();
-    },
+    lanes:()=>checkouts.map((c,i)=>({id:c.id,name:"Counter "+(i+1)})),
+    startLane,endLane,
     getFocusedId: () => focused,
     getMapSnapshot() {
       return {
@@ -982,9 +1063,11 @@ export function createMarket(host, ui, catalog) {
       restoreStock(id);
     },
     clear() {
+      basketCleared=true;
       physical.splice(0).forEach((p) => p.mesh.removeFromParent());
     },
     dispose() {
+      endLane();posTexture.dispose();
       cancelAnimationFrame(frame);
       ro.disconnect();
       input.dispose();

@@ -182,7 +182,7 @@ export async function loadBlenderStore({
     );
 
     for (const item of batch.items) {
-      const inst = await assets.cloneCachedGLB(item.assetUrl);
+      const inst = (item.departmentId==="CHECKOUT" && await assets.cloneCachedGLB(layoutData.assets?.checkoutStation || "/models/interactive/checkout-station.glb")) || await assets.cloneCachedGLB(item.assetUrl);
       if (!inst) continue;
 
       inst.name = item.objectId;
@@ -206,7 +206,7 @@ export async function loadBlenderStore({
       }
       if (item.departmentId === "CHECKOUT") {
         checkouts.push({
-          point: new T.Vector3(item.position[0] - 0.85, 0, item.position[2] + 0.45),
+          id:item.objectId, station:inst, point:inst.localToWorld(new T.Vector3(-1.35,0,.45)),
         });
       }
 

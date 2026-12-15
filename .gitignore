@@ -1,2 +1,5 @@
 node_modules/
 dist/
+.checkout-data/
+.env
+.env.local
