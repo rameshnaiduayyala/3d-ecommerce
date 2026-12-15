@@ -48,22 +48,24 @@ export function buildIntroCameraPaths({
     anchor(-4.8, 6.20, 15.6),   // 3. Reveal complete store building, parking, trees & roads
     anchor(4.2, 5.20, 14.4),    // 4. Gentle partial aerial arc keeping store centered
     anchor(0.6, 2.15, 4.8),     // 5. Smoothly descend and approach entrance
-    anchor(0.0, 1.74, -2.0),    // 6. Enter through automatic glass doors
-    anchor(0.0, 1.80, -6.8),    // 7. Smooth interior flythrough (racks, products, displays)
-    anchor(-1.2, 1.72, -2.2),   // 8. Glide past billing desk & customer monitor
-    new T.Vector3(px, py, pz),  // 9. Transition naturally to first-person player spawn
+    anchor(0.0, 1.76, -2.2),    // 6. Enter through automatic glass doors
+    anchor(0.45, 1.88, -6.2),   // 7. Interior flythrough: glide down center aisle looking left
+    anchor(-0.45, 1.85, -9.8),  // 8. Interior rear sweep: glide & pan right across racks
+    anchor(-1.1, 1.74, -2.8),   // 9. Glide past billing desk & customer monitor
+    new T.Vector3(px, py, pz),  // 10. Transition naturally to first-person player spawn
   ];
 
-  // Keep look-at locked on our store throughout the exterior reveal, then smoothly transition inside
+  // Keep look-at locked on our store throughout the exterior reveal, then sweep left & right inside across racks
   const lookPoints = [
     anchor(0.0, 2.70, 0.0),     // 1. Locked onto Vanom storefront & sign
     anchor(0.0, 2.40, 0.0),     // 2. Storefront focus
     anchor(0.0, 2.05, -0.5),    // 3. Store building + surroundings behind
     anchor(0.0, 2.05, -0.5),    // 4. Store building focus (never facing away)
     anchor(0.0, 1.72, -1.5),    // 5. Entrance doors
-    anchor(0.0, 1.58, -9.0),    // 6. Central aisle racks & products
-    anchor(-0.6, 1.50, -13.5),  // 7. Rear aisle & digital displays
-    new T.Vector3(cx, 1.25, cz),// 8. Billing desk & customer monitor
+    anchor(-2.6, 1.48, -6.2),   // 6. Smooth drone gimbal pan LEFT across wall racks & gondola
+    anchor(2.8, 1.50, -9.6),    // 7. Smooth drone gimbal pan RIGHT across wooden racks & rear displays
+    anchor(-0.5, 1.45, -13.0),  // 8. Rear shelves overview
+    new T.Vector3(cx, 1.25, cz),// 9. Billing desk & customer monitor
     // Note: cameraManager uses forwardVec = (sin(yaw), 0, cos(yaw)), so at yaw = PI this points -Z (into store)
     new T.Vector3(px + Math.sin(playerYaw) * 4, py, pz + Math.cos(playerYaw) * 4),
   ];

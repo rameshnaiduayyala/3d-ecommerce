@@ -19,7 +19,7 @@ export function createCinematicIntro({
   doorController = null,
   getReducedMotion = null,
   onStateChange = null,
-  durationSec = 15.5,
+  durationSec = 17.5,
 } = {}) {
   let hasPlayed = false;
   let active = false;

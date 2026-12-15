@@ -456,7 +456,8 @@ function ShoppingSession({ catalog, storeSettings = null, categoryTree = [] }) {
               <div style={{ marginTop: 14, paddingTop: 12, borderTop: "1px solid rgba(255,255,255,0.12)", display: "grid", gap: 4, fontSize: 12 }}>
                 <strong style={{ fontSize: 13, marginBottom: 2 }}>About</strong>
                 <div><span style={{ opacity: 0.7 }}>Application:</span> {APP_CREDITS.applicationName}</div>
-                <div><span style={{ opacity: 0.7 }}>Concept, Architecture &amp; Development:</span> {APP_CREDITS.brandCredit}</div>
+                <div><span style={{ opacity: 0.7 }}>Developed by:</span> {APP_CREDITS.developerName}</div>
+                <div><span style={{ opacity: 0.7 }}>Concept, Architecture &amp; Creation:</span> {APP_CREDITS.brandCredit}</div>
                 <div><span style={{ opacity: 0.7 }}>Technologies:</span> {APP_CREDITS.technologies}</div>
                 {(APP_CREDITS.portfolioUrl || APP_CREDITS.contactUrl) && (
                   <div style={{ display: "flex", gap: 12, marginTop: 4 }}>
