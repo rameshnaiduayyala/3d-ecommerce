@@ -41,7 +41,12 @@ export function createEngine(host, ui, catalog) {
   const { renderer, canvas } = rendererMgr;
 
   const audio = createStoreAudio(cam);
-  const doorController = createDoorController({ onPlayDoorSound: () => audio.playDoor() });
+  const doorController = createDoorController({
+    onPlayDoorSound: () => audio.playDoor(Math.hypot(rig.position.x - ex, rig.position.z - ez)),
+  });
+  const unlockAudioOnce = () => audio.unlock();
+  canvas.addEventListener("pointerdown", unlockAudioOnce, { once: true });
+  window.addEventListener("keydown", unlockAudioOnce, { once: true });
 
   setupCinematicLighting({ renderer, scene, assets, quality: ui.initialQuality || "auto" }).then(
     (l) => {
@@ -356,6 +361,7 @@ export function createEngine(host, ui, catalog) {
 
   let currentLoc = "Store entrance plaza";
   let prevYaw = rig.rotation.y;
+  let lastStepIndex = 0;
 
   function tick(now) {
     const dt = Math.min(0.05, (now - last) / 1000);
@@ -383,9 +389,10 @@ export function createEngine(host, ui, catalog) {
     const doorsOpen = updateDoors(rig.position, dt);
     if (doorsOpen !== doorsWereOpen) {
       doorsWereOpen = doorsOpen;
-      audio.playDoor?.();
+      audio.playDoor(Math.hypot(rig.position.x - ex, rig.position.z - ez));
     }
     doorsHaveClearance = doorsOpen || rig.position.z < ez - 0.35;
+    audio.setEnvironment({ inside: rig.position.z < ez });
 
     if (!paused) {
       input.update(dt);
@@ -480,6 +487,14 @@ export function createEngine(host, ui, catalog) {
       speedNorm,
       bobEnabled,
     });
+    audio.setMoving(moving && trolleyAttached && !paused, speedNorm);
+    if (moving && !paused) {
+      const stepIdx = Math.floor(walkTime / Math.PI);
+      if (stepIdx !== lastStepIndex) {
+        lastStepIndex = stepIdx;
+        audio.playFootstep(speedNorm);
+      }
+    }
 
     shopper.updatePose({
       moving,
@@ -560,6 +575,8 @@ export function createEngine(host, ui, catalog) {
     },
     setQuality: (tier) => lighting?.setQuality(tier),
     setAudioMuted: (m) => audio.setMuted(m),
+    setSfxVolume: (v) => audio.setSfxVolume(v),
+    setMusicVolume: (v) => audio.setMusicVolume(v),
     interact() {
       audio.unlock();
       if (focused && !job) collect(focused);
@@ -631,6 +648,8 @@ export function createEngine(host, ui, catalog) {
     getAssetTelemetry: () => ({ loadErrors: assets.getLoadErrors(), fallbacks: assets.getFallbacks() }),
     dispose() {
       cancelAnimationFrame(frame);
+      canvas.removeEventListener("pointerdown", unlockAudioOnce);
+      window.removeEventListener("keydown", unlockAudioOnce);
       input.dispose();
       audio.dispose();
       lighting?.dispose?.();

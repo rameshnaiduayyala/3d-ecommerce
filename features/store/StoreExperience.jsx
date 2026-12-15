@@ -54,6 +54,8 @@ function ShoppingSession({ catalog, storeSettings = null, categoryTree = [] }) {
   const [sensitivity, setSensitivity] = useState(0.0022);
   const [quality, setQuality] = useState(loadSavedQuality);
   const [muted, setMuted] = useState(false);
+  const [sfxVolume, setSfxVolume] = useState(0.7);
+  const [musicVolume, setMusicVolume] = useState(0.25);
   const [notice, setNotice] = useState("");
   const [full, setFull] = useState(false);
   const [error, setError] = useState("");
@@ -317,6 +319,36 @@ function ShoppingSession({ catalog, storeSettings = null, categoryTree = [] }) {
                     Audio: {muted ? "Muted" : "On"}
                   </button>
                 </div>
+                <label className="settingRow">
+                  <span>Sound effects ({Math.round(sfxVolume * 100)}%)</span>
+                  <input
+                    type="range"
+                    min="0"
+                    max="1"
+                    step="0.05"
+                    value={sfxVolume}
+                    onChange={(e) => {
+                      const val = parseFloat(e.target.value);
+                      setSfxVolume(val);
+                      world.current?.setSfxVolume?.(val);
+                    }}
+                  />
+                </label>
+                <label className="settingRow">
+                  <span>Ambient music ({Math.round(musicVolume * 100)}%)</span>
+                  <input
+                    type="range"
+                    min="0"
+                    max="1"
+                    step="0.05"
+                    value={musicVolume}
+                    onChange={(e) => {
+                      const val = parseFloat(e.target.value);
+                      setMusicVolume(val);
+                      world.current?.setMusicVolume?.(val);
+                    }}
+                  />
+                </label>
                 <label className="settingRow">
                   <span>Mouse sensitivity</span>
                   <input

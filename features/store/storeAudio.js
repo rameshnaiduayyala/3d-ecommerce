@@ -1,19 +1,60 @@
 import * as T from "three";
 
 /**
- * Lightweight Web Audio procedural & positional audio engine.
- * Starts cleanly on first user gesture and requires zero external audio files.
+ * Lightweight Web Audio procedural & distance-aware supermarket ambience engine.
+ * Starts strictly on first user gesture and requires zero external audio files.
  */
 export function createStoreAudio(cam) {
   const listener = new T.AudioListener();
-  cam.add(listener);
+  cam?.add?.(listener);
 
   let ctx = null;
   let master = null;
+  let sfxBus = null;
+  let musicBus = null;
   let ambientGain = null;
   let rollGain = null;
   let muted = false;
   let started = false;
+  let sfxVolume = 0.7;
+  let musicVolume = 0.25;
+  let insideFactor = 0.45;
+  let musicTimer = null;
+  let stepToggle = 0;
+
+  function applyGains() {
+    if (!ctx || !master) return;
+    const now = ctx.currentTime;
+    master.gain.setTargetAtTime(muted ? 0 : 0.65, now, 0.05);
+    if (sfxBus) sfxBus.gain.setTargetAtTime(sfxVolume, now, 0.05);
+    if (musicBus) musicBus.gain.setTargetAtTime(musicVolume * 0.14, now, 0.08);
+    if (ambientGain) ambientGain.gain.setTargetAtTime(0.028 * insideFactor, now, 0.2);
+  }
+
+  function scheduleMusicPad() {
+    if (!ctx || !musicBus || muted || musicVolume <= 0.01) return;
+    const chords = [
+      [261.63, 329.63, 392.0, 493.88], // Cmaj7
+      [220.0, 261.63, 329.63, 392.0],  // Am7
+      [174.61, 220.0, 261.63, 329.63], // Fmaj7
+      [196.0, 246.94, 293.66, 392.0],  // G6
+    ];
+    const chord = chords[Math.floor(ctx.currentTime / 6) % chords.length];
+    const now = ctx.currentTime;
+    for (const freq of chord) {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, now);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(0.18, now + 1.6);
+      g.gain.linearRampToValueAtTime(0.0001, now + 5.8);
+      osc.connect(g);
+      g.connect(musicBus);
+      osc.start(now);
+      osc.stop(now + 5.9);
+    }
+  }
 
   function ensureStarted() {
     if (started) {
@@ -22,52 +63,77 @@ export function createStoreAudio(cam) {
     }
     try {
       ctx = listener.context;
+      if (!ctx) return;
       if (ctx.state === "suspended") ctx.resume().catch(() => {});
+
       master = ctx.createGain();
-      master.gain.value = muted ? 0 : 0.45;
+      master.gain.value = muted ? 0 : 0.65;
       master.connect(ctx.destination);
 
-      // Subtle store HVAC / refrigerator ambient hum
-      const osc = ctx.createOscillator();
-      const filter = ctx.createBiquadFilter();
-      ambientGain = ctx.createGain();
-      osc.type = "sawtooth";
-      osc.frequency.value = 64;
-      filter.type = "lowpass";
-      filter.frequency.value = 140;
-      ambientGain.gain.value = 0.035;
-      osc.connect(filter);
-      filter.connect(ambientGain);
-      ambientGain.connect(master);
-      osc.start();
+      sfxBus = ctx.createGain();
+      sfxBus.gain.value = sfxVolume;
+      sfxBus.connect(master);
 
-      // Subtle trolley wheel rolling noise
-      const bufSize = ctx.sampleRate * 1.5;
-      const noiseBuf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
-      const data = noiseBuf.getChannelData(0);
-      for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
-      const noise = ctx.createBufferSource();
-      noise.buffer = noiseBuf;
-      noise.loop = true;
+      musicBus = ctx.createGain();
+      musicBus.gain.value = musicVolume * 0.14;
+      const musicFilter = ctx.createBiquadFilter();
+      musicFilter.type = "lowpass";
+      musicFilter.frequency.value = 900;
+      musicFilter.connect(musicBus);
+      musicBus.connect(master);
+
+      // Quiet commercial air-conditioning airflow + subtle 64Hz hum
+      const hvacBufSize = ctx.sampleRate * 2;
+      const hvacBuf = ctx.createBuffer(1, hvacBufSize, ctx.sampleRate);
+      const hvacData = hvacBuf.getChannelData(0);
+      let lastOut = 0;
+      for (let i = 0; i < hvacBufSize; i++) {
+        const white = Math.random() * 2 - 1;
+        lastOut = (lastOut + 0.04 * white) / 1.04;
+        hvacData[i] = lastOut * 2.2;
+      }
+      const hvacSrc = ctx.createBufferSource();
+      hvacSrc.buffer = hvacBuf;
+      hvacSrc.loop = true;
+      const hvacFilter = ctx.createBiquadFilter();
+      hvacFilter.type = "lowpass";
+      hvacFilter.frequency.value = 320;
+      ambientGain = ctx.createGain();
+      ambientGain.gain.value = 0.028 * insideFactor;
+      hvacSrc.connect(hvacFilter);
+      hvacFilter.connect(ambientGain);
+      ambientGain.connect(sfxBus);
+      hvacSrc.start();
+
+      // Trolley wheel rolling noise
+      const rollBufSize = ctx.sampleRate * 1.5;
+      const rollBuf = ctx.createBuffer(1, rollBufSize, ctx.sampleRate);
+      const rollData = rollBuf.getChannelData(0);
+      for (let i = 0; i < rollBufSize; i++) rollData[i] = Math.random() * 2 - 1;
+      const rollSrc = ctx.createBufferSource();
+      rollSrc.buffer = rollBuf;
+      rollSrc.loop = true;
       const rollFilter = ctx.createBiquadFilter();
       rollFilter.type = "bandpass";
-      rollFilter.frequency.value = 260;
-      rollFilter.Q.value = 1.8;
+      rollFilter.frequency.value = 240;
+      rollFilter.Q.value = 1.6;
       rollGain = ctx.createGain();
       rollGain.gain.value = 0;
-      noise.connect(rollFilter);
+      rollSrc.connect(rollFilter);
       rollFilter.connect(rollGain);
-      rollGain.connect(master);
-      noise.start();
+      rollGain.connect(sfxBus);
+      rollSrc.start();
 
       started = true;
+      scheduleMusicPad();
+      musicTimer = setInterval(scheduleMusicPad, 5600);
     } catch {
       // AudioContext unavailable in headless/restricted environments
     }
   }
 
-  function tone(freq, duration = 0.11, volume = 0.18, type = "sine") {
-    if (muted || !ctx || !master) return;
+  function tone(freq, duration = 0.11, volume = 0.14, type = "sine") {
+    if (muted || !ctx || !sfxBus || sfxVolume <= 0.01) return;
     const now = ctx.currentTime;
     const osc = ctx.createOscillator();
     const g = ctx.createGain();
@@ -76,36 +142,62 @@ export function createStoreAudio(cam) {
     g.gain.setValueAtTime(volume, now);
     g.gain.exponentialRampToValueAtTime(0.001, now + duration);
     osc.connect(g);
-    g.connect(master);
+    g.connect(sfxBus);
     osc.start(now);
     osc.stop(now + duration);
   }
 
+  function playPickup() {
+    ensureStarted();
+    tone(587.33, 0.08, 0.11, "triangle");
+    setTimeout(() => tone(880, 0.1, 0.09, "triangle"), 55);
+  }
+
   return {
     unlock: ensureStarted,
-    setMoving(isMoving) {
+    setEnvironment({ inside = true } = {}) {
+      insideFactor = inside ? 1.0 : 0.42;
+      if (ambientGain && ctx) {
+        ambientGain.gain.setTargetAtTime(0.028 * insideFactor, ctx.currentTime, 0.25);
+      }
+    },
+    setMoving(isMoving, speedNorm = 1) {
       if (!rollGain || !ctx) return;
-      rollGain.gain.setTargetAtTime(isMoving && !muted ? 0.045 : 0, ctx.currentTime, 0.08);
+      const target = isMoving && !muted ? Math.min(0.045, 0.02 + 0.025 * speedNorm) : 0;
+      rollGain.gain.setTargetAtTime(target, ctx.currentTime, 0.08);
     },
-    playPickup() {
-      ensureStarted();
-      tone(587.33, 0.09, 0.16, "triangle");
-      setTimeout(() => tone(880, 0.12, 0.14, "triangle"), 60);
+    playFootstep(speedNorm = 0.7) {
+      if (muted || !started || !ctx || !sfxBus || sfxVolume <= 0.01) return;
+      stepToggle = 1 - stepToggle;
+      const freq = stepToggle ? 118 : 132;
+      tone(freq, 0.045, 0.028 * Math.max(0.4, Math.min(1, speedNorm)), "triangle");
     },
-    playScan() {
-      ensureStarted();
-      tone(1680, 0.085, 0.2, "square");
-    },
-    playDoor() {
-      if (muted || !ctx || !master) return;
-      tone(180, 0.22, 0.05, "sine");
+    playPickup,
+    playPick: playPickup,
+    playDoor(distance = 0) {
+      if (muted || !started || !ctx || !sfxBus) return;
+      const atten = Math.max(0, 1 - distance / 12);
+      if (atten <= 0.05) return;
+      tone(165, 0.2, 0.045 * atten, "sine");
     },
     setMuted(next) {
-      muted = next;
-      if (master && ctx) master.gain.setTargetAtTime(muted ? 0 : 0.45, ctx.currentTime, 0.05);
+      muted = !!next;
+      applyGains();
+    },
+    setSfxVolume(val) {
+      sfxVolume = Math.max(0, Math.min(1, Number(val) ?? 0.7));
+      applyGains();
+    },
+    setMusicVolume(val) {
+      musicVolume = Math.max(0, Math.min(1, Number(val) ?? 0.25));
+      applyGains();
+    },
+    getVolumes() {
+      return { muted, sfxVolume, musicVolume, started };
     },
     dispose() {
-      cam.remove(listener);
+      if (musicTimer) clearInterval(musicTimer);
+      cam?.remove?.(listener);
     },
   };
 }
