@@ -258,6 +258,17 @@ export async function loadBlenderStore({
     const hitGeo = new T.BoxGeometry(1, 1, 1);
     const hitMat = new T.MeshBasicMaterial({ visible: false });
     const dummy = new T.Object3D();
+    const texLoader = new T.TextureLoader();
+    const packagingTexCache = new Map();
+    const getPackagingTex = (url) => {
+      if (!url) return null;
+      if (packagingTexCache.has(url)) return packagingTexCache.get(url);
+      const tex = texLoader.load(url);
+      tex.colorSpace = T.SRGBColorSpace;
+      tex.flipY = false;
+      packagingTexCache.set(url, tex);
+      return tex;
+    };
 
     for (const dept of catalog.departments) {
       const mDeptId = DEPT_MAP[dept.id] || dept.id.toUpperCase();
@@ -281,9 +292,14 @@ export async function loadBlenderStore({
         const assigned = slots.filter((_, idx) => idx % dept.products.length === pIdx);
         if (!assigned.length) assigned.push(slots[pIdx % slots.length]);
 
+        const pkgTex = getPackagingTex(meta.packagingTexture);
         const instancedMeshes = subMeshes.map((sm) => {
           const mat = sm.material.clone();
-          if (mat.color && meta.tintColor) {
+          if (pkgTex) {
+            mat.map = pkgTex;
+            mat.color.setHex(0xffffff);
+            mat.needsUpdate = true;
+          } else if (mat.color && meta.tintColor) {
             mat.color.lerp(new T.Color(meta.tintColor), 0.55);
           }
           const im = new T.InstancedMesh(sm.geometry, mat, assigned.length);
