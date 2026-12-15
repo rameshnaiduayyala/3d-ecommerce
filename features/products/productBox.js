@@ -128,7 +128,7 @@ export function createInstancedProductBoxMaterial(atlasTexture) {
         #else
           diffuseColor.rgb *= vSideColor;
         #endif
-        diffuseColor.rgb *= mix(0.76, 1.0, smoothstep(0.0, 0.08, vLocalY));`,
+        diffuseColor.rgb *= mix(0.68, 1.0, smoothstep(0.0, 0.09, vLocalY));`,
       );
   };
   mat.customProgramCacheKey = () => "MarketLane_ProductBoxAtlas_v2";

@@ -88,6 +88,28 @@ export function tuneSupermarketMaterials(root, bakedMaps = null) {
         mat.depthWrite=false;obj.castShadow=false;
       } else if(name.startsWith("Mat_LED_") || name === "Mat_LinearLED"){
         mat.emissiveIntensity=name.includes("Warm")?1.75:1.65;
+      } else if(name.startsWith("Gondola_") || name.startsWith("Wall_") || name.startsWith("Rack_")){
+        mat.envMapIntensity = 0.36;
+        if (!mat.userData._rackAoApplied) {
+          mat.userData._rackAoApplied = true;
+          mat.onBeforeCompile = (shader) => {
+            shader.vertexShader = shader.vertexShader
+              .replace("#include <common>", "#include <common>\nvarying vec3 vRackLocalPos;\nvarying vec3 vRackLocalNorm;")
+              .replace("#include <begin_vertex>", "#include <begin_vertex>\nvRackLocalPos = position;\nvRackLocalNorm = normal;");
+            shader.fragmentShader = shader.fragmentShader
+              .replace("#include <common>", "#include <common>\nvarying vec3 vRackLocalPos;\nvarying vec3 vRackLocalNorm;")
+              .replace(
+                "#include <dithering_fragment>",
+                `float undersideAo = vRackLocalNorm.y < -0.5 ? 0.74 : 1.0;
+                float cornerAo = mix(0.84, 1.0, smoothstep(0.0, 0.22, abs(vRackLocalPos.z)));
+                float baseAo = mix(0.82, 1.0, smoothstep(0.0, 0.25, vRackLocalPos.y));
+                gl_FragColor.rgb *= undersideAo * cornerAo * baseAo;
+                #include <dithering_fragment>`,
+              );
+          };
+          mat.customProgramCacheKey = () => "MarketLane_RackAO_v1";
+          mat.needsUpdate = true;
+        }
       } else if(name==="Mat_PorcelainTile" || name==="Mat_CommercialFloor" || name==="Mat_ExteriorPavement"){
         if((name==="Mat_PorcelainTile" || name==="Mat_CommercialFloor") && obj.geometry?.attributes?.uv1){
           if(bakedMaps?.floorAO){
@@ -193,7 +215,7 @@ export async function loadBakedMaps(assets, manifestUrl = "/assets/lightmaps/lig
 
 export async function setupCinematicLighting({ renderer, scene, assets, quality = "auto", bakedMapsUrl = null, lightingStrategyUrl = null }) {
   renderer.toneMapping = T.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.06;
+  renderer.toneMappingExposure = 1.0;
   renderer.outputColorSpace = T.SRGBColorSpace;
   // Render shadow map once per frame (prevents GTAOPass's override render from duplicating shadow passes)
   renderer.shadowMap.autoUpdate = false;
@@ -220,10 +242,10 @@ export async function setupCinematicLighting({ renderer, scene, assets, quality 
   scene.environment=envTarget.texture;
   scene.environmentIntensity=.42;
 
-  const hemi = new T.HemisphereLight(0xf5f7fa, 0xc4beb4, 1.05);
+  const hemi = new T.HemisphereLight(0xf5f7fa, 0xbdb7ad, 0.94);
   scene.add(hemi);
 
-  const sun = new T.DirectionalLight(0xfff8ef, 1.55);
+  const sun = new T.DirectionalLight(0xfff8ef, 1.42);
   sun.position.set(-6, 12, 14);
   sun.castShadow = true;
   Object.assign(sun.shadow.camera, {

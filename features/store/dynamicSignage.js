@@ -291,10 +291,10 @@ function createDigitalPriceLabelTexture(rec) {
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
 
-  // Digital ESL frame + matte e-paper face
-  ctx.fillStyle = "#1b2027";
+  // Small yellow supermarket price label on white price strip
+  ctx.fillStyle = "#e6dfd2";
   ctx.fillRect(0, 0, width, height);
-  ctx.fillStyle = "#f7f6f1";
+  ctx.fillStyle = "#f7dc4f";
   ctx.fillRect(4, 4, width - 8, height - 8);
 
   if (badge) {
