@@ -1,0 +1,642 @@
+{
+  "project": "Market Lane",
+  "sourceCatalog": "/catalog.json",
+  "baseModels": {
+    "product-box": "/models/products/product-box.glb",
+    "snack-pouch": "/models/products/snack-pouch.glb",
+    "rice-bag": "/models/products/rice-bag.glb",
+    "plastic-bottle": "/models/products/plastic-bottle.glb",
+    "glass-bottle": "/models/products/glass-bottle.glb",
+    "beverage-can": "/models/products/beverage-can.glb",
+    "milk-carton": "/models/products/milk-carton.glb",
+    "jar": "/models/products/jar.glb",
+    "toothpaste-tube": "/models/products/toothpaste-tube.glb",
+    "bread-loaf": "/models/products/bread-loaf.glb",
+    "fruit-produce": "/models/products/fruit-produce.glb",
+    "vegetable-produce": "/models/products/vegetable-produce.glb"
+  },
+  "productCount": 27,
+  "products": {
+    "tomato": {
+      "name": "Vine Tomatoes",
+      "departmentId": "produce",
+      "modelType": "tomato",
+      "asset": "/models/products/vegetable-produce.glb",
+      "texture": null,
+      "tintColor": "#d84b28",
+      "targetDimensions": [
+        0.16,
+        0.1,
+        0.14
+      ],
+      "baseDimensions": [
+        0.075,
+        0.065,
+        0.075
+      ],
+      "scale": [
+        2.1333,
+        1.5385,
+        1.8667
+      ]
+    },
+    "orange": {
+      "name": "Navel Oranges",
+      "departmentId": "produce",
+      "modelType": "orange",
+      "asset": "/models/products/fruit-produce.glb",
+      "texture": null,
+      "tintColor": "#ec8628",
+      "targetDimensions": [
+        0.18,
+        0.11,
+        0.16
+      ],
+      "baseDimensions": [
+        0.085,
+        0.085,
+        0.085
+      ],
+      "scale": [
+        2.1176,
+        1.2941,
+        1.8824
+      ]
+    },
+    "apple": {
+      "name": "Honeycrisp Apples",
+      "departmentId": "produce",
+      "modelType": "orange",
+      "asset": "/models/products/fruit-produce.glb",
+      "texture": null,
+      "tintColor": "#c93b2b",
+      "targetDimensions": [
+        0.19,
+        0.11,
+        0.16
+      ],
+      "baseDimensions": [
+        0.085,
+        0.085,
+        0.085
+      ],
+      "scale": [
+        2.2353,
+        1.2941,
+        1.8824
+      ]
+    },
+    "oats": {
+      "name": "Rolled Oats",
+      "departmentId": "grocery",
+      "modelType": "box",
+      "asset": "/models/products/product-box.glb",
+      "texture": null,
+      "tintColor": "#e4c28e",
+      "targetDimensions": [
+        0.17,
+        0.24,
+        0.08
+      ],
+      "baseDimensions": [
+        0.17,
+        0.24,
+        0.08
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "pasta": {
+      "name": "Penne Pasta",
+      "departmentId": "grocery",
+      "modelType": "box",
+      "asset": "/models/products/product-box.glb",
+      "texture": null,
+      "tintColor": "#d9a94c",
+      "targetDimensions": [
+        0.15,
+        0.22,
+        0.07
+      ],
+      "baseDimensions": [
+        0.17,
+        0.24,
+        0.08
+      ],
+      "scale": [
+        0.8824,
+        0.9167,
+        0.875
+      ]
+    },
+    "beans": {
+      "name": "Cannellini Beans",
+      "departmentId": "grocery",
+      "modelType": "can",
+      "asset": "/models/products/beverage-can.glb",
+      "texture": null,
+      "tintColor": "#d65d41",
+      "targetDimensions": [
+        0.08,
+        0.12,
+        0.08
+      ],
+      "baseDimensions": [
+        0.065,
+        0.14,
+        0.065
+      ],
+      "scale": [
+        1.2308,
+        0.8571,
+        1.2308
+      ]
+    },
+    "olive-oil": {
+      "name": "Extra Virgin Olive Oil",
+      "departmentId": "grocery",
+      "modelType": "olive-oil",
+      "asset": "/models/products/glass-bottle.glb",
+      "texture": null,
+      "tintColor": "#557a3c",
+      "targetDimensions": [
+        0.08,
+        0.27,
+        0.08
+      ],
+      "baseDimensions": [
+        0.08,
+        0.27,
+        0.08
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "bread": {
+      "name": "Country Sourdough",
+      "departmentId": "bakery",
+      "modelType": "bread",
+      "asset": "/models/products/bread-loaf.glb",
+      "texture": null,
+      "tintColor": "#c58342",
+      "targetDimensions": [
+        0.24,
+        0.12,
+        0.14
+      ],
+      "baseDimensions": [
+        0.24,
+        0.12,
+        0.14
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "croissant": {
+      "name": "Butter Croissants",
+      "departmentId": "bakery",
+      "modelType": "roll",
+      "asset": "/models/products/bread-loaf.glb",
+      "texture": null,
+      "tintColor": "#d99b43",
+      "targetDimensions": [
+        0.2,
+        0.09,
+        0.15
+      ],
+      "baseDimensions": [
+        0.24,
+        0.12,
+        0.14
+      ],
+      "scale": [
+        0.8333,
+        0.75,
+        1.0714
+      ]
+    },
+    "milk": {
+      "name": "Whole Milk",
+      "departmentId": "dairy",
+      "modelType": "milk",
+      "asset": "/models/products/milk-carton.glb",
+      "texture": null,
+      "tintColor": "#5289a3",
+      "targetDimensions": [
+        0.08,
+        0.23,
+        0.08
+      ],
+      "baseDimensions": [
+        0.08,
+        0.23,
+        0.08
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "yogurt": {
+      "name": "Greek Yogurt",
+      "departmentId": "dairy",
+      "modelType": "tub",
+      "asset": "/models/products/jar.glb",
+      "texture": null,
+      "tintColor": "#3d6b8e",
+      "targetDimensions": [
+        0.11,
+        0.12,
+        0.11
+      ],
+      "baseDimensions": [
+        0.09,
+        0.14,
+        0.09
+      ],
+      "scale": [
+        1.2222,
+        0.8571,
+        1.2222
+      ]
+    },
+    "butter": {
+      "name": "Cultured Butter",
+      "departmentId": "dairy",
+      "modelType": "box",
+      "asset": "/models/products/product-box.glb",
+      "texture": null,
+      "tintColor": "#e9c968",
+      "targetDimensions": [
+        0.13,
+        0.06,
+        0.07
+      ],
+      "baseDimensions": [
+        0.17,
+        0.24,
+        0.08
+      ],
+      "scale": [
+        0.7647,
+        0.25,
+        0.875
+      ]
+    },
+    "gelato": {
+      "name": "Vanilla Bean Gelato",
+      "departmentId": "frozen",
+      "modelType": "tub",
+      "asset": "/models/products/jar.glb",
+      "texture": null,
+      "tintColor": "#ebe2c8",
+      "targetDimensions": [
+        0.11,
+        0.13,
+        0.11
+      ],
+      "baseDimensions": [
+        0.09,
+        0.14,
+        0.09
+      ],
+      "scale": [
+        1.2222,
+        0.9286,
+        1.2222
+      ]
+    },
+    "berries": {
+      "name": "Frozen Mixed Berries",
+      "departmentId": "frozen",
+      "modelType": "bag",
+      "asset": "/models/products/snack-pouch.glb",
+      "texture": null,
+      "tintColor": "#6f335c",
+      "targetDimensions": [
+        0.18,
+        0.24,
+        0.07
+      ],
+      "baseDimensions": [
+        0.18,
+        0.26,
+        0.07
+      ],
+      "scale": [
+        1.0,
+        0.9231,
+        1.0
+      ]
+    },
+    "peas": {
+      "name": "Garden Green Peas",
+      "departmentId": "frozen",
+      "modelType": "bag",
+      "asset": "/models/products/snack-pouch.glb",
+      "texture": null,
+      "tintColor": "#4f8d4e",
+      "targetDimensions": [
+        0.17,
+        0.22,
+        0.06
+      ],
+      "baseDimensions": [
+        0.18,
+        0.26,
+        0.07
+      ],
+      "scale": [
+        0.9444,
+        0.8462,
+        0.8571
+      ]
+    },
+    "sparkling": {
+      "name": "Sparkling Mineral Water",
+      "departmentId": "beverages",
+      "modelType": "bottle",
+      "asset": "/models/products/plastic-bottle.glb",
+      "texture": null,
+      "tintColor": "#2f7c8a",
+      "targetDimensions": [
+        0.08,
+        0.28,
+        0.08
+      ],
+      "baseDimensions": [
+        0.08,
+        0.28,
+        0.08
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "oj": {
+      "name": "Cold-Pressed Orange Juice",
+      "departmentId": "beverages",
+      "modelType": "milk",
+      "asset": "/models/products/milk-carton.glb",
+      "texture": null,
+      "tintColor": "#eb8a2f",
+      "targetDimensions": [
+        0.08,
+        0.23,
+        0.08
+      ],
+      "baseDimensions": [
+        0.08,
+        0.23,
+        0.08
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "espresso": {
+      "name": "Iced Oat Latte",
+      "departmentId": "beverages",
+      "modelType": "can",
+      "asset": "/models/products/beverage-can.glb",
+      "texture": null,
+      "tintColor": "#734e38",
+      "targetDimensions": [
+        0.065,
+        0.14,
+        0.065
+      ],
+      "baseDimensions": [
+        0.065,
+        0.14,
+        0.065
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "chips": {
+      "name": "Sea Salt Kettle Chips",
+      "departmentId": "snacks",
+      "modelType": "bag",
+      "asset": "/models/products/snack-pouch.glb",
+      "texture": null,
+      "tintColor": "#c95b3c",
+      "targetDimensions": [
+        0.18,
+        0.26,
+        0.07
+      ],
+      "baseDimensions": [
+        0.18,
+        0.26,
+        0.07
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "almonds": {
+      "name": "Roasted Almonds",
+      "departmentId": "snacks",
+      "modelType": "can",
+      "asset": "/models/products/beverage-can.glb",
+      "texture": null,
+      "tintColor": "#9b6b43",
+      "targetDimensions": [
+        0.09,
+        0.14,
+        0.09
+      ],
+      "baseDimensions": [
+        0.065,
+        0.14,
+        0.065
+      ],
+      "scale": [
+        1.3846,
+        1.0,
+        1.3846
+      ]
+    },
+    "chocolate": {
+      "name": "70% Dark Chocolate",
+      "departmentId": "snacks",
+      "modelType": "box",
+      "asset": "/models/products/product-box.glb",
+      "texture": null,
+      "tintColor": "#452d26",
+      "targetDimensions": [
+        0.17,
+        0.09,
+        0.02
+      ],
+      "baseDimensions": [
+        0.17,
+        0.24,
+        0.08
+      ],
+      "scale": [
+        1.0,
+        0.375,
+        0.25
+      ]
+    },
+    "handwash": {
+      "name": "Botanical Hand Wash",
+      "departmentId": "personal-care",
+      "modelType": "bottle",
+      "asset": "/models/products/plastic-bottle.glb",
+      "texture": null,
+      "tintColor": "#588c73",
+      "targetDimensions": [
+        0.08,
+        0.19,
+        0.08
+      ],
+      "baseDimensions": [
+        0.08,
+        0.28,
+        0.08
+      ],
+      "scale": [
+        1.0,
+        0.6786,
+        1.0
+      ]
+    },
+    "shampoo": {
+      "name": "Cedarwood Shampoo",
+      "departmentId": "personal-care",
+      "modelType": "bottle",
+      "asset": "/models/products/plastic-bottle.glb",
+      "texture": null,
+      "tintColor": "#3d5e58",
+      "targetDimensions": [
+        0.08,
+        0.22,
+        0.06
+      ],
+      "baseDimensions": [
+        0.08,
+        0.28,
+        0.08
+      ],
+      "scale": [
+        1.0,
+        0.7857,
+        0.75
+      ]
+    },
+    "soap": {
+      "name": "Shea Moisture Soap",
+      "departmentId": "personal-care",
+      "modelType": "box",
+      "asset": "/models/products/product-box.glb",
+      "texture": null,
+      "tintColor": "#d9c8ab",
+      "targetDimensions": [
+        0.12,
+        0.08,
+        0.06
+      ],
+      "baseDimensions": [
+        0.17,
+        0.24,
+        0.08
+      ],
+      "scale": [
+        0.7059,
+        0.3333,
+        0.75
+      ]
+    },
+    "detergent": {
+      "name": "Eco Laundry Liquid",
+      "departmentId": "household",
+      "modelType": "bottle",
+      "asset": "/models/products/plastic-bottle.glb",
+      "texture": null,
+      "tintColor": "#3a788b",
+      "targetDimensions": [
+        0.12,
+        0.28,
+        0.09
+      ],
+      "baseDimensions": [
+        0.08,
+        0.28,
+        0.08
+      ],
+      "scale": [
+        1.5,
+        1.0,
+        1.125
+      ]
+    },
+    "towels": {
+      "name": "Recycled Paper Towels",
+      "departmentId": "household",
+      "modelType": "tub",
+      "asset": "/models/products/jar.glb",
+      "texture": null,
+      "tintColor": "#d7d3c5",
+      "targetDimensions": [
+        0.22,
+        0.24,
+        0.12
+      ],
+      "baseDimensions": [
+        0.09,
+        0.14,
+        0.09
+      ],
+      "scale": [
+        2.4444,
+        1.7143,
+        1.3333
+      ]
+    },
+    "dishsoap": {
+      "name": "Lemon Dish Liquid",
+      "departmentId": "household",
+      "modelType": "bottle",
+      "asset": "/models/products/plastic-bottle.glb",
+      "texture": null,
+      "tintColor": "#c9b33e",
+      "targetDimensions": [
+        0.08,
+        0.22,
+        0.06
+      ],
+      "baseDimensions": [
+        0.08,
+        0.28,
+        0.08
+      ],
+      "scale": [
+        1.0,
+        0.7857,
+        0.75
+      ]
+    }
+  }
+}
