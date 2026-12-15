@@ -60,6 +60,32 @@ export function detectDefaultQuality() {
 
 let _extAsphaltTex = null;
 let _extConcreteTex = null;
+let _wallNormalTex = null;
+function getWallNormalTex() {
+  if (typeof document === "undefined" || !document.createElement) return null;
+  if (_wallNormalTex) return _wallNormalTex;
+  const c = document.createElement("canvas");
+  c.width = c.height = 128;
+  const ctx = c.getContext("2d");
+  if (!ctx) return null;
+  const img = ctx.createImageData(128, 128);
+  let seed = 2049;
+  const rnd = () => ((seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296);
+  for (let i = 0; i < 128 * 128 * 4; i += 4) {
+    img.data[i] = 128 + (rnd() - 0.5) * 18;
+    img.data[i + 1] = 128 + (rnd() - 0.5) * 18;
+    img.data[i + 2] = 255;
+    img.data[i + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = new T.CanvasTexture(c);
+  tex.colorSpace = T.NoColorSpace;
+  tex.wrapS = tex.wrapT = T.RepeatWrapping;
+  tex.repeat.set(6, 4);
+  tex.needsUpdate = true;
+  _wallNormalTex = tex;
+  return tex;
+}
 function getExtNoiseTex(kind) {
   if (typeof document === "undefined" || !document.createElement) return null;
   if (kind === "asphalt" && _extAsphaltTex) return _extAsphaltTex;
@@ -149,6 +175,13 @@ export function tuneSupermarketMaterials(root, bakedMaps = null) {
       } else if(name.includes("Wall") || name.includes("Ceiling") || name.includes("Plaster")){
         mat.roughness = Math.max(mat.roughness ?? 0.75, 0.72);
         mat.envMapIntensity = 0.28;
+        if (name.includes("Wall") || name.includes("Plaster")) {
+          const nTex = getWallNormalTex();
+          if (nTex && !mat.normalMap) {
+            mat.normalMap = nTex;
+            mat.normalScale?.set?.(0.18, 0.18);
+          }
+        }
       } else if(name.startsWith("Gondola_") || name.startsWith("Wall_") || name.startsWith("Rack_")){
         mat.envMapIntensity = 0.36;
         if (!mat.userData._rackAoApplied) {

@@ -122,7 +122,7 @@ export function buildExteriorProps(set) {
     opacity: 0.40,
   });
 
-  // 1. Five Low-Poly Trees + Stone Planters with Soil (InstancedMesh)
+  // 1. Five Multi-Cluster Low-Poly Trees + Stone Planters with Soil (InstancedMesh)
   const treePositions = [
     [-9.6, 11.4],
     [-6.4, 11.4],
@@ -134,19 +134,24 @@ export function buildExteriorProps(set) {
 
   const planterGeo = new T.BoxGeometry(0.95, 0.48, 0.95);
   const soilGeo = new T.BoxGeometry(0.84, 0.04, 0.84);
-  const trunkGeo = new T.CylinderGeometry(0.09, 0.12, 1.35, 7);
-  const crownGeo = new T.IcosahedronGeometry(0.84, 1);
+  const trunkGeo = new T.CylinderGeometry(0.08, 0.12, 1.38, 7);
+  const crownGeo = new T.DodecahedronGeometry(0.62, 1);
 
   const planterInst = new T.InstancedMesh(planterGeo, matPlanter, treePositions.length);
   const soilInst = new T.InstancedMesh(soilGeo, matSoil, treePositions.length);
   const trunkInst = new T.InstancedMesh(trunkGeo, matTrunk, treePositions.length);
-  const crownInst = new T.InstancedMesh(crownGeo, matFoliage, treePositions.length);
+  const crownInst = new T.InstancedMesh(crownGeo, matFoliage, treePositions.length * 3);
   planterInst.receiveShadow = true;
   planterInst.castShadow = true;
   trunkInst.castShadow = true;
   crownInst.castShadow = true;
 
   const shadeColor = new T.Color();
+  const clusterOffsets = [
+    [0, 2.22, 0, 1.05],
+    [-0.28, 1.92, 0.16, 0.78],
+    [0.26, 1.96, -0.14, 0.76],
+  ];
   treePositions.forEach(([x, z], i) => {
     dummy.position.set(x, 0.24, z);
     dummy.rotation.set(0, 0, 0);
@@ -162,12 +167,15 @@ export function buildExteriorProps(set) {
     dummy.updateMatrix();
     trunkInst.setMatrixAt(i, dummy.matrix);
 
-    dummy.position.set(x, 2.08, z);
-    dummy.rotation.set(0, i * 0.9, 0);
-    dummy.scale.set(1.04, 1.14, 1.04);
-    dummy.updateMatrix();
-    crownInst.setMatrixAt(i, dummy.matrix);
-    crownInst.setColorAt(i, shadeColor.set(foliageShades[i % foliageShades.length]));
+    clusterOffsets.forEach(([ox, oy, oz, sc], cIdx) => {
+      dummy.position.set(x + ox, oy, z + oz);
+      dummy.rotation.set(cIdx * 0.4, i * 0.9 + cIdx, 0);
+      dummy.scale.set(sc, sc * 1.08, sc);
+      dummy.updateMatrix();
+      const idx = i * 3 + cIdx;
+      crownInst.setMatrixAt(idx, dummy.matrix);
+      crownInst.setColorAt(idx, shadeColor.set(foliageShades[(i + cIdx) % foliageShades.length]));
+    });
   });
   if (crownInst.instanceColor) crownInst.instanceColor.needsUpdate = true;
   root.add(planterInst, soilInst, trunkInst, crownInst);
@@ -275,14 +283,35 @@ export function buildExteriorProps(set) {
     }
   }
 
-  // 7. Two Static Parked Cars (clearcoat metallic paint, alloy rims, trim)
-  const carBodyGeo = new T.BoxGeometry(1.78, 0.54, 4.18);
-  const carCabinGeo = new T.BoxGeometry(1.52, 0.48, 2.10);
+  // 7. Two Static Parked Cars (sculpted automotive silhouette, clearcoat metallic paint, alloy rims)
+  const carShape = new T.Shape();
+  carShape.moveTo(-2.12, 0.24);
+  carShape.lineTo(2.08, 0.24);
+  carShape.lineTo(2.12, 0.66);
+  carShape.lineTo(1.52, 0.78);
+  carShape.lineTo(0.88, 1.24);
+  carShape.lineTo(-0.78, 1.24);
+  carShape.lineTo(-1.35, 0.80);
+  carShape.lineTo(-2.08, 0.70);
+  carShape.closePath();
+
+  const carBodyGeo = new T.ExtrudeGeometry(carShape, {
+    depth: 1.68,
+    bevelEnabled: true,
+    bevelThickness: 0.06,
+    bevelSize: 0.05,
+    bevelSegments: 2,
+  });
+  carBodyGeo.translate(0, 0, -0.84);
+  carBodyGeo.rotateY(Math.PI / 2);
+
+  const carCabinGeo = new T.BoxGeometry(1.48, 0.38, 1.85);
+  const mirrorGeo = new T.BoxGeometry(0.14, 0.08, 0.12);
   const carWheelGeo = new T.CylinderGeometry(0.32, 0.32, 0.22, 14);
   carWheelGeo.rotateZ(Math.PI / 2);
-  const carRimGeo = new T.CylinderGeometry(0.18, 0.18, 0.23, 10);
+  const carRimGeo = new T.CylinderGeometry(0.19, 0.19, 0.23, 10);
   carRimGeo.rotateZ(Math.PI / 2);
-  const headLightGeo = new T.BoxGeometry(1.58, 0.10, 0.04);
+  const headLightGeo = new T.BoxGeometry(1.52, 0.09, 0.04);
   const matHeadLight = new T.MeshStandardMaterial({ color: "#eef2f6", emissive: "#fff8e8", emissiveIntensity: 0.35 });
   const matTailLight = new T.MeshStandardMaterial({ color: "#9c1b1b", emissive: "#7a1212", emissiveIntensity: 0.3 });
 
@@ -302,22 +331,28 @@ export function buildExteriorProps(set) {
       color: cfg.color,
       roughness: 0.22,
       metalness: 0.65,
-      clearcoat: 0.85,
-      clearcoatRoughness: 0.14,
-      envMapIntensity: 0.95,
+      clearcoat: 0.88,
+      clearcoatRoughness: 0.12,
+      envMapIntensity: 1.0,
     });
     const body = new T.Mesh(carBodyGeo, paintMat);
-    body.position.y = 0.54;
     body.castShadow = true;
+    body.receiveShadow = true;
     const cabin = new T.Mesh(carCabinGeo, matGlass);
-    cabin.position.set(0, 1.04, -0.14);
-    cabin.castShadow = true;
+    cabin.position.set(0, 1.02, -0.08);
+    car.add(body, cabin);
+
+    for (const mx of [-0.94, 0.94]) {
+      const mirror = new T.Mesh(mirrorGeo, paintMat);
+      mirror.position.set(mx, 0.86, -0.58);
+      car.add(mirror);
+    }
 
     const headlights = new T.Mesh(headLightGeo, matHeadLight);
-    headlights.position.set(0, 0.58, -2.09);
+    headlights.position.set(0, 0.54, -2.14);
     const taillights = new T.Mesh(headLightGeo, matTailLight);
-    taillights.position.set(0, 0.60, 2.09);
-    car.add(body, cabin, headlights, taillights);
+    taillights.position.set(0, 0.58, 2.12);
+    car.add(headlights, taillights);
 
     for (const [wx, wz] of [[-0.86, 1.28], [0.86, 1.28], [-0.86, -1.28], [0.86, -1.28]]) {
       const wheel = new T.Mesh(carWheelGeo, matRubber);
