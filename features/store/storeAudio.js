@@ -156,6 +156,12 @@ export function createStoreAudio(cam) {
     setTimeout(() => tone(880, 0.1, 0.09, "triangle"), 55);
   }
 
+  function playReturn() {
+    ensureStarted();
+    tone(740, 0.07, 0.08, "triangle");
+    setTimeout(() => tone(523.25, 0.09, 0.07, "triangle"), 50);
+  }
+
   return {
     unlock: ensureStarted,
     setEnvironment({ inside = true } = {}) {
@@ -177,6 +183,7 @@ export function createStoreAudio(cam) {
     },
     playPickup,
     playPick: playPickup,
+    playReturn,
     playDoor(distance = 0) {
       if (muted || !started || !ctx || !sfxBus) return;
       const atten = Math.max(0, 1 - distance / 12);

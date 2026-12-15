@@ -167,11 +167,17 @@ export function createEngine(host, ui, catalog) {
   }
 
   const pickupAnims = [];
+  const returnAnims = [];
+  const productMeshPool = new Map();
+  const reducedMotion = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const pickupWorldEnd = new T.Vector3();
+  function obtainProductMesh(id) { const pool=productMeshPool.get(id); return pool?.length ? pool.pop() : spawnPickupMesh(id,new T.Vector3()); }
+  function recycleProductMesh(id,mesh) { mesh.removeFromParent();mesh.rotation.set(0,0,0);mesh.scale.set(1,1,1);const pool=productMeshPool.get(id)||[];if(pool.length<8){pool.push(mesh);productMeshPool.set(id,pool)}else disposeObject3D(mesh); }
 
   function addTrolleyUnits(id, count = 1, startWorldPos = null) {
     for (let n = 0; n < count; n++) {
       const takenItem = inventory[id]?.length ? takeStock(id) : null;
-      const mesh = spawnPickupMesh(id, new T.Vector3(0, 0, 0));
+      const mesh = obtainProductMesh(id);
       const endPos = new T.Vector3(
         ((physical.length % 2) - 0.5) * 0.22,
         0.48 + Math.floor(physical.length / 6) * 0.12,
@@ -185,7 +191,9 @@ export function createEngine(host, ui, catalog) {
           startPos: startWorldPos.clone(),
           endPos,
           t: 0,
-          duration: 0.32,
+          duration: reducedMotion ? 0.01 : 0.42,
+          startRotation: mesh.rotation.clone(),
+          endRotation: new T.Euler(0.08, Math.PI * 2 + 0.18, 0.06),
         });
       } else {
         cart.add(mesh);
@@ -493,15 +501,20 @@ export function createEngine(host, ui, catalog) {
       const a = pickupAnims[i];
       a.t = Math.min(1, a.t + dt / a.duration);
       const ease = 1 - Math.pow(1 - a.t, 3);
-      const worldTarget = a.endPos.clone().applyMatrix4(cart.matrixWorld);
+      cart.updateMatrixWorld(true);
+      const worldTarget = pickupWorldEnd.copy(a.endPos).applyMatrix4(cart.matrixWorld);
       a.mesh.position.lerpVectors(a.startPos, worldTarget, ease);
-      a.mesh.position.y += Math.sin(a.t * Math.PI) * 0.22;
+      if (!reducedMotion) a.mesh.position.y += Math.sin(a.t * Math.PI) * 0.12;
+      a.mesh.rotation.set(T.MathUtils.lerp(a.startRotation.x,a.endRotation.x,ease),T.MathUtils.lerp(a.startRotation.y,a.endRotation.y,ease),T.MathUtils.lerp(a.startRotation.z,a.endRotation.z,ease));
       if (a.t >= 1) {
-        cart.add(a.mesh);
+        cart.attach(a.mesh);
         a.mesh.position.copy(a.endPos);
+        a.mesh.rotation.set(0,0,0);
         pickupAnims.splice(i, 1);
       }
     }
+
+    for(let i=returnAnims.length-1;i>=0;i--){const a=returnAnims[i];a.time=Math.min(1,a.time+dt/a.duration);const ease=a.time*a.time*(3-2*a.time);a.mesh.position.lerpVectors(a.start,a.target,ease);a.mesh.rotation.y+=dt*1.1;a.mesh.scale.setScalar(1-.06*Math.sin(Math.PI*ease));if(a.time>=1){recycleProductMesh(a.id,a.mesh);restoreStock(a.id);returnAnims.splice(i,1)}}
 
     let moving = false;
     let speedNorm = 0;
@@ -742,10 +755,13 @@ export function createEngine(host, ui, catalog) {
       const i = physical.findIndex((p) => p.id === id);
       if (i >= 0) {
         const [removed] = physical.splice(i, 1);
-        removed.mesh.removeFromParent();
-        disposeObject3D(removed.mesh);
+        const animationIndex=pickupAnims.findIndex(a=>a.mesh===removed.mesh);
+        if(animationIndex>=0)pickupAnims.splice(animationIndex,1);
+        const start=removed.mesh.getWorldPosition(new T.Vector3());
+        const target=inventory[id]?.[0]?.position;
+        if(target&&!reducedMotion)returnAnims.push({id,mesh:removed.mesh,start,target:target.clone(),time:0,duration:.38});
+        else{recycleProductMesh(id,removed.mesh);restoreStock(id)}
       }
-      restoreStock(id);
     },
     clear() {
       for (const p of physical.splice(0)) {
