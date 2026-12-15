@@ -222,12 +222,18 @@ export function buildDynamicStoreSignage({ storeSettings = null, rackAssignments
       if (!bladeTex) continue;
       const bladeMat = getCachedSignMaterial(`dept_blade|${deptKey}|${deptInfo.aisleNumber}`, bladeTex, {
         emissive: true,
-        doubleSide: true,
+        doubleSide: false,
       });
-      const blade = new T.Mesh(deptBladeGeo, bladeMat);
-      blade.name = `Dynamic_SuspendedDept_${deptKey}`;
-      blade.position.set(cx, 3.08, cz);
-      group.add(blade);
+      const bladeGroup = new T.Group();
+      bladeGroup.name = `Dynamic_SuspendedDept_${deptKey}`;
+      bladeGroup.position.set(cx, 3.08, cz);
+      const bladeFront = new T.Mesh(deptBladeGeo, bladeMat);
+      bladeFront.position.z = 0.004;
+      const bladeBack = new T.Mesh(deptBladeGeo, bladeMat);
+      bladeBack.position.z = -0.004;
+      bladeBack.rotation.y = Math.PI;
+      bladeGroup.add(bladeFront, bladeBack);
+      group.add(bladeGroup);
 
       for (const rx of [-0.52, 0.52]) {
         const rod = new T.Mesh(rodGeo, rodMat);
@@ -251,15 +257,21 @@ export function buildDynamicStoreSignage({ storeSettings = null, rackAssignments
         height: 112,
       });
       if (!tex) continue;
-      const mat = getCachedSignMaterial(labelKey, tex, { emissive: false, doubleSide: true });
-      const plaque = new T.Mesh(rackHeaderGeo, mat);
-      plaque.name = `Dynamic_RackSign_${info.rackId}`;
+      const mat = getCachedSignMaterial(labelKey, tex, { emissive: false, doubleSide: false });
+      const plaqueGroup = new T.Group();
+      plaqueGroup.name = `Dynamic_RackSign_${info.rackId}`;
       const [px, , pz] = info.position || [0, 0, 0];
-      plaque.position.set(px, 2.20, pz);
+      plaqueGroup.position.set(px, 2.20, pz);
       if (Array.isArray(info.rotation)) {
-        plaque.rotation.y = info.rotation[1] || 0;
+        plaqueGroup.rotation.y = info.rotation[1] || 0;
       }
-      group.add(plaque);
+      const pFront = new T.Mesh(rackHeaderGeo, mat);
+      pFront.position.z = 0.004;
+      const pBack = new T.Mesh(rackHeaderGeo, mat);
+      pBack.position.z = -0.004;
+      pBack.rotation.y = Math.PI;
+      plaqueGroup.add(pFront, pBack);
+      group.add(plaqueGroup);
     }
   }
 

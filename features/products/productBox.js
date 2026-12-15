@@ -7,7 +7,7 @@ export const PRODUCT_BOX_TRIANGLES = 12;
 export const SHELF_TEXTURE_CONFIG = {
   cellSize: 128,
   maxPageSize: 1024,
-  pad: 4,
+  pad: 2,
   maxConcurrency: 6,
 };
 
@@ -37,7 +37,7 @@ export function getProductImageUrl(productOrId) {
 export function computeAspectBoxDimensions(baseDims, imageAspect = null) {
   const bw = baseDims?.[0] ?? 0.16;
   const bh = baseDims?.[1] ?? 0.24;
-  const bd = baseDims?.[2] ?? 0.10;
+  const bd = baseDims?.[2] ?? 0.065;
   if (!Number.isFinite(imageAspect) || imageAspect <= 0) {
     return [bw, bh, bd];
   }
@@ -573,7 +573,7 @@ export async function buildProductTextureAtlas(
 /**
  * Creates a lightweight 12-triangle 3D box mesh for held/trolley products.
  */
-export function createSingleProductBoxMesh(product, sharedGeo, texture = null) {
+export function createSingleProductBoxMesh(product, sharedGeo, texture = null, backTexture = null) {
   const bgHex = product?.dominantColor || product?.color || "#ddd6c8";
   const sideMat = new T.MeshStandardMaterial({
     color: bgHex,
@@ -586,7 +586,7 @@ export function createSingleProductBoxMesh(product, sharedGeo, texture = null) {
     roughness: 0.65,
     metalness: 0.02,
   });
-  const backTex = createBackFaceTexture(product, bgHex);
+  const backTex = backTexture || createBackFaceTexture(product, bgHex);
   const backMat = backTex
     ? new T.MeshStandardMaterial({
         color: 0xffffff,

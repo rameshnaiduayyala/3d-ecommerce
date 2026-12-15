@@ -83,11 +83,15 @@ export function tuneSupermarketMaterials(root, bakedMaps = null) {
       const name = mat.name || "";
 
       if (name === "Mat_ArchitecturalGlass" || name === "Mat_DisplayGlass") {
-        mat.transparent=true;mat.opacity=name==="Mat_ArchitecturalGlass"?.105:.16;
-        mat.color.set("#aecacd");mat.roughness=.13;mat.metalness=.08;mat.envMapIntensity=.7;
+        mat.transparent=true;mat.opacity=name==="Mat_ArchitecturalGlass"?.14:.17;
+        mat.color.set("#9ec4d4");mat.roughness=.08;mat.metalness=.10;mat.envMapIntensity=1.15;
         mat.depthWrite=false;obj.castShadow=false;
       } else if(name.startsWith("Mat_LED_") || name === "Mat_LinearLED"){
-        mat.emissiveIntensity=name.includes("Warm")?1.75:1.65;
+        mat.emissive?.set?.("#f6f8fc");
+        mat.emissiveIntensity=name.includes("Warm")?1.8:1.85;
+      } else if(name.includes("Wall") || name.includes("Ceiling") || name.includes("Plaster")){
+        mat.roughness = Math.max(mat.roughness ?? 0.75, 0.72);
+        mat.envMapIntensity = 0.28;
       } else if(name.startsWith("Gondola_") || name.startsWith("Wall_") || name.startsWith("Rack_")){
         mat.envMapIntensity = 0.36;
         if (!mat.userData._rackAoApplied) {

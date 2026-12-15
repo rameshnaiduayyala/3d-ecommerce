@@ -385,6 +385,12 @@ export async function loadBlenderStore({
       );
 
       // Collect product placement anchors from instanced fixture
+      const fixtureForward = new T.Vector3(0, 0, 1).applyQuaternion(inst.quaternion);
+      fixtureForward.y = 0;
+      if (fixtureForward.lengthSq() > 1e-6) fixtureForward.normalize();
+      const isDoubleGondola = fixtureUrl.includes("gondola-double");
+      const flipY180 = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), Math.PI);
+
       inst.traverse((ch) => {
         if (ch.name.startsWith("Slot_")) {
           ch.visible = false;
@@ -392,6 +398,18 @@ export async function loadBlenderStore({
           const wQuat = new T.Quaternion();
           ch.getWorldPosition(wPos);
           ch.getWorldQuaternion(wQuat);
+
+          const slotFwd = new T.Vector3(0, 0, 1).applyQuaternion(wQuat);
+          slotFwd.y = 0;
+          if (isDoubleGondola) {
+            const outward = new T.Vector3(wPos.x - inst.position.x, 0, wPos.z - inst.position.z);
+            if (outward.lengthSq() > 1e-6 && slotFwd.dot(outward) < 0) {
+              wQuat.multiply(flipY180);
+            }
+          } else if (fixtureForward.lengthSq() > 1e-6 && slotFwd.dot(fixtureForward) < 0) {
+            wQuat.multiply(flipY180);
+          }
+
           (deptSlots[item.departmentId] ??= []).push({
             pos: wPos,
             quat: wQuat,
