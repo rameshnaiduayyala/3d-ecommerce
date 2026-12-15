@@ -1,12 +1,13 @@
 export const MOVEMENT_CONFIG = {
-  walkSpeed: 1.4,
-  fastSpeed: 2.2,
-  backwardSpeed: 0.9,
-  trolleySpeed: 1.2,
+  walkSpeed: 1.7,
+  fastSpeed: 3.0,
+  backwardSpeed: 1.1,
+  trolleySpeed: 1.35,
+  crouchSpeed: 0.9,
   standingHeight: 1.65,
   crouchHeight: 1.15,
-  acceleration: 5.5,
-  deceleration: 7.5,
+  acceleration: 10,
+  deceleration: 12,
   reachDistance: 2.9,
 };
 

@@ -26,8 +26,6 @@ export function useKeyboardShortcuts({
       if (e.code === "KeyM") open(panel === "directory" ? "" : "directory");
       if (e.code === "KeyB") open(panel === "trolley" ? "" : "trolley");
       if (e.code === "KeyH") open(panel === "controls" ? "" : "controls");
-      if (e.code === "KeyE" && !panel) worldRef.current?.interact?.();
-      if (e.code === "KeyF" && !panel) worldRef.current?.inspect?.();
       if (e.code === "KeyV") onToggleCamera?.();
       if (e.code === "KeyG") onToggleTrolley?.();
     };

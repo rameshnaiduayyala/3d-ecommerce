@@ -426,7 +426,7 @@ export function createEngine(host, ui, catalog) {
 
   const input = firstPersonControls(canvas, {
     initialYaw: Math.PI,
-    canMove: () => !paused && !job,
+    canMove: () => !paused,
     interact: () => {
       audio.unlock();
       if (focused && !job) collect(focused);
@@ -472,14 +472,16 @@ export function createEngine(host, ui, catalog) {
     } else {
       const hw = new T.Vector3();
       cart.getWorldPosition(hw);
-      if (rig.position.distanceTo(hw) <= 1.9) {
+      if (rig.position.distanceTo(hw) <= 1.9 && collision.canStand(rig.position.x, rig.position.z, rig.rotation.y, true, doorsHaveClearance)) {
         rig.attach(cart);
-        cart.position.set(0, 0, 0);
+        cart.position.set(0, 0, 0.43);
         cart.rotation.set(0, 0, 0);
         trolleyAttached = true;
         ui.say?.("Trolley attached");
       } else {
-        ui.say?.("Walk closer to your trolley to grab the handle");
+        ui.say?.(rig.position.distanceTo(hw) > 1.9
+          ? "Walk closer to your trolley to grab the handle"
+          : "Move away from the shelf before attaching the trolley");
       }
     }
     return trolleyAttached;
@@ -498,6 +500,15 @@ export function createEngine(host, ui, catalog) {
   let lastStepIndex = 0;
   const _handleLVec = new T.Vector3();
   const _handleRVec = new T.Vector3();
+
+  function turnBodyToward(targetYaw, dt) {
+    const delta = Math.atan2(Math.sin(targetYaw - rig.rotation.y), Math.cos(targetYaw - rig.rotation.y));
+    const maxTurn = (trolleyAttached ? 5.5 : 10) * dt;
+    const nextYaw = rig.rotation.y + Math.max(-maxTurn, Math.min(maxTurn, delta));
+    if (!trolleyAttached || collision.canStand(rig.position.x, rig.position.z, nextYaw, true, doorsHaveClearance)) {
+      rig.rotation.y = nextYaw;
+    }
+  }
 
   function tick(now) {
     if (tabHidden) {
@@ -567,33 +578,36 @@ export function createEngine(host, ui, catalog) {
         } else {
           const autoSpeed = trolleyAttached ? MOVEMENT_CONFIG.trolleySpeed : MOVEMENT_CONFIG.walkSpeed;
           const step = Math.min(dist, autoSpeed * dt);
-          rig.rotation.y = Math.atan2(dx, dz);
-          input.setYaw(rig.rotation.y);
+          const routeYaw = Math.atan2(dx, dz);
+          turnBodyToward(routeYaw, dt);
+          input.setYaw(routeYaw);
           navigation.moveWithSlide(rig, (dx / dist) * step, (dz / dist) * step, trolleyAttached, doorsHaveClearance);
           moving = true;
           speedNorm = autoSpeed / MOVEMENT_CONFIG.fastSpeed;
           notifyNavState(false);
         }
       } else {
-        rig.rotation.y = input.yaw;
+        turnBodyToward(input.yaw, dt);
         const { x, z } = input.movement();
         const fwd = -z;
         const sprint = input.fast;
-        const targetSpeed = sprint
-          ? MOVEMENT_CONFIG.fastSpeed
-          : fwd < 0
-            ? MOVEMENT_CONFIG.backwardSpeed
-            : trolleyAttached
-              ? MOVEMENT_CONFIG.trolleySpeed
-              : MOVEMENT_CONFIG.walkSpeed;
+        const targetSpeed = input.crouched
+          ? MOVEMENT_CONFIG.crouchSpeed
+          : sprint
+            ? MOVEMENT_CONFIG.fastSpeed
+            : fwd < 0
+              ? MOVEMENT_CONFIG.backwardSpeed
+              : trolleyAttached
+                ? MOVEMENT_CONFIG.trolleySpeed
+                : MOVEMENT_CONFIG.walkSpeed;
 
         const lat = trolleyAttached ? x * 0.35 : x;
         const hasInput = Math.abs(lat) > 0.01 || Math.abs(fwd) > 0.01;
         const desiredX = hasInput
-          ? (Math.sin(rig.rotation.y) * fwd - Math.cos(rig.rotation.y) * lat) * targetSpeed
+          ? (Math.sin(input.yaw) * fwd - Math.cos(input.yaw) * lat) * targetSpeed
           : 0;
         const desiredZ = hasInput
-          ? (Math.cos(rig.rotation.y) * fwd + Math.sin(rig.rotation.y) * lat) * targetSpeed
+          ? (Math.cos(input.yaw) * fwd + Math.sin(input.yaw) * lat) * targetSpeed
           : 0;
 
         const accel = hasInput ? MOVEMENT_CONFIG.acceleration : MOVEMENT_CONFIG.deceleration;
@@ -645,12 +659,14 @@ export function createEngine(host, ui, catalog) {
 
     const walkTime = cameraMgr.update(dt, {
       rig,
+      viewYaw: input.yaw,
       pitch: input.pitch,
       crouch: input.crouched,
       moving,
       trolleyAttached,
       speedNorm,
       bobEnabled,
+      cameraClear: (x, z, r) => collision.pointClear(x, z, r, doorsHaveClearance),
     });
     audio.setMoving(moving && trolleyAttached && !paused, speedNorm);
     if (moving && !paused) {
@@ -663,9 +679,12 @@ export function createEngine(host, ui, catalog) {
 
     const blend = cameraMgr.getBlend();
     shopper.updatePose({
+      dt,
       moving,
       walkTime,
+      speedNorm,
       pitch: input.pitch,
+      yawOffset: Math.atan2(Math.sin(input.yaw - rig.rotation.y), Math.cos(input.yaw - rig.rotation.y)),
       bend: input.crouched ? 1 : 0,
       pushing: trolleyAttached,
     });

@@ -6,12 +6,16 @@ export function createCameraManager({ defaultFov = 68 } = {}) {
   let cameraMode = "fpp";
   let camBlend = 0;
   let walkTime = 0;
+  let eyeHeight = MOVEMENT_CONFIG.standingHeight;
+  const reducedMotion = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const eyeOffset = new T.Vector3();
   const thirdPersonOffset = new T.Vector3();
   const camTarget = new T.Vector3();
   const forwardVec = new T.Vector3();
   const upAxis = new T.Vector3(0, 1, 0);
+  const eyeAnchor = new T.Vector3();
+  const cameraTravel = new T.Vector3();
 
   function setAspect(w, h) {
     cam.aspect = (w || 1) / (h || 1);
@@ -42,36 +46,51 @@ export function createCameraManager({ defaultFov = 68 } = {}) {
     return camBlend;
   }
 
-  function update(dt, { rig, pitch, crouch, moving, trolleyAttached, speedNorm, bobEnabled }) {
+  function update(dt, { rig, viewYaw = rig.rotation.y, pitch, crouch, moving, trolleyAttached, speedNorm, bobEnabled, cameraClear }) {
     if (moving) walkTime += dt * (4.6 + speedNorm * 3.8);
     const targetBlend = cameraMode === "tpp" ? 1 : 0;
     camBlend += (targetBlend - camBlend) * (1 - Math.exp(-9 * dt));
 
-    const baseEyeH = crouch ? MOVEMENT_CONFIG.crouchHeight : MOVEMENT_CONFIG.standingHeight;
+    const targetEyeH = crouch ? MOVEMENT_CONFIG.crouchHeight : MOVEMENT_CONFIG.standingHeight;
+    eyeHeight += (targetEyeH - eyeHeight) * (1 - Math.exp(-12 * dt));
     const bobAmp =
-      bobEnabled && moving && camBlend < 0.5
+      bobEnabled && !reducedMotion && moving && camBlend < 0.5
         ? (trolleyAttached ? 0.005 : 0.010) * Math.min(1, speedNorm)
         : 0;
     const bobY = Math.sin(walkTime * 2) * bobAmp;
     const bobX = Math.cos(walkTime) * bobAmp * 0.45;
 
-    eyeOffset.set(bobX, baseEyeH + bobY, trolleyAttached ? -0.1 : 0).applyAxisAngle(
+    eyeOffset.set(bobX, eyeHeight + bobY, trolleyAttached ? -0.1 : 0).applyAxisAngle(
       upAxis,
-      rig.rotation.y,
+      viewYaw,
     );
     thirdPersonOffset
-      .set(0, baseEyeH + 0.58, -1.72)
-      .applyAxisAngle(upAxis, rig.rotation.y);
+      .set(0, eyeHeight + 0.58, -1.72)
+      .applyAxisAngle(upAxis, viewYaw);
 
+    eyeAnchor.copy(rig.position).add(eyeOffset);
     cam.position.copy(rig.position).add(eyeOffset.lerp(thirdPersonOffset, camBlend));
+    if (camBlend > 0.05 && cameraClear) {
+      cameraTravel.subVectors(cam.position, eyeAnchor);
+      const steps = Math.ceil(cameraTravel.length() / 0.2);
+      for (let i = 1; i <= steps; i++) {
+        const fraction = i / steps;
+        const x = eyeAnchor.x + cameraTravel.x * fraction;
+        const z = eyeAnchor.z + cameraTravel.z * fraction;
+        if (!cameraClear(x, z, 0.1)) {
+          cam.position.copy(eyeAnchor).addScaledVector(cameraTravel, Math.max(0, (i - 1) / steps));
+          break;
+        }
+      }
+    }
     forwardVec
       .set(0, Math.sin(pitch), Math.cos(pitch))
-      .applyAxisAngle(upAxis, rig.rotation.y);
+      .applyAxisAngle(upAxis, viewYaw);
 
     if (camBlend > 0.05) {
       camTarget
         .copy(rig.position)
-        .add(eyeOffset.set(0, 1.38 + Math.sin(pitch) * 1.4, 0))
+        .add(eyeOffset.set(0, eyeHeight - 0.27 + Math.sin(pitch) * 1.4, 0))
         .addScaledVector(forwardVec, 3.2);
       cam.lookAt(camTarget);
     } else {

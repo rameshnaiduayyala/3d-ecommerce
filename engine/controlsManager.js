@@ -295,7 +295,7 @@ export function firstPersonControls(
       return crouched;
     },
     get fast() {
-      return held("ShiftLeft") || held("ShiftRight");
+      return !crouched && (held("ShiftLeft") || held("ShiftRight"));
     },
     get pointer() {
       return captured() ? { x: 0, y: 0 } : pointer;

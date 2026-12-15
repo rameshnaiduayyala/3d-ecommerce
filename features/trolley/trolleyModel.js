@@ -118,6 +118,8 @@ export function createShopper(rig) {
 
   let currentMode = "fpp";
   let isPushing = true;
+  let motionBlend = 0;
+  let crouchBlend = 0;
 
   function syncHandsVisibility() {
     const isThird = currentMode === "tpp";
@@ -137,8 +139,10 @@ export function createShopper(rig) {
   }
 
   function updatePose({
+    dt = 1 / 60,
     moving,
     walkTime,
+    speedNorm = 0,
     pitch = 0,
     yawOffset = 0,
     reach = 0,
@@ -146,14 +150,19 @@ export function createShopper(rig) {
     pushing = true,
   }) {
     if (pushing !== isPushing) setPushing(pushing);
+    const blend = 1 - Math.exp(-10 * Math.max(0, dt));
+    motionBlend += ((moving ? Math.min(1, speedNorm * 1.5) : 0) - motionBlend) * blend;
+    crouchBlend += (bend - crouchBlend) * blend;
     legs.forEach(
-      (l, i) => (l.rotation.x = moving ? Math.sin(walkTime + i * pi) * 0.36 : 0),
+      (l, i) => (l.rotation.x = Math.sin(walkTime + i * pi) * 0.36 * motionBlend),
     );
     hips.position.y =
-      0.87 + (moving ? Math.abs(Math.sin(walkTime)) * 0.024 : 0) - bend * 0.14;
-    body.rotation.x = bend * 0.35;
-    head.rotation.x = Math.max(-0.45, Math.min(0.45, -pitch * 0.55));
-    head.rotation.y = Math.max(-0.7, Math.min(0.7, yawOffset));
+      0.87 + Math.abs(Math.sin(walkTime)) * 0.024 * motionBlend - crouchBlend * 0.14;
+    body.rotation.x = crouchBlend * 0.35;
+    head.rotation.x += (Math.max(-0.45, Math.min(0.45, -pitch * 0.55)) - head.rotation.x) * blend;
+    const yawDelta = Math.atan2(Math.sin(yawOffset - person.rotation.y), Math.cos(yawOffset - person.rotation.y));
+    person.rotation.y += yawDelta * blend;
+    head.rotation.y = 0;
 
     // IK placement: default target is the trolley handlebar (dy ≈ -0.27, dz ≈ +0.42 from shoulder)
     const handleDy = -0.27 + bend * 0.08;
@@ -173,7 +182,7 @@ export function createShopper(rig) {
         arm.rotation.x = handleIK.shoulderX;
         forearm.rotation.x = handleIK.elbowX;
       } else {
-        const swing = moving ? Math.sin(walkTime + idx * pi) * 0.28 : 0;
+        const swing = Math.sin(walkTime + idx * pi) * 0.28 * motionBlend;
         arm.rotation.x = swing;
         forearm.rotation.x = -0.15;
       }

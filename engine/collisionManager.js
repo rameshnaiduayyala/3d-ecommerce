@@ -76,7 +76,7 @@ export function createCollisionManager({ bounds, blocks = [], ex = 0 } = {}) {
         const trolleyRadius =
           trolleyHalfWidth * Math.abs(axisX[0] * ax + axisX[1] * az) +
           trolleyHalfLength * Math.abs(axisZ[0] * ax + axisZ[1] * az);
-        return distance >= blockRadius + trolleyRadius;
+        return distance < blockRadius + trolleyRadius;
       });
     });
   }
