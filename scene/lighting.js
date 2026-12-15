@@ -82,7 +82,16 @@ export function tuneSupermarketMaterials(root, bakedMaps = null) {
       } else if(name.startsWith("Mat_LED_")){
         mat.emissiveIntensity=name.includes("Warm")?1.8:1.45;
       } else if(name==="Mat_PorcelainTile" || name==="Mat_ExteriorPavement"){
-        if(bakedMaps?.floorAO && name==="Mat_PorcelainTile")mat.aoMap=bakedMaps.floorAO;
+        if(name==="Mat_PorcelainTile" && obj.geometry?.attributes?.uv1){
+          if(bakedMaps?.floorAO){
+            mat.aoMap=bakedMaps.floorAO;
+            mat.aoMapIntensity=bakedMaps.aoMapIntensity ?? 0.75;
+          }
+          if(bakedMaps?.floorLightmap){
+            mat.lightMap=bakedMaps.floorLightmap;
+            mat.lightMapIntensity=bakedMaps.lightMapIntensity ?? 0.85;
+          }
+        }
       } else if (name.includes("Brushed") || name.includes("Aluminum") || name.includes("Steel") || name.includes("Metal")) {
         mat.envMapIntensity = 1.1;
       } else if (name.includes("Wood") || name.includes("Pine")) {
@@ -144,6 +153,38 @@ export function applyGraphicsQuality(renderer, sun, quality = "auto", extras = {
   return tier;
 }
 
+export async function loadBakedMaps(assets) {
+  const manifest = await assets?.loadJSON?.("/assets/lightmaps/lightmap-manifest.json");
+  const entry = manifest?.assets?.Floor_PorcelainTiles;
+  if (!entry) return null;
+  const loader = new T.TextureLoader();
+  const loadTex = (url, colorSpace) =>
+    new Promise((resolve) => {
+      if (!url) return resolve(null);
+      loader.load(
+        url,
+        (tex) => {
+          tex.channel = entry.uvChannel ?? 1;
+          tex.flipY = false;
+          tex.colorSpace = colorSpace;
+          resolve(tex);
+        },
+        undefined,
+        () => resolve(null),
+      );
+    });
+  const [floorAO, floorLightmap] = await Promise.all([
+    loadTex(entry.aoMap, T.NoColorSpace),
+    loadTex(entry.lightMap, T.SRGBColorSpace),
+  ]);
+  return {
+    floorAO,
+    floorLightmap,
+    aoMapIntensity: entry.aoMapIntensity ?? 0.75,
+    lightMapIntensity: entry.lightMapIntensity ?? 0.85,
+  };
+}
+
 export async function setupCinematicLighting({ renderer, scene, assets, quality = "auto" }) {
   renderer.toneMapping = T.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
@@ -190,13 +231,18 @@ export async function setupCinematicLighting({ renderer, scene, assets, quality 
   sun.shadow.radius = 2.5;
   scene.add(sun);
 
+  // Load baked lightmaps & AO maps for static architecture (UV channel 1)
+  const bakedMaps = await loadBakedMaps(assets);
+
   // Browser-optimized zone accent lights from /models/lighting-strategy.json
+  // Reduced intensity when baked indirect lightmap is active to avoid double-lighting
   const zoneLights = [];
+  const zoneScale = bakedMaps?.floorLightmap ? 0.35 : 0.64;
   const strat = await assets?.loadJSON?.("/models/lighting-strategy.json");
   if (strat?.dynamicLights) {
     for (const dl of strat.dynamicLights) {
       if (dl.type === "PointLight") {
-        const pt = new T.PointLight(dl.color, dl.intensity*.64, dl.distance, 2);
+        const pt = new T.PointLight(dl.color, dl.intensity * zoneScale, dl.distance, 2);
         pt.position.set(...dl.position);
         scene.add(pt);
         zoneLights.push(pt);
@@ -227,6 +273,6 @@ export async function setupCinematicLighting({ renderer, scene, assets, quality 
     },
     resize(){},
     render(sc,cam){renderer.render(sc,cam)},
-    dispose(){envTarget.dispose();outdoorEnvTarget?.dispose();},
+    dispose(){envTarget.dispose();outdoorEnvTarget?.dispose();bakedMaps?.floorAO?.dispose();bakedMaps?.floorLightmap?.dispose();},
   };
 }

@@ -1,6 +1,6 @@
 import {contactShadow} from "./surfaceFinish.js";
 import * as T from "three";
-import { tuneSupermarketMaterials } from "./lighting.js";
+import { tuneSupermarketMaterials, loadBakedMaps } from "./lighting.js";
 
 const DEPT_MAP = {
   produce: "PRODUCE",
@@ -43,9 +43,10 @@ export async function loadBlenderStore({
 
   report(5, "Loading layout manifest & architectural shell...");
 
-  const [layoutData, productManifest] = await Promise.all([
+  const [layoutData, productManifest, bakedMaps] = await Promise.all([
     assets.loadJSON("/models/layout.json"),
     assets.loadJSON("/models/products/product-asset-manifest.json"),
+    loadBakedMaps(assets),
   ]);
 
   if (!layoutData?.objects?.length) {
@@ -64,7 +65,7 @@ export async function loadBlenderStore({
   }
 
   shell.name = "MarketLane_Shell";
-  tuneSupermarketMaterials(shell);
+  tuneSupermarketMaterials(shell, bakedMaps);
   set.add(shell);
   shell.updateMatrixWorld(true);
 
