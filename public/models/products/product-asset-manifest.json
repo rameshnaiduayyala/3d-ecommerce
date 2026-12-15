@@ -69,7 +69,7 @@
       "name": "Honeycrisp Apples",
       "departmentId": "produce",
       "modelType": "orange",
-      "asset": "/models/products/fruit-produce.glb",
+      "asset": "/models/products/apple-produce.glb",
       "texture": null,
       "tintColor": "#c93b2b",
       "targetDimensions": [
@@ -83,11 +83,10 @@
         0.085
       ],
       "scale": [
-        2.2353,
-        1.2941,
-        1.8824
-      ],
-      "packagingTexture": "/assets/textures/products/apple.png"
+        1,
+        1,
+        1
+      ]
     },
     "oats": {
       "name": "Rolled Oats",
@@ -141,7 +140,7 @@
       "name": "Cannellini Beans",
       "departmentId": "grocery",
       "modelType": "can",
-      "asset": "/models/products/beverage-can.glb",
+      "asset": "/models/products/food-can.glb",
       "texture": null,
       "tintColor": "#d65d41",
       "targetDimensions": [
@@ -155,11 +154,10 @@
         0.065
       ],
       "scale": [
-        1.2308,
-        0.8571,
-        1.2308
-      ],
-      "packagingTexture": "/assets/textures/products/beans.png"
+        1,
+        1,
+        1
+      ]
     },
     "olive-oil": {
       "name": "Extra Virgin Olive Oil",
@@ -597,7 +595,7 @@
       "name": "Eco Laundry Liquid",
       "departmentId": "household",
       "modelType": "bottle",
-      "asset": "/models/products/plastic-bottle.glb",
+      "asset": "/models/products/bleach-bottle.glb",
       "texture": null,
       "tintColor": "#3a788b",
       "targetDimensions": [
@@ -611,11 +609,10 @@
         0.08
       ],
       "scale": [
-        1.5,
         1,
-        1.125
-      ],
-      "packagingTexture": "/assets/textures/products/detergent.png"
+        1,
+        1
+      ]
     },
     "towels": {
       "name": "Recycled Paper Towels",
@@ -645,7 +642,7 @@
       "name": "Lemon Dish Liquid",
       "departmentId": "household",
       "modelType": "bottle",
-      "asset": "/models/products/plastic-bottle.glb",
+      "asset": "/models/products/cleaner-spray.glb",
       "texture": null,
       "tintColor": "#c9b33e",
       "targetDimensions": [
@@ -660,10 +657,9 @@
       ],
       "scale": [
         1,
-        0.7857,
-        0.75
-      ],
-      "packagingTexture": "/assets/textures/products/dishsoap.png"
+        1,
+        1
+      ]
     }
   }
 }
