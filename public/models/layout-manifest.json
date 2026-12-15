@@ -1,0 +1,1520 @@
+{
+  "project": "Market Lane",
+  "coordinateSystem": "glTF / Three.js (Y-up, right-handed, meters)",
+  "buildingDimensions": {
+    "width": 40.0,
+    "length": 50.0,
+    "height": 5.0
+  },
+  "fixtureCount": 58,
+  "fixtures": [
+    {
+      "rackId": "GROCERY_R01",
+      "asset": "/models/fixtures/gondola-double.glb",
+      "departmentId": "GROCERIES",
+      "position": [
+        -4.0,
+        0.0,
+        9.6
+      ],
+      "rotation": [
+        0.0,
+        1.5708,
+        0.0
+      ],
+      "blenderPosition": [
+        -4.0,
+        -9.6,
+        0.0
+      ],
+      "blenderRotationZ": 1.5708,
+      "collisionDimensions": [
+        1.2,
+        2.1,
+        1.0
+      ]
+    },
+    {
+      "rackId": "GROCERY_R02",
+      "asset": "/models/fixtures/gondola-double.glb",
+      "departmentId": "GROCERIES",
+      "position": [
+        -4.0,
+        0.0,
+        8.4
+      ],
+      "rotation": [
+        0.0,
+        1.5708,
+        0.0
+      ],
+      "blenderPosition": [
+        -4.0,
+        -8.4,
+        0.0
+      ],
+      "blenderRotationZ": 1.5708,
+      "collisionDimensions": [
+        1.2,
+        2.1,
+        1.0
+      ]
+    },
+    {
+      "rackId": "GROCERY_R03",
+      "asset": "/models/fixtures/gondola-double.glb",
+      "departmentId": "GROCERIES",
+      "position": [
+        -4.0,
+        0.0,
+        7.2
+      ],
+      "rotation": [
+        0.0,
+        1.5708,
+        0.0
+      ],
+      "blenderPosition": [
+        -4.0,
+        -7.2,
+        0.0
+      ],
+      "blenderRotationZ": 1.5708,
+      "collisionDimensions": [
+        1.2,
+        2.1,
+        1.0
+      ]
+    },
+    {
+      "rackId": "GROCERY_R04",
+      "asset": "/models/fixtures/gondola-double.glb",
+      "departmentId": "GROCERIES",
+      "position": [
+        -4.0,
+        0.0,
+        6.0
+      ],
+      "rotation": [
+        0.0,
+        1.5708,
+        0.0
+      ],
+      "blenderPosition": [
+        -4.0,
+        -6.0,
+        0.0
+      ],
+      "blenderRotationZ": 1.5708,
+      "collisionDimensions": [
+        1.2,
+        2.1,
+        1.0
+      ]
+    },
+    {
+      "rackId": "GROCERY_E01",
+      "asset": "/models/fixtures/endcap-promo.glb",
+      "departmentId": "GROCERIES",
+      "position": [
+        -4.0,
+        0.0,
+        10.55
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "blenderPosition": [
+        -4.0,
+        -10.55,
+        0.0
+      ],
+      "blenderRotationZ": 0.0,
+      "collisionDimensions": [
+        1.0,
+        1.85,
+        0.55
+      ]
+    },
+    {
+      "rackId": "GROCERY_R05",
+      "asset": "/models/fixtures/gondola-double.glb",
+      "departmentId": "GROCERIES",
+      "position": [
+        -4.0,
+        0.0,
+        -4.2
+      ],
+      "rotation": [
+        0.0,
+        1.5708,
+        0.0
+      ],
+      "blenderPosition": [
+        -4.0,
+        4.2,
+        0.0
+      ],
+      "blenderRotationZ": 1.5708,
+      "collisionDimensions": [
+        1.2,
+        2.1,
+        1.0
+      ]
+    },
+    {
+      "rackId": "GROCERY_R06",
+      "asset": "/models/fixtures/gondola-double.glb",
+      "departmentId": "GROCERIES",
+      "position": [
+        -4.0,
+        0.0,
+        -5.4
+      ],
+      "rotation": [
+        0.0,
+        1.5708,
+        0.0
+      ],
+      "blenderPosition": [
+        -4.0,
+        5.4,
+        0.0
+      ],
+      "blenderRotationZ": 1.5708,
+      "collisionDimensions": [
+        1.2,
+        2.1,
+        1.0
+      ]
+    },
+    {
+      "rackId": "GROCERY_R07",
+      "asset": "/models/fixtures/gondola-double.glb",
+      "departmentId": "GROCERIES",
+      "position": [
+        -4.0,
+        0.0,
+        -6.6
+      ],
+      "rotation": [
+        0.0,
+        1.5708,
+        0.0
+      ],
+      "blenderPosition": [
+        -4.0,
+        6.6,
+        0.0
+      ],
+      "blenderRotationZ": 1.5708,
+      "collisionDimensions": [
+        1.2,
+        2.1,
+        1.0
+      ]
+    },
+    {
+      "rackId": "GROCERY_R08",
+      "asset": "/models/fixtures/gondola-double.glb",
+      "departmentId": "GROCERIES",
+      "position": [
+        -4.0,
+        0.0,
+        -7.8
+      ],
+      "rotation": [
+        0.0,
+        1.5708,
+        0.0
+      ],
+      "blenderPosition": [
+        -4.0,
+        7.8,
+        0.0
+      ],
+      "blenderRotationZ": 1.5708,
+      "collisionDimensions": [
+        1.2,
+        2.1,
+        1.0
+      ]
+    },
+    {
+      "rackId": "GROCERY_E02",
+      "asset": "/models/fixtures/endcap-promo.glb",
+      "departmentId": "GROCERIES",
+      "position": [
+        -4.0,
+        0.0,
+        -8.75
+      ],
+      "rotation": [
+        0.0,
+        3.1416,
+        0.0
+      ],
+      "blenderPosition": [
+        -4.0,
+        8.75,
+        0.0
+      ],
+      "blenderRotationZ": 3.1416,
+      "collisionDimensions": [
+        1.0,
+        1.85,
+        0.55
+      ]
+    },
+    {
+      "rackId": "SNACK_R01",
+      "asset": "/models/fixtures/gondola-double.glb",
+      "departmentId": "SNACKS",
+      "position": [
+        4.0,
+        0.0,
+        9.6
+      ],
+      "rotation": [
+        0.0,
+        1.5708,
+        0.0
+      ],
+      "blenderPosition": [
+        4.0,
+        -9.6,
+        0.0
+      ],
+      "blenderRotationZ": 1.5708,
+      "collisionDimensions": [
+        1.2,
+        2.1,
+        1.0
+      ]
+    },
+    {
+      "rackId": "SNACK_R02",
+      "asset": "/models/fixtures/gondola-double.glb",
+      "departmentId": "SNACKS",
+      "position": [
+        4.0,
+        0.0,
+        8.4
+      ],
+      "rotation": [
+        0.0,
+        1.5708,
+        0.0
+      ],
+      "blenderPosition": [
+        4.0,
+        -8.4,
+        0.0
+      ],
+      "blenderRotationZ": 1.5708,
+      "collisionDimensions": [
+        1.2,
+        2.1,
+        1.0
+      ]
+    },
+    {
+      "rackId": "SNACK_R03",
+      "asset": "/models/fixtures/gondola-double.glb",
+      "departmentId": "SNACKS",
+      "position": [
+        4.0,
+        0.0,
+        7.2
+      ],
+      "rotation": [
+        0.0,
+        1.5708,
+        0.0
+      ],
+      "blenderPosition": [
+        4.0,
+        -7.2,
+        0.0
+      ],
+      "blenderRotationZ": 1.5708,
+      "collisionDimensions": [
+        1.2,
+        2.1,
+        1.0
+      ]
+    },
+    {
+      "rackId": "SNACK_E01",
+      "asset": "/models/fixtures/endcap-promo.glb",
+      "departmentId": "SNACKS",
+      "position": [
+        4.0,
+        0.0,
+        10.55
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "blenderPosition": [
+        4.0,
+        -10.55,
+        0.0
+      ],
+      "blenderRotationZ": 0.0,
+      "collisionDimensions": [
+        1.0,
+        1.85,
+        0.55
+      ]
+    },
+    {
+      "rackId": "PROMO_R01",
+      "asset": "/models/fixtures/pallet-display.glb",
+      "departmentId": "PROMOTIONAL",
+      "position": [
+        4.0,
+        0.0,
+        16.5
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "blenderPosition": [
+        4.0,
+        -16.5,
+        0.0
+      ],
+      "blenderRotationZ": 0.0,
+      "collisionDimensions": [
+        1.2,
+        0.28,
+        1.0
+      ]
+    },
+    {
+      "rackId": "PROMO_R02",
+      "asset": "/models/fixtures/pallet-display.glb",
+      "departmentId": "PROMOTIONAL",
+      "position": [
+        -4.0,
+        0.0,
+        16.5
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "blenderPosition": [
+        -4.0,
+        -16.5,
+        0.0
+      ],
+      "blenderRotationZ": 0.0,
+      "collisionDimensions": [
+        1.2,
+        0.28,
+        1.0
+      ]
+    },
+    {
+      "rackId": "PRODUCE_R01",
+      "asset": "/models/fixtures/produce-stand-angled.glb",
+      "departmentId": "PRODUCE",
+      "position": [
+        18.4,
+        0.0,
+        19.0
+      ],
+      "rotation": [
+        0.0,
+        -1.5708,
+        0.0
+      ],
+      "blenderPosition": [
+        18.4,
+        -19.0,
+        0.0
+      ],
+      "blenderRotationZ": -1.5708,
+      "collisionDimensions": [
+        1.5,
+        1.35,
+        1.0
+      ]
+    },
+    {
+      "rackId": "PRODUCE_R02",
+      "asset": "/models/fixtures/produce-stand-angled.glb",
+      "departmentId": "PRODUCE",
+      "position": [
+        18.4,
+        0.0,
+        15.0
+      ],
+      "rotation": [
+        0.0,
+        -1.5708,
+        0.0
+      ],
+      "blenderPosition": [
+        18.4,
+        -15.0,
+        0.0
+      ],
+      "blenderRotationZ": -1.5708,
+      "collisionDimensions": [
+        1.5,
+        1.35,
+        1.0
+      ]
+    },
+    {
+      "rackId": "PRODUCE_R03",
+      "asset": "/models/fixtures/produce-bin-wood.glb",
+      "departmentId": "PRODUCE",
+      "position": [
+        10.5,
+        0.0,
+        18.5
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "blenderPosition": [
+        10.5,
+        -18.5,
+        0.0
+      ],
+      "blenderRotationZ": 0.0,
+      "collisionDimensions": [
+        1.2,
+        0.85,
+        0.9
+      ]
+    },
+    {
+      "rackId": "PRODUCE_R04",
+      "asset": "/models/fixtures/produce-bin-wood.glb",
+      "departmentId": "PRODUCE",
+      "position": [
+        14.5,
+        0.0,
+        18.5
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "blenderPosition": [
+        14.5,
+        -18.5,
+        0.0
+      ],
+      "blenderRotationZ": 0.0,
+      "collisionDimensions": [
+        1.2,
+        0.85,
+        0.9
+      ]
+    },
+    {
+      "rackId": "PRODUCE_R05",
+      "asset": "/models/fixtures/produce-bin-wood.glb",
+      "departmentId": "PRODUCE",
+      "position": [
+        10.5,
+        0.0,
+        14.5
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "blenderPosition": [
+        10.5,
+        -14.5,
+        0.0
+      ],
+      "blenderRotationZ": 0.0,
+      "collisionDimensions": [
+        1.2,
+        0.85,
+        0.9
+      ]
+    },
+    {
+      "rackId": "PRODUCE_R06",
+      "asset": "/models/fixtures/produce-bin-wood.glb",
+      "departmentId": "PRODUCE",
+      "position": [
+        14.5,
+        0.0,
+        14.5
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "blenderPosition": [
+        14.5,
+        -14.5,
+        0.0
+      ],
+      "blenderRotationZ": 0.0,
+      "collisionDimensions": [
+        1.2,
+        0.85,
+        0.9
+      ]
+    },
+    {
+      "rackId": "BAKERY_R01",
+      "asset": "/models/fixtures/bakery-shelf-wood.glb",
+      "departmentId": "BAKERY",
+      "position": [
+        19.35,
+        0.0,
+        6.0
+      ],
+      "rotation": [
+        0.0,
+        -1.5708,
+        0.0
+      ],
+      "blenderPosition": [
+        19.35,
+        -6.0,
+        0.0
+      ],
+      "blenderRotationZ": -1.5708,
+      "collisionDimensions": [
+        1.2,
+        2.05,
+        0.6
+      ]
+    },
+    {
+      "rackId": "BAKERY_R02",
+      "asset": "/models/fixtures/bakery-shelf-wood.glb",
+      "departmentId": "BAKERY",
+      "position": [
+        19.35,
+        0.0,
+        4.5
+      ],
+      "rotation": [
+        0.0,
+        -1.5708,
+        0.0
+      ],
+      "blenderPosition": [
+        19.35,
+        -4.5,
+        0.0
+      ],
+      "blenderRotationZ": -1.5708,
+      "collisionDimensions": [
+        1.2,
+        2.05,
+        0.6
+      ]
+    },
+    {
+      "rackId": "BAKERY_R03",
+      "asset": "/models/fixtures/bakery-shelf-wood.glb",
+      "departmentId": "BAKERY",
+      "position": [
+        19.35,
+        0.0,
+        3.0
+      ],
+      "rotation": [
+        0.0,
+        -1.5708,
+        0.0
+      ],
+      "blenderPosition": [
+        19.35,
+        -3.0,
+        0.0
+      ],
+      "blenderRotationZ": -1.5708,
+      "collisionDimensions": [
+        1.2,
+        2.05,
+        0.6
+      ]
+    },
+    {
+      "rackId": "BAKERY_C01",
+      "asset": "/models/fixtures/bakery-counter-glass.glb",
+      "departmentId": "BAKERY",
+      "position": [
+        12.5,
+        0.0,
+        4.5
+      ],
+      "rotation": [
+        0.0,
+        -1.5708,
+        0.0
+      ],
+      "blenderPosition": [
+        12.5,
+        -4.5,
+        0.0
+      ],
+      "blenderRotationZ": -1.5708,
+      "collisionDimensions": [
+        1.6,
+        1.25,
+        0.85
+      ]
+    },
+    {
+      "rackId": "BEVERAGE_R01",
+      "asset": "/models/fixtures/beverage-chiller.glb",
+      "departmentId": "BEVERAGES",
+      "position": [
+        19.25,
+        0.0,
+        -7.0
+      ],
+      "rotation": [
+        0.0,
+        -1.5708,
+        0.0
+      ],
+      "blenderPosition": [
+        19.25,
+        7.0,
+        0.0
+      ],
+      "blenderRotationZ": -1.5708,
+      "collisionDimensions": [
+        1.8,
+        2.05,
+        0.85
+      ]
+    },
+    {
+      "rackId": "BEVERAGE_R02",
+      "asset": "/models/fixtures/beverage-chiller.glb",
+      "departmentId": "BEVERAGES",
+      "position": [
+        19.25,
+        0.0,
+        -9.5
+      ],
+      "rotation": [
+        0.0,
+        -1.5708,
+        0.0
+      ],
+      "blenderPosition": [
+        19.25,
+        9.5,
+        0.0
+      ],
+      "blenderRotationZ": -1.5708,
+      "collisionDimensions": [
+        1.8,
+        2.05,
+        0.85
+      ]
+    },
+    {
+      "rackId": "BEVERAGE_R03",
+      "asset": "/models/fixtures/beverage-chiller.glb",
+      "departmentId": "BEVERAGES",
+      "position": [
+        19.25,
+        0.0,
+        -12.0
+      ],
+      "rotation": [
+        0.0,
+        -1.5708,
+        0.0
+      ],
+      "blenderPosition": [
+        19.25,
+        12.0,
+        0.0
+      ],
+      "blenderRotationZ": -1.5708,
+      "collisionDimensions": [
+        1.8,
+        2.05,
+        0.85
+      ]
+    },
+    {
+      "rackId": "BEVERAGE_R04",
+      "asset": "/models/fixtures/gondola-double.glb",
+      "departmentId": "BEVERAGES",
+      "position": [
+        11.5,
+        0.0,
+        -7.8
+      ],
+      "rotation": [
+        0.0,
+        1.5708,
+        0.0
+      ],
+      "blenderPosition": [
+        11.5,
+        7.8,
+        0.0
+      ],
+      "blenderRotationZ": 1.5708,
+      "collisionDimensions": [
+        1.2,
+        2.1,
+        1.0
+      ]
+    },
+    {
+      "rackId": "BEVERAGE_R05",
+      "asset": "/models/fixtures/gondola-double.glb",
+      "departmentId": "BEVERAGES",
+      "position": [
+        11.5,
+        0.0,
+        -9.0
+      ],
+      "rotation": [
+        0.0,
+        1.5708,
+        0.0
+      ],
+      "blenderPosition": [
+        11.5,
+        9.0,
+        0.0
+      ],
+      "blenderRotationZ": 1.5708,
+      "collisionDimensions": [
+        1.2,
+        2.1,
+        1.0
+      ]
+    },
+    {
+      "rackId": "BEVERAGE_R06",
+      "asset": "/models/fixtures/gondola-double.glb",
+      "departmentId": "BEVERAGES",
+      "position": [
+        11.5,
+        0.0,
+        -10.2
+      ],
+      "rotation": [
+        0.0,
+        1.5708,
+        0.0
+      ],
+      "blenderPosition": [
+        11.5,
+        10.2,
+        0.0
+      ],
+      "blenderRotationZ": 1.5708,
+      "collisionDimensions": [
+        1.2,
+        2.1,
+        1.0
+      ]
+    },
+    {
+      "rackId": "DAIRY_R01",
+      "asset": "/models/fixtures/dairy-fridge.glb",
+      "departmentId": "DAIRY",
+      "position": [
+        3.0,
+        0.0,
+        -24.25
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "blenderPosition": [
+        3.0,
+        24.25,
+        0.0
+      ],
+      "blenderRotationZ": 0.0,
+      "collisionDimensions": [
+        1.6,
+        2.15,
+        0.8
+      ]
+    },
+    {
+      "rackId": "DAIRY_R02",
+      "asset": "/models/fixtures/dairy-fridge.glb",
+      "departmentId": "DAIRY",
+      "position": [
+        5.2,
+        0.0,
+        -24.25
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "blenderPosition": [
+        5.2,
+        24.25,
+        0.0
+      ],
+      "blenderRotationZ": 0.0,
+      "collisionDimensions": [
+        1.6,
+        2.15,
+        0.8
+      ]
+    },
+    {
+      "rackId": "DAIRY_R03",
+      "asset": "/models/fixtures/dairy-fridge.glb",
+      "departmentId": "DAIRY",
+      "position": [
+        7.4,
+        0.0,
+        -24.25
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "blenderPosition": [
+        7.4,
+        24.25,
+        0.0
+      ],
+      "blenderRotationZ": 0.0,
+      "collisionDimensions": [
+        1.6,
+        2.15,
+        0.8
+      ]
+    },
+    {
+      "rackId": "DAIRY_R04",
+      "asset": "/models/fixtures/dairy-fridge.glb",
+      "departmentId": "DAIRY",
+      "position": [
+        9.6,
+        0.0,
+        -24.25
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "blenderPosition": [
+        9.6,
+        24.25,
+        0.0
+      ],
+      "blenderRotationZ": 0.0,
+      "collisionDimensions": [
+        1.6,
+        2.15,
+        0.8
+      ]
+    },
+    {
+      "rackId": "DAIRY_R05",
+      "asset": "/models/fixtures/dairy-fridge.glb",
+      "departmentId": "DAIRY",
+      "position": [
+        11.8,
+        0.0,
+        -24.25
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "blenderPosition": [
+        11.8,
+        24.25,
+        0.0
+      ],
+      "blenderRotationZ": 0.0,
+      "collisionDimensions": [
+        1.6,
+        2.15,
+        0.8
+      ]
+    },
+    {
+      "rackId": "FROZEN_R01",
+      "asset": "/models/fixtures/chest-freezer.glb",
+      "departmentId": "FROZEN",
+      "position": [
+        -16.5,
+        0.0,
+        -22.5
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "blenderPosition": [
+        -16.5,
+        22.5,
+        0.0
+      ],
+      "blenderRotationZ": 0.0,
+      "collisionDimensions": [
+        2.0,
+        0.9,
+        0.95
+      ]
+    },
+    {
+      "rackId": "FROZEN_R02",
+      "asset": "/models/fixtures/chest-freezer.glb",
+      "departmentId": "FROZEN",
+      "position": [
+        -14.0,
+        0.0,
+        -22.5
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "blenderPosition": [
+        -14.0,
+        22.5,
+        0.0
+      ],
+      "blenderRotationZ": 0.0,
+      "collisionDimensions": [
+        2.0,
+        0.9,
+        0.95
+      ]
+    },
+    {
+      "rackId": "FROZEN_R03",
+      "asset": "/models/fixtures/chest-freezer.glb",
+      "departmentId": "FROZEN",
+      "position": [
+        -11.5,
+        0.0,
+        -22.5
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "blenderPosition": [
+        -11.5,
+        22.5,
+        0.0
+      ],
+      "blenderRotationZ": 0.0,
+      "collisionDimensions": [
+        2.0,
+        0.9,
+        0.95
+      ]
+    },
+    {
+      "rackId": "FROZEN_R04",
+      "asset": "/models/fixtures/chest-freezer.glb",
+      "departmentId": "FROZEN",
+      "position": [
+        -9.0,
+        0.0,
+        -22.5
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "blenderPosition": [
+        -9.0,
+        22.5,
+        0.0
+      ],
+      "blenderRotationZ": 0.0,
+      "collisionDimensions": [
+        2.0,
+        0.9,
+        0.95
+      ]
+    },
+    {
+      "rackId": "FROZEN_R05",
+      "asset": "/models/fixtures/chest-freezer.glb",
+      "departmentId": "FROZEN",
+      "position": [
+        -6.5,
+        0.0,
+        -22.5
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "blenderPosition": [
+        -6.5,
+        22.5,
+        0.0
+      ],
+      "blenderRotationZ": 0.0,
+      "collisionDimensions": [
+        2.0,
+        0.9,
+        0.95
+      ]
+    },
+    {
+      "rackId": "CARE_R01",
+      "asset": "/models/fixtures/wall-rack.glb",
+      "departmentId": "PERSONAL_CARE",
+      "position": [
+        -19.4,
+        0.0,
+        11.0
+      ],
+      "rotation": [
+        0.0,
+        1.5708,
+        0.0
+      ],
+      "blenderPosition": [
+        -19.4,
+        -11.0,
+        0.0
+      ],
+      "blenderRotationZ": 1.5708,
+      "collisionDimensions": [
+        1.2,
+        2.1,
+        0.55
+      ]
+    },
+    {
+      "rackId": "CARE_R02",
+      "asset": "/models/fixtures/wall-rack.glb",
+      "departmentId": "PERSONAL_CARE",
+      "position": [
+        -19.4,
+        0.0,
+        9.5
+      ],
+      "rotation": [
+        0.0,
+        1.5708,
+        0.0
+      ],
+      "blenderPosition": [
+        -19.4,
+        -9.5,
+        0.0
+      ],
+      "blenderRotationZ": 1.5708,
+      "collisionDimensions": [
+        1.2,
+        2.1,
+        0.55
+      ]
+    },
+    {
+      "rackId": "CARE_R03",
+      "asset": "/models/fixtures/wall-rack.glb",
+      "departmentId": "PERSONAL_CARE",
+      "position": [
+        -19.4,
+        0.0,
+        8.0
+      ],
+      "rotation": [
+        0.0,
+        1.5708,
+        0.0
+      ],
+      "blenderPosition": [
+        -19.4,
+        -8.0,
+        0.0
+      ],
+      "blenderRotationZ": 1.5708,
+      "collisionDimensions": [
+        1.2,
+        2.1,
+        0.55
+      ]
+    },
+    {
+      "rackId": "CARE_R04",
+      "asset": "/models/fixtures/pegboard-rack.glb",
+      "departmentId": "PERSONAL_CARE",
+      "position": [
+        -12.0,
+        0.0,
+        10.5
+      ],
+      "rotation": [
+        0.0,
+        1.5708,
+        0.0
+      ],
+      "blenderPosition": [
+        -12.0,
+        -10.5,
+        0.0
+      ],
+      "blenderRotationZ": 1.5708,
+      "collisionDimensions": [
+        1.0,
+        1.95,
+        0.5
+      ]
+    },
+    {
+      "rackId": "CARE_R05",
+      "asset": "/models/fixtures/pegboard-rack.glb",
+      "departmentId": "PERSONAL_CARE",
+      "position": [
+        -12.0,
+        0.0,
+        9.3
+      ],
+      "rotation": [
+        0.0,
+        1.5708,
+        0.0
+      ],
+      "blenderPosition": [
+        -12.0,
+        -9.3,
+        0.0
+      ],
+      "blenderRotationZ": 1.5708,
+      "collisionDimensions": [
+        1.0,
+        1.95,
+        0.5
+      ]
+    },
+    {
+      "rackId": "CARE_R06",
+      "asset": "/models/fixtures/pegboard-rack.glb",
+      "departmentId": "PERSONAL_CARE",
+      "position": [
+        -12.0,
+        0.0,
+        8.1
+      ],
+      "rotation": [
+        0.0,
+        1.5708,
+        0.0
+      ],
+      "blenderPosition": [
+        -12.0,
+        -8.1,
+        0.0
+      ],
+      "blenderRotationZ": 1.5708,
+      "collisionDimensions": [
+        1.0,
+        1.95,
+        0.5
+      ]
+    },
+    {
+      "rackId": "HOUSE_R01",
+      "asset": "/models/fixtures/wall-rack.glb",
+      "departmentId": "HOUSEHOLD",
+      "position": [
+        -19.4,
+        0.0,
+        -6.0
+      ],
+      "rotation": [
+        0.0,
+        1.5708,
+        0.0
+      ],
+      "blenderPosition": [
+        -19.4,
+        6.0,
+        0.0
+      ],
+      "blenderRotationZ": 1.5708,
+      "collisionDimensions": [
+        1.2,
+        2.1,
+        0.55
+      ]
+    },
+    {
+      "rackId": "HOUSE_R02",
+      "asset": "/models/fixtures/wall-rack.glb",
+      "departmentId": "HOUSEHOLD",
+      "position": [
+        -19.4,
+        0.0,
+        -7.5
+      ],
+      "rotation": [
+        0.0,
+        1.5708,
+        0.0
+      ],
+      "blenderPosition": [
+        -19.4,
+        7.5,
+        0.0
+      ],
+      "blenderRotationZ": 1.5708,
+      "collisionDimensions": [
+        1.2,
+        2.1,
+        0.55
+      ]
+    },
+    {
+      "rackId": "HOUSE_R03",
+      "asset": "/models/fixtures/wall-rack.glb",
+      "departmentId": "HOUSEHOLD",
+      "position": [
+        -19.4,
+        0.0,
+        -9.0
+      ],
+      "rotation": [
+        0.0,
+        1.5708,
+        0.0
+      ],
+      "blenderPosition": [
+        -19.4,
+        9.0,
+        0.0
+      ],
+      "blenderRotationZ": 1.5708,
+      "collisionDimensions": [
+        1.2,
+        2.1,
+        0.55
+      ]
+    },
+    {
+      "rackId": "HOUSE_R04",
+      "asset": "/models/fixtures/gondola-double.glb",
+      "departmentId": "HOUSEHOLD",
+      "position": [
+        -12.0,
+        0.0,
+        -6.5
+      ],
+      "rotation": [
+        0.0,
+        1.5708,
+        0.0
+      ],
+      "blenderPosition": [
+        -12.0,
+        6.5,
+        0.0
+      ],
+      "blenderRotationZ": 1.5708,
+      "collisionDimensions": [
+        1.2,
+        2.1,
+        1.0
+      ]
+    },
+    {
+      "rackId": "HOUSE_R05",
+      "asset": "/models/fixtures/gondola-double.glb",
+      "departmentId": "HOUSEHOLD",
+      "position": [
+        -12.0,
+        0.0,
+        -7.7
+      ],
+      "rotation": [
+        0.0,
+        1.5708,
+        0.0
+      ],
+      "blenderPosition": [
+        -12.0,
+        7.7,
+        0.0
+      ],
+      "blenderRotationZ": 1.5708,
+      "collisionDimensions": [
+        1.2,
+        2.1,
+        1.0
+      ]
+    },
+    {
+      "rackId": "HOUSE_R06",
+      "asset": "/models/fixtures/gondola-double.glb",
+      "departmentId": "HOUSEHOLD",
+      "position": [
+        -12.0,
+        0.0,
+        -8.9
+      ],
+      "rotation": [
+        0.0,
+        1.5708,
+        0.0
+      ],
+      "blenderPosition": [
+        -12.0,
+        8.9,
+        0.0
+      ],
+      "blenderRotationZ": 1.5708,
+      "collisionDimensions": [
+        1.2,
+        2.1,
+        1.0
+      ]
+    },
+    {
+      "rackId": "CHECKOUT_01",
+      "asset": "/models/fixtures/checkout-counter.glb",
+      "departmentId": "CHECKOUT",
+      "position": [
+        -17.0,
+        0.0,
+        21.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "blenderPosition": [
+        -17.0,
+        -21.0,
+        0.0
+      ],
+      "blenderRotationZ": 0.0,
+      "collisionDimensions": [
+        1.1,
+        1.35,
+        2.4
+      ]
+    },
+    {
+      "rackId": "CHECKOUT_02",
+      "asset": "/models/fixtures/checkout-counter.glb",
+      "departmentId": "CHECKOUT",
+      "position": [
+        -14.0,
+        0.0,
+        21.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "blenderPosition": [
+        -14.0,
+        -21.0,
+        0.0
+      ],
+      "blenderRotationZ": 0.0,
+      "collisionDimensions": [
+        1.1,
+        1.35,
+        2.4
+      ]
+    },
+    {
+      "rackId": "CHECKOUT_03",
+      "asset": "/models/fixtures/checkout-counter.glb",
+      "departmentId": "CHECKOUT",
+      "position": [
+        -11.0,
+        0.0,
+        21.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "blenderPosition": [
+        -11.0,
+        -21.0,
+        0.0
+      ],
+      "blenderRotationZ": 0.0,
+      "collisionDimensions": [
+        1.1,
+        1.35,
+        2.4
+      ]
+    },
+    {
+      "rackId": "CHECKOUT_04",
+      "asset": "/models/fixtures/checkout-counter.glb",
+      "departmentId": "CHECKOUT",
+      "position": [
+        -8.0,
+        0.0,
+        21.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "blenderPosition": [
+        -8.0,
+        -21.0,
+        0.0
+      ],
+      "blenderRotationZ": 0.0,
+      "collisionDimensions": [
+        1.1,
+        1.35,
+        2.4
+      ]
+    }
+  ]
+}
