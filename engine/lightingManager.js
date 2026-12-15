@@ -58,6 +58,43 @@ export function detectDefaultQuality() {
   return "balanced";
 }
 
+let _extAsphaltTex = null;
+let _extConcreteTex = null;
+function getExtNoiseTex(kind) {
+  if (typeof document === "undefined" || !document.createElement) return null;
+  if (kind === "asphalt" && _extAsphaltTex) return _extAsphaltTex;
+  if (kind === "concrete" && _extConcreteTex) return _extConcreteTex;
+  const c = document.createElement("canvas");
+  c.width = c.height = 128;
+  const ctx = c.getContext("2d");
+  if (!ctx) return null;
+  const img = ctx.createImageData(128, 128);
+  let seed = kind === "asphalt" ? 1337 : 7331;
+  const rnd = () => ((seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296);
+  const base = kind === "asphalt" ? 48 : 158;
+  const spread = kind === "asphalt" ? 18 : 20;
+  for (let y = 0; y < 128; y++) {
+    for (let x = 0; x < 128; x++) {
+      const idx = (y * 128 + x) * 4;
+      const seam = kind === "concrete" && (x % 64 < 2 || y % 64 < 2) ? -14 : 0;
+      const v = Math.max(0, Math.min(255, base + (rnd() - 0.5) * spread + seam));
+      img.data[idx] = v;
+      img.data[idx + 1] = v + (kind === "concrete" ? 1 : 0);
+      img.data[idx + 2] = v + (kind === "asphalt" ? 4 : -2);
+      img.data[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = new T.CanvasTexture(c);
+  tex.colorSpace = T.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = T.RepeatWrapping;
+  tex.repeat.set(kind === "asphalt" ? 10 : 8, kind === "asphalt" ? 6 : 4);
+  tex.needsUpdate = true;
+  if (kind === "asphalt") _extAsphaltTex = tex;
+  else _extConcreteTex = tex;
+  return tex;
+}
+
 /**
  * Refines PBR material properties on imported Blender GLBs for realistic
  * commercial supermarket appearance (glass, polished floor, metal, plastic, wood).
@@ -89,6 +126,26 @@ export function tuneSupermarketMaterials(root, bakedMaps = null) {
       } else if(name.startsWith("Mat_LED_") || name === "Mat_LinearLED"){
         mat.emissive?.set?.("#f6f8fc");
         mat.emissiveIntensity=name.includes("Warm")?1.8:1.85;
+      } else if(name === "Ext_Asphalt" || name === "Ext_FootpathConcrete" || name === "Ext_EntrancePlaza" || name === "Ext_CurbStone"){
+        const isAsphalt = name === "Ext_Asphalt";
+        const tex = getExtNoiseTex(isAsphalt ? "asphalt" : "concrete");
+        if (tex && !mat.map) {
+          if (obj.geometry?.attributes?.position && !obj.geometry.attributes.uv) {
+            const pos = obj.geometry.attributes.position;
+            const uv = new Float32Array(pos.count * 2);
+            for (let i = 0; i < pos.count; i++) {
+              uv[i * 2] = pos.getX(i) / 3.0;
+              uv[i * 2 + 1] = pos.getZ(i) / 3.0;
+            }
+            obj.geometry.setAttribute("uv", new T.BufferAttribute(uv, 2));
+          }
+          mat.map = tex;
+          mat.color.set(name === "Ext_EntrancePlaza" ? "#e8e2d6" : name === "Ext_CurbStone" ? "#b8bcc2" : "#ffffff");
+        }
+        mat.roughness = isAsphalt ? 0.90 : 0.84;
+        mat.metalness = 0.02;
+        mat.envMapIntensity = 0.22;
+        mat.needsUpdate = true;
       } else if(name.includes("Wall") || name.includes("Ceiling") || name.includes("Plaster")){
         mat.roughness = Math.max(mat.roughness ?? 0.75, 0.72);
         mat.envMapIntensity = 0.28;
