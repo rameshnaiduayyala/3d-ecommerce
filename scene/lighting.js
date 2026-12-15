@@ -101,21 +101,33 @@ export async function setupCinematicLighting({ renderer, scene, assets, quality 
   const hemi = new T.HemisphereLight(0xfff9ee, 0x9aa694, 1.15);
   scene.add(hemi);
 
-  const sun = new T.DirectionalLight(0xfff0d6, 2.35);
-  sun.position.set(-7, 16, 12);
+  const sun = new T.DirectionalLight(0xfff0d6, 2.0);
+  sun.position.set(15, 22, 35);
   sun.castShadow = true;
   Object.assign(sun.shadow.camera, {
-    left: -18,
-    right: 18,
-    top: 22,
-    bottom: -22,
+    left: -26,
+    right: 26,
+    top: 32,
+    bottom: -32,
     near: 0.5,
-    far: 55,
+    far: 85,
   });
   sun.shadow.normalBias = 0.025;
   sun.shadow.bias = -0.0002;
   sun.shadow.radius = 2.5;
   scene.add(sun);
+
+  // Browser-optimized zone accent lights from /models/lighting-strategy.json
+  const strat = await assets?.loadJSON?.("/models/lighting-strategy.json");
+  if (strat?.dynamicLights) {
+    for (const dl of strat.dynamicLights) {
+      if (dl.type === "PointLight") {
+        const pt = new T.PointLight(dl.color, dl.intensity, dl.distance, dl.decay);
+        pt.position.set(...dl.position);
+        scene.add(pt);
+      }
+    }
+  }
 
   // Cool sky fill from storefront glazing
   const fill = new T.DirectionalLight(0xdbeeff, 0.75);

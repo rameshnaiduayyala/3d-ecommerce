@@ -2,7 +2,7 @@ import * as T from "three";
 import { planStore } from "./scene/layout.js";
 import { v, pi, group, stock, batch } from "./scene/models.js";
 import { createNavigation } from "./scene/navigation.js";
-import { buildStore } from "./scene/building.js";
+import { loadBlenderStore } from "./scene/blenderStore.js";
 import { createShopper, createTrolley } from "./scene/shopper.js";
 import { firstPersonControls } from "./scene/firstPerson.js";
 import { createAssetManager } from "./scene/assets.js";
@@ -74,17 +74,24 @@ export function createMarket(host, ui, catalog) {
   const blocks = [],
     targets = Object.create(null),
     hits = [],
-    physical = [];
+    physical = [],
+    checkouts = [],
+    inventory = Object.create(null);
   const solid = (x, z, w, d) => blocks.push({ x, z, w, d });
-  const { ex, ez, updateDoors, checkouts } = buildStore({
-    set,
-    scene,
-    solid,
-    targets,
-    hits,
-    layout,
-  });
-  batch(set);
+
+  let ex = 0,
+    ez = 24.87,
+    updateDoors = () => false;
+
+  const storeBounds = {
+    minX: -19.5,
+    maxX: 19.5,
+    minZ: -24.5,
+    maxZ: 34.5,
+    doorZMin: 24.5,
+    doorZMax: 25.2,
+    doorHalfWidth: 1.45,
+  };
 
   // Subtle outline box around currently targeted product
   const outlineBox = new T.LineSegments(
@@ -97,12 +104,6 @@ export function createMarket(host, ui, catalog) {
   );
   outlineBox.visible = false;
   scene.add(outlineBox);
-
-  const inventory = Object.create(null);
-  set.traverse((item) => {
-    if (item.userData.instances)
-      (inventory[item.userData.stockId] ??= []).push(item);
-  });
 
   function takeStock(id) {
     const available = inventory[id],
@@ -128,12 +129,53 @@ export function createMarket(host, ui, catalog) {
   shadow.receiveShadow = true;
   scene.add(shadow);
 
-  // Start outside the automatic sliding glass entrance doors on the apron
-  const rig = group(scene, ex, 0, 5.4);
+  // Start outside the automatic sliding glass entrance doors on the exterior plaza
+  const rig = group(scene, ex, 0, 31.5);
   rig.rotation.y = pi;
   const shopper = createShopper(rig);
   const { arms } = shopper;
   const { cart, wheels } = createTrolley(rig);
+
+  loadBlenderStore({
+    scene,
+    set,
+    assets,
+    catalog,
+    solid,
+    targets,
+    hits,
+    inventory,
+    checkouts,
+    rig,
+    onShellReady: (shellInfo) => {
+      ex = shellInfo.ex;
+      ez = shellInfo.ez;
+      updateDoors = shellInfo.updateDoors;
+    },
+    onTrolleyLoaded: (trolleyGltf, trolleyWheels) => {
+      for (const ch of [...cart.children]) ch.visible = false;
+      cart.add(trolleyGltf);
+      wheels.splice(0, wheels.length, ...trolleyWheels);
+    },
+  }).then((res) => {
+    if (res?.deptCenters) {
+      const revMap = {
+        PRODUCE: "produce",
+        GROCERIES: "grocery",
+        BAKERY: "bakery",
+        DAIRY: "dairy",
+        FROZEN: "frozen",
+        BEVERAGES: "beverages",
+        SNACKS: "snacks",
+        PERSONAL_CARE: "personal-care",
+        HOUSEHOLD: "household",
+      };
+      for (const [mId, vec] of res.deptCenters.entries()) {
+        const cId = revMap[mId];
+        if (cId) destinations.set(cId, vec);
+      }
+    }
+  });
 
   let path = [],
     job = null,
@@ -167,6 +209,7 @@ export function createMarket(host, ui, catalog) {
     layout,
     ex,
     blocks,
+    bounds: storeBounds,
   });
 
   function route(goal) {
@@ -201,22 +244,19 @@ export function createMarket(host, ui, catalog) {
       destinations.set(bay.department.id, v(bay.x, 0, bay.z + 1.6));
 
   function locationName() {
-    if (rig.position.z > 5.8) return "Parking lot";
-    if (rig.position.z > 4.25) return "Store entrance";
-    if (rig.position.z > 1.2 && rig.position.x < -1.0) return "Checkout lanes";
-    let distance = 1.75,
-      location = "Market floor";
-    for (const bay of layout.bays) {
-      const d = Math.hypot(
-        Math.max(0, Math.abs(rig.position.x - bay.x) - bay.width / 2),
-        rig.position.z - bay.z - 1.47,
-      );
-      if (d < distance) {
-        distance = d;
-        location = bay.department.name + " aisle";
-      }
-    }
-    return location;
+    if (rig.position.z > 25.5) return "Store entrance plaza";
+    if (rig.position.z > 22.0 && Math.abs(rig.position.x) < 4.5) return "Store entrance";
+    if (rig.position.z > 18.0 && rig.position.x < -7.0) return "Checkout lanes";
+    if (rig.position.z < -19.5 && rig.position.x > 0.0) return "Dairy aisle";
+    if (rig.position.z < -19.5 && rig.position.x <= 0.0) return "Frozen Foods aisle";
+    if (rig.position.x > 7.0 && rig.position.z > 11.0) return "Produce aisle";
+    if (rig.position.x > 7.0 && rig.position.z > -2.5) return "Bakery aisle";
+    if (rig.position.x > 7.0) return "Beverages aisle";
+    if (rig.position.x < -7.0 && rig.position.z > 0.5) return "Personal Care aisle";
+    if (rig.position.x < -7.0) return "Household aisle";
+    if (rig.position.x > 2.0 && rig.position.z > -1.0 && rig.position.z < 12.5) return "Snacks aisle";
+    if (rig.position.x < -2.0 && rig.position.z > -15.5 && rig.position.z < 12.5) return "Grocery aisle";
+    return "Market floor";
   }
 
   let current = "Store entrance";
@@ -279,8 +319,8 @@ export function createMarket(host, ui, catalog) {
     const lookDir = v(sinY * cosP, sinP, cosY * cosP);
     const tppDesired = tppPivot.clone().addScaledVector(lookDir, -3.0);
     tppDesired.y = Math.max(0.35, tppDesired.y + 0.45);
-    tppDesired.x = Math.max(-7.15, Math.min(7.15, tppDesired.x));
-    tppDesired.z = Math.max(layout.back + 0.15, tppDesired.z);
+    tppDesired.x = Math.max(-19.2, Math.min(19.2, tppDesired.x));
+    tppDesired.z = Math.max(-24.2, Math.min(34.2, tppDesired.z));
 
     let tppPos = tppDesired;
     const camVec = tppDesired.clone().sub(tppPivot);

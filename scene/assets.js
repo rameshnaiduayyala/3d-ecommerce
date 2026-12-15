@@ -18,42 +18,39 @@ export const ASSET_MANIFEST = {
     },
   },
   architecture: {
-    slidingDoorModule: {
-      url: "/assets/architecture/sliding_glass_doors.glb",
+    shell: {
+      url: "/models/architecture/market-lane-shell.glb",
       type: "glb",
       fallback: "procedural",
-      description: "Automatic dual-panel sliding glass entrance doors with aluminum frame",
-    },
-    gondolaRack: {
-      url: "/assets/fixtures/gondola_double.glb",
-      type: "glb",
-      fallback: "procedural",
-      description: "Double-sided steel supermarket gondola shelving unit",
-    },
-    chillerCabinet: {
-      url: "/assets/fixtures/chiller_glass_door.glb",
-      type: "glb",
-      fallback: "procedural",
-      description: "Refrigerated dairy & beverage glass-door cabinet",
-    },
-    freezerIsland: {
-      url: "/assets/fixtures/freezer_island.glb",
-      type: "glb",
-      fallback: "procedural",
-      description: "Frozen foods glass-top chest freezer island",
-    },
-    checkoutCounter: {
-      url: "/assets/fixtures/checkout_counter.glb",
-      type: "glb",
-      fallback: "procedural",
-      description: "POS checkout counter with conveyor belt and barcode scanner",
+      description: "40m x 50m Market Lane architectural shell, ceiling, signage, and entrance",
     },
     trolley: {
-      url: "/assets/props/shopping_trolley.glb",
+      url: "/models/interactive/shopping-trolley.glb",
       type: "glb",
       fallback: "procedural",
-      description: "Chrome & polymer supermarket shopping trolley",
+      description: "Chrome & polymer supermarket shopping trolley with rotating wheels",
     },
+    checkout: {
+      url: "/models/interactive/checkout-station.glb",
+      type: "glb",
+      fallback: "procedural",
+      description: "Interactive checkout counter with conveyor belt, scanner, and POS",
+    },
+  },
+  fixtures: {
+    gondolaDouble: { url: "/models/fixtures/gondola-double.glb", type: "glb" },
+    wallRack: { url: "/models/fixtures/wall-rack.glb", type: "glb" },
+    produceBinWood: { url: "/models/fixtures/produce-bin-wood.glb", type: "glb" },
+    produceStandAngled: { url: "/models/fixtures/produce-stand-angled.glb", type: "glb" },
+    bakeryShelfWood: { url: "/models/fixtures/bakery-shelf-wood.glb", type: "glb" },
+    bakeryCounterGlass: { url: "/models/fixtures/bakery-counter-glass.glb", type: "glb" },
+    dairyFridge: { url: "/models/fixtures/dairy-fridge.glb", type: "glb" },
+    beverageChiller: { url: "/models/fixtures/beverage-chiller.glb", type: "glb" },
+    chestFreezer: { url: "/models/fixtures/chest-freezer.glb", type: "glb" },
+    endcapPromo: { url: "/models/fixtures/endcap-promo.glb", type: "glb" },
+    palletDisplay: { url: "/models/fixtures/pallet-display.glb", type: "glb" },
+    pegboardRack: { url: "/models/fixtures/pegboard-rack.glb", type: "glb" },
+    checkoutCounter: { url: "/models/fixtures/checkout-counter.glb", type: "glb" },
   },
   characters: {
     shopperRig: {
@@ -76,14 +73,17 @@ export const ASSET_MANIFEST = {
     },
   },
   products: {
-    // Department-keyed optional GLB overrides; falls back to PBR packaging models.
-    box: { url: "/assets/products/packaged_box.glb", type: "glb", fallback: "procedural" },
-    can: { url: "/assets/products/tin_can.glb", type: "glb", fallback: "procedural" },
-    bottle: { url: "/assets/products/beverage_bottle.glb", type: "glb", fallback: "procedural" },
-    milk: { url: "/assets/products/milk_carton.glb", type: "glb", fallback: "procedural" },
-    bread: { url: "/assets/products/artisan_bread.glb", type: "glb", fallback: "procedural" },
-    tomato: { url: "/assets/products/vine_tomatoes.glb", type: "glb", fallback: "procedural" },
-    orange: { url: "/assets/products/navel_oranges.glb", type: "glb", fallback: "procedural" },
+    box: { url: "/models/products/product-box.glb", type: "glb", fallback: "procedural" },
+    can: { url: "/models/products/beverage-can.glb", type: "glb", fallback: "procedural" },
+    bottle: { url: "/models/products/plastic-bottle.glb", type: "glb", fallback: "procedural" },
+    "olive-oil": { url: "/models/products/glass-bottle.glb", type: "glb", fallback: "procedural" },
+    milk: { url: "/models/products/milk-carton.glb", type: "glb", fallback: "procedural" },
+    bread: { url: "/models/products/bread-loaf.glb", type: "glb", fallback: "procedural" },
+    roll: { url: "/models/products/bread-loaf.glb", type: "glb", fallback: "procedural" },
+    tomato: { url: "/models/products/vegetable-produce.glb", type: "glb", fallback: "procedural" },
+    orange: { url: "/models/products/fruit-produce.glb", type: "glb", fallback: "procedural" },
+    tub: { url: "/models/products/jar.glb", type: "glb", fallback: "procedural" },
+    bag: { url: "/models/products/snack-pouch.glb", type: "glb", fallback: "procedural" },
   },
 };
 
@@ -148,7 +148,64 @@ export function createAssetManager({ dracoPath = "/draco/" } = {}) {
     );
   }
 
-  function createLOD(highDetail, lowDetail, switchDistance = 8) {
+  const jsonCache = new Map();
+
+  async function loadJSON(url) {
+    if (jsonCache.has(url)) return jsonCache.get(url);
+    try {
+      const res = await fetch(url);
+      if (!res.ok) return null;
+      const data = await res.json();
+      jsonCache.set(url, data);
+      return data;
+    } catch {
+      return null;
+    }
+  }
+
+  const HIDDEN_PREFIXES = [
+    "COL_",
+    "Nav_",
+    "Slot_",
+    "Trolley_Basket_Slot_",
+    "Trolley_Handle_Anchor_",
+    "Trolley_Steer_",
+    "Character_",
+  ];
+  const HIDDEN_NAMES = new Set([
+    "Entrance_Trigger",
+    "Player_Spawn",
+    "Entrance_Navigation_Point",
+    "MarketLane_EnvelopeGuide",
+    "MarketLane_Origin_Datum",
+    "MarketLane_CeilingDatum_5m",
+  ]);
+
+  function isHelperMarker(name) {
+    if (!name) return false;
+    if (HIDDEN_NAMES.has(name)) return true;
+    return HIDDEN_PREFIXES.some((p) => name.startsWith(p));
+  }
+
+  async function cloneCachedGLB(url) {
+    const gltf = await tryLoadGLB(url);
+    if (!gltf) return null;
+    // Clone scene hierarchy while sharing BufferGeometry & Material instances
+    const clone = gltf.scene.clone(true);
+    clone.traverse((obj) => {
+      if (isHelperMarker(obj.name)) {
+        obj.visible = false;
+        obj.castShadow = false;
+        obj.receiveShadow = false;
+      } else if (obj.isMesh) {
+        obj.castShadow = true;
+        obj.receiveShadow = true;
+      }
+    });
+    return clone;
+  }
+
+  function createLOD(highDetail, lowDetail, switchDistance = 12) {
     const lod = new T.LOD();
     lod.addLevel(highDetail, 0);
     if (lowDetail) lod.addLevel(lowDetail, switchDistance);
@@ -158,11 +215,14 @@ export function createAssetManager({ dracoPath = "/draco/" } = {}) {
   function dispose() {
     draco.dispose();
     gltfCache.clear();
+    jsonCache.clear();
   }
 
   return {
     manifest: ASSET_MANIFEST,
     tryLoadGLB,
+    cloneCachedGLB,
+    loadJSON,
     tryLoadHDRI,
     preloadDepartment,
     createLOD,
