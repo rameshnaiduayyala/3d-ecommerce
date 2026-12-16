@@ -8,7 +8,7 @@ export const SHELF_TEXTURE_CONFIG = {
   cellSize: 256,
   maxPageSize: 2048,
   pad: 2,
-  maxConcurrency: 6,
+  maxConcurrency: 12,
 };
 
 const imagePromiseCache = new Map();
@@ -146,13 +146,8 @@ export function loadHtmlImage(url, loaderFn = null) {
     const img = new Image();
     img.crossOrigin = "anonymous";
     const timer = setTimeout(() => resolve(null), 8000);
-    img.onload = async () => {
+    img.onload = () => {
       clearTimeout(timer);
-      try {
-        if (typeof img.decode === "function") await img.decode();
-      } catch {
-        // Ignore decode errors on already-loaded image
-      }
       resolve(img);
     };
     img.onerror = () => {
@@ -193,6 +188,20 @@ export function toPackagingSideColor(hex) {
 }
 
 const backFaceTextureCache = new Map();
+const imageAnalysisCache = new Map();
+let _trimScratchCanvas = null;
+let _trimScratchCtx = null;
+
+function getTrimScratchContext(w, h) {
+  if (typeof document === "undefined" || !document.createElement) return null;
+  if (!_trimScratchCanvas) {
+    _trimScratchCanvas = document.createElement("canvas");
+    _trimScratchCtx = _trimScratchCanvas.getContext?.("2d", { willReadFrequently: true }) || null;
+  }
+  if (_trimScratchCanvas.width !== w) _trimScratchCanvas.width = w;
+  if (_trimScratchCanvas.height !== h) _trimScratchCanvas.height = h;
+  return _trimScratchCtx;
+}
 
 /**
  * Detects and trims outer whitespace safely and extracts a dominant packaging color
@@ -204,6 +213,10 @@ export function analyzeAndTrimImage(img, fallbackColor = "#ddd6c8") {
   if (!nw || !nh) {
     return { sx: 0, sy: 0, sw: nw, sh: nh, aspect: 1, dominantHex: fallbackColor };
   }
+  const cacheKey = img?.src ? `${img.src}|${nw}x${nh}` : null;
+  if (cacheKey && imageAnalysisCache.has(cacheKey)) {
+    return imageAnalysisCache.get(cacheKey);
+  }
 
   let sx = 0;
   let sy = 0;
@@ -213,15 +226,13 @@ export function analyzeAndTrimImage(img, fallbackColor = "#ddd6c8") {
 
   if (typeof document !== "undefined" && document.createElement) {
     try {
-      const sampleMax = 96;
+      const sampleMax = 48;
       const scale = Math.min(1, sampleMax / Math.max(nw, nh));
       const w = Math.max(8, Math.round(nw * scale));
       const h = Math.max(8, Math.round(nh * scale));
-      const c = document.createElement("canvas");
-      c.width = w;
-      c.height = h;
-      const ctx = c.getContext?.("2d", { willReadFrequently: true });
+      const ctx = getTrimScratchContext(w, h);
       if (ctx) {
+        ctx.clearRect(0, 0, w, h);
         ctx.drawImage(img, 0, 0, w, h);
         const data = ctx.getImageData(0, 0, w, h).data;
         let minX = w, minY = h, maxX = -1, maxY = -1;
@@ -283,7 +294,7 @@ export function analyzeAndTrimImage(img, fallbackColor = "#ddd6c8") {
     }
   }
 
-  return {
+  const result = {
     sx,
     sy,
     sw,
@@ -291,6 +302,8 @@ export function analyzeAndTrimImage(img, fallbackColor = "#ddd6c8") {
     aspect: sw / Math.max(1, sh),
     dominantHex,
   };
+  if (cacheKey) imageAnalysisCache.set(cacheKey, result);
+  return result;
 }
 
 /**
