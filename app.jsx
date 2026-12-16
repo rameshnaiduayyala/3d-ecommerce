@@ -1,8 +1,25 @@
-import React, { useEffect, useState } from "react";
+import React, { Suspense, lazy, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { setDefaultCurrency } from "./utils/currency.js";
 import { createCatalogStore } from "./stores/catalogStore.js";
-import { StoreExperience } from "./features/store/StoreExperience.jsx";
+
+const loadStoreExperienceModule = () => import("./features/store/StoreExperience.jsx");
+const StoreExperience = lazy(() =>
+  loadStoreExperienceModule().then((m) => ({ default: m.StoreExperience })),
+);
+
+async function mapWithConcurrency(items, limit, worker) {
+  const results = new Array(items.length);
+  let cursor = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (cursor < items.length) {
+      const idx = cursor++;
+      results[idx] = await worker(items[idx], idx);
+    }
+  });
+  await Promise.all(workers);
+  return results;
+}
 
 const sharedCatalogStore = createCatalogStore();
 
@@ -123,13 +140,13 @@ function App() {
 
         let finalCatalog = EMPTY_CATALOG;
         if (safeTree.length > 0 && !settings?.isMaintenanceMode) {
+          // Prefetch the 3D StoreExperience bundle in parallel while category products load
+          loadStoreExperienceModule().catch(() => {});
           const catIds = collectFetchableCategoryIds(safeTree);
-          await Promise.all(
-            catIds.map((categoryId) =>
-              sharedCatalogStore
-                .loadCategoryProducts({ categoryId, limit: 20, signal: controller.signal })
-                .catch(() => null),
-            ),
+          await mapWithConcurrency(catIds, 4, (categoryId) =>
+            sharedCatalogStore
+              .loadCategoryProducts({ categoryId, limit: 20, signal: controller.signal })
+              .catch(() => null),
           );
           if (controller.signal.aborted) return;
           const apiCatalog = buildApiCatalog(
@@ -172,11 +189,22 @@ function App() {
 
   if (catalog) {
     return (
-      <StoreExperience
-        catalog={catalog}
-        storeSettings={storeSettings}
-        categoryTree={categoryTree}
-      />
+      <Suspense
+        fallback={
+          <main className="catalogStatus">
+            <section>
+              <h1>{storeSettings?.storeName || "Loading Store"}</h1>
+              <p role="status">Preparing 3D store experience…</p>
+            </section>
+          </main>
+        }
+      >
+        <StoreExperience
+          catalog={catalog}
+          storeSettings={storeSettings}
+          categoryTree={categoryTree}
+        />
+      </Suspense>
     );
   }
 

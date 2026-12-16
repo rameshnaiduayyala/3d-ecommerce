@@ -95,14 +95,21 @@ export async function loadBlenderStore({
   }
 
   const isExpressStore = Boolean(layoutData.dimensions?.width && layoutData.dimensions.width <= 15);
-  const bakedMaps = await loadBakedMaps(
-    assets,
-    isExpressStore ? "/assets/lightmaps/lightmap-manifest-express.json" : "/assets/lightmaps/lightmap-manifest.json",
-  );
-
-  // 1. Load 40m x 50m Architectural Shell
   const shellUrl = layoutData.shellAssetUrl || assets.manifest.architecture.shell.url;
-  const shell = await assets.cloneCachedGLB(shellUrl);
+  const extUrl = "/models/architecture/market-lane-exterior.glb";
+
+  report(15, "Loading architectural shell, exterior & lightmaps...");
+
+  // Load lightmaps, interior shell, and exterior architecture concurrently
+  const [bakedMaps, shell, extGltf] = await Promise.all([
+    loadBakedMaps(
+      assets,
+      isExpressStore ? "/assets/lightmaps/lightmap-manifest-express.json" : "/assets/lightmaps/lightmap-manifest.json",
+    ),
+    assets.cloneCachedGLB(shellUrl),
+    assets.tryLoadGLB(extUrl),
+  ]);
+
   if (!shell) {
     const detail = assets.getLoadError?.(shellUrl);
     const msg = `Failed to load architectural shell GLB: ${shellUrl}${detail ? ` — ${detail}` : ""}`;
@@ -117,9 +124,6 @@ export async function loadBlenderStore({
   set.add(shell);
   shell.updateMatrixWorld(true);
 
-  // Load modular exterior surroundings (road, parking, footpath, bollards, trolley bay)
-  const extUrl = "/models/architecture/market-lane-exterior.glb";
-  const extGltf = await assets.tryLoadGLB(extUrl);
   if (extGltf?.scene) {
     const ext = extGltf.scene.clone(true);
     ext.name = "MarketLane_Exterior";

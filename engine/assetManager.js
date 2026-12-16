@@ -186,16 +186,41 @@ export function createAssetManager({
     return promise;
   }
 
+  const hdriCache = new Map();
+  const inflightHdri = new Map();
+
   async function tryLoadHDRI(url) {
-    try {
-      const res = await fetch(url, { method: "HEAD" });
-      if (!res.ok || res.headers.get("content-type")?.includes("text/html")) return null;
-      const tex = await rgbeLoader.loadAsync(url);
-      tex.mapping = T.EquirectangularReflectionMapping;
-      return tex;
-    } catch {
-      return null;
-    }
+    if (!url) return null;
+    if (hdriCache.has(url)) return hdriCache.get(url);
+    if (inflightHdri.has(url)) return inflightHdri.get(url);
+    const p = (async () => {
+      try {
+        if (!fetchFn) return null;
+        const res = await fetchFn(url);
+        if (!res.ok || res.headers?.get?.("content-type")?.includes("text/html")) return null;
+        const buf = await res.arrayBuffer();
+        const parsed = rgbeLoader.parse(buf);
+        const tex = new T.DataTexture(
+          parsed.data,
+          parsed.width,
+          parsed.height,
+          T.RGBAFormat,
+          parsed.type,
+        );
+        tex.mapping = T.EquirectangularReflectionMapping;
+        tex.magFilter = T.LinearFilter;
+        tex.minFilter = T.LinearFilter;
+        tex.needsUpdate = true;
+        hdriCache.set(url, tex);
+        return tex;
+      } catch {
+        return null;
+      } finally {
+        inflightHdri.delete(url);
+      }
+    })();
+    inflightHdri.set(url, p);
+    return p;
   }
 
   const jsonCache = new Map();
@@ -273,6 +298,9 @@ export function createAssetManager({
     draco?.dispose();
     for (const tex of texCache.values()) tex.dispose();
     texCache.clear();
+    for (const hdr of hdriCache.values()) hdr?.dispose?.();
+    hdriCache.clear();
+    inflightHdri.clear();
     for (const gltf of gltfCache.values()) {
       if (gltf?.scene) disposeObject3D(gltf.scene);
     }
