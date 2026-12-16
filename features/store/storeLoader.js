@@ -68,6 +68,7 @@ export async function loadBlenderStore({
   checkouts,
   rig,
   doorController = null,
+  initProfiler = null,
   departmentsFilter = null,
   productDensity = DEFAULT_PRODUCT_DENSITY,
   layoutUrl = "/models/layout-express.json",
@@ -83,6 +84,7 @@ export async function loadBlenderStore({
   };
 
   report(5, "Loading layout manifest & architectural shell...");
+  initProfiler?.start("shellAndExteriorMs");
 
   const [layoutData] = await Promise.all([
     assets.loadJSON(layoutUrl),
@@ -95,14 +97,21 @@ export async function loadBlenderStore({
   }
 
   const isExpressStore = Boolean(layoutData.dimensions?.width && layoutData.dimensions.width <= 15);
-  const bakedMaps = await loadBakedMaps(
-    assets,
-    isExpressStore ? "/assets/lightmaps/lightmap-manifest-express.json" : "/assets/lightmaps/lightmap-manifest.json",
-  );
-
-  // 1. Load 40m x 50m Architectural Shell
   const shellUrl = layoutData.shellAssetUrl || assets.manifest.architecture.shell.url;
-  const shell = await assets.cloneCachedGLB(shellUrl);
+  const extUrl = "/models/architecture/market-lane-exterior.glb";
+
+  report(15, "Loading architectural shell, exterior & lightmaps...");
+
+  // Load lightmaps, interior shell, and exterior architecture concurrently
+  const [bakedMaps, shell, extGltf] = await Promise.all([
+    loadBakedMaps(
+      assets,
+      isExpressStore ? "/assets/lightmaps/lightmap-manifest-express.json" : "/assets/lightmaps/lightmap-manifest.json",
+    ),
+    assets.cloneCachedGLB(shellUrl),
+    assets.tryLoadGLB(extUrl),
+  ]);
+
   if (!shell) {
     const detail = assets.getLoadError?.(shellUrl);
     const msg = `Failed to load architectural shell GLB: ${shellUrl}${detail ? ` — ${detail}` : ""}`;
@@ -117,9 +126,6 @@ export async function loadBlenderStore({
   set.add(shell);
   shell.updateMatrixWorld(true);
 
-  // Load modular exterior surroundings (road, parking, footpath, bollards, trolley bay)
-  const extUrl = "/models/architecture/market-lane-exterior.glb";
-  const extGltf = await assets.tryLoadGLB(extUrl);
   if (extGltf?.scene) {
     const ext = extGltf.scene.clone(true);
     ext.name = "MarketLane_Exterior";
@@ -351,18 +357,25 @@ export async function loadBlenderStore({
     visit(root);
   }
 
+  // Preload all unique fixture GLBs across batches concurrently before cloning/instancing
+  const allFixtureUrls = [...new Set(targetObjects.map((f) => f.assetUrl))];
+  initProfiler?.start("fixturesLoadMs");
+  report(35, "Loading department fixture GLBs...");
+  await Promise.all(
+    allFixtureUrls.map(async (url) => {
+      const loaded = await assets.tryLoadGLB(url);
+      if (!loaded) {
+        const detail = assets.getLoadError?.(url);
+        warnings.push(`Missing or invalid fixture GLB: ${url}${detail ? ` (${detail})` : ""}`);
+      }
+    }),
+  );
+  initProfiler?.end("fixturesLoadMs");
+
+  initProfiler?.start("fixturesCloneAndInstanceMs");
   for (const batch of orderedBatches) {
+    initProfiler?.end("shellAndExteriorMs");
     report(batch.pct, batch.label);
-    const uniqueAssets = [...new Set(batch.items.map((f) => f.assetUrl))];
-    await Promise.all(
-      uniqueAssets.map(async (url) => {
-        const loaded = await assets.tryLoadGLB(url);
-        if (!loaded) {
-          const detail = assets.getLoadError?.(url);
-          warnings.push(`Missing or invalid fixture GLB: ${url}${detail ? ` (${detail})` : ""}`);
-        }
-      }),
-    );
 
     for (const item of batch.items) {
       const fixtureUrl = item.assetUrl;
@@ -933,8 +946,12 @@ export async function loadBlenderStore({
   });
 
   if (activeDepts.length) {
+    initProfiler?.end("fixturesCloneAndInstanceMs");
     const allCatalogProducts = activeDepts.flatMap((d) => d.products);
+    initProfiler?.start("productAtlasMs");
     const atlas = await buildProductTextureAtlas(allCatalogProducts);
+    initProfiler?.end("productAtlasMs");
+    initProfiler?.start("productPlacementMs");
     const sharedBoxGeo = createSharedProductBoxGeometry();
     const sharedBoxMats = atlas.pageTextures.map((tex) => createInstancedProductBoxMaterial(tex));
 
@@ -1551,6 +1568,7 @@ export async function loadBlenderStore({
     }
 
     populateProductsForDensity(currentProductDensity);
+    initProfiler?.end("productPlacementMs");
     setProductDensity = (nextDensity) => {
       const normalized = normalizeProductDensity(nextDensity);
       if (normalized !== currentProductDensity) {
@@ -1578,6 +1596,7 @@ export async function loadBlenderStore({
   });
 
   // 4. Load Interactive Shopping Trolley & Populate Trolley_Station with Parked Trolleys
+  initProfiler?.start("trolleyAndDetailsMs");
   report(94, "Loading interactive shopping trolley...");
   const trolleyUrl = layoutData.interactiveAssets?.trolley || assets.manifest.architecture.trolley.url;
   const trolleyGltf = await assets.cloneCachedGLB(trolleyUrl);
@@ -1647,6 +1666,7 @@ export async function loadBlenderStore({
   }
 
   report(100, "Store ready");
+  initProfiler?.end("trolleyAndDetailsMs");
   return {
     updateDoors,
     updateSpatialChunks,

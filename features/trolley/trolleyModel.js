@@ -1,9 +1,16 @@
 import * as T from "three";
+import {
+  createValidatedCylinderGeometry,
+  createValidatedSphereGeometry,
+  validateObject3DGeometries,
+} from "../../engine/geometryValidation.js";
 
 const pi = Math.PI;
+const UP_AXIS = new T.Vector3(0, 1, 0);
 const v = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
-const group = (parent, x = 0, y = 0, z = 0) => {
+const group = (parent, x = 0, y = 0, z = 0, name = "") => {
   const g = new T.Group();
+  if (name) g.name = name;
   g.position.set(x, y, z);
   if (parent) parent.add(g);
   return g;
@@ -24,14 +31,39 @@ function _place(parent, geo, color, x = 0, y = 0, z = 0, rough = 0.6, metal = 0.
   if (parent) parent.add(m);
   return m;
 }
-const box = (p, w, h, d, c, x = 0, y = 0, z = 0, r = 0.6, m = 0.05) =>
-  _place(p, new T.BoxGeometry(w, h, d), c, x, y, z, r, m);
-const ball = (p, rad, c, x = 0, y = 0, z = 0, r = 0.6, m = 0.05) =>
-  _place(p, new T.SphereGeometry(rad, 16, 12), c, x, y, z, r, m);
-const tube = (p, rt, rb, h, c, x = 0, y = 0, z = 0, r = 0.6, m = 0.05) =>
-  _place(p, new T.CylinderGeometry(rt, rb, h, 16), c, x, y, z, r, m);
-const rod = (p, rad, h, c, x = 0, y = 0, z = 0, r = 0.4, m = 0.6) =>
-  tube(p, rad, rad, h, c, x, y, z, r, m);
+
+const unitSphereGeo = createValidatedSphereGeometry(0.5, 16, 12, "trolleyModel:unitSphere");
+const unitCylinderGeo = createValidatedCylinderGeometry(0.5, 0.5, 1, 16, 1, false, 0, Math.PI * 2, "trolleyModel:unitCylinder");
+
+function box(p, c, x = 0, y = 0, z = 0, w = 0.1, h = 0.1, d = 0.1, m = 0.05) {
+  return _place(p, new T.BoxGeometry(w, h, d), c, x, y, z, 0.6, m);
+}
+
+function ball(p, c, x = 0, y = 0, z = 0, sx = 0.1, sy = 0.1, sz = 0.1, m = 0.05) {
+  const mesh = _place(p, unitSphereGeo, c, x, y, z, 0.6, m);
+  mesh.scale.set(sx, sy, sz);
+  return mesh;
+}
+
+function tube(p, c, x = 0, y = 0, z = 0, sx = 0.1, sy = 0.1, sz = 0.1, rx = 0, ry = 0, rz = 0, r = 0.5, m = 0.25) {
+  const mesh = _place(p, unitCylinderGeo, c, x, y, z, r, m);
+  mesh.scale.set(sx, sy, sz);
+  mesh.rotation.set(rx, ry, rz);
+  return mesh;
+}
+
+function rod(p, c, a, b, thickness = 0.02, r = 0.4, m = 0.6) {
+  const dir = new T.Vector3().subVectors(b, a);
+  const len = dir.length();
+  if (!Number.isFinite(len) || len <= 1e-5 || !Number.isFinite(thickness) || thickness <= 0) {
+    throw new RangeError(`[trolleyModel:rod] Invalid rod endpoints/thickness: len=${len}, thickness=${thickness}`);
+  }
+  const mid = new T.Vector3().addVectors(a, b).multiplyScalar(0.5);
+  const mesh = _place(p, unitCylinderGeo, c, mid.x, mid.y, mid.z, r, m);
+  mesh.scale.set(thickness, len, thickness);
+  mesh.quaternion.setFromUnitVectors(UP_AXIS, dir.normalize());
+  return mesh;
+}
 
 /**
  * Analytic 2-bone IK solver in the sagittal (Y-Z) plane for natural arm
@@ -189,6 +221,9 @@ export function createShopper(rig) {
     });
   }
 
+  validateObject3DGeometries(person, "createShopper:person");
+  validateObject3DGeometries(fpHands, "createShopper:fpHands");
+
   return {
     hips,
     legs,
@@ -233,5 +268,6 @@ export function createTrolley(rig) {
     }
   }
   rod(cart, green, v(-0.35, 1.15, -0.42), v(0.35, 1.15, -0.42), 0.043);
+  validateObject3DGeometries(cart, "createTrolley:cart");
   return { cart, wheels };
 }

@@ -528,27 +528,43 @@ export async function setupCinematicLighting({ renderer, scene, assets, quality 
   // Render shadow map once per frame (prevents GTAOPass's override render from duplicating shadow passes)
   renderer.shadowMap.autoUpdate = false;
 
-  let envTarget = null;
+  let disposed = false;
+  let envTarget = buildProceduralEnvMap(renderer);
   let outdoorEnvTarget = null;
-  const pmrem = new T.PMREMGenerator(renderer);
-  if (assets?.manifest?.environment?.storeHdri?.url) {
-    const hdr = await assets.tryLoadHDRI(assets.manifest.environment.storeHdri.url);
-    if (hdr) {
-      envTarget = pmrem.fromEquirectangular(hdr);
-      hdr.dispose();
-    }
+  scene.environment = envTarget.texture;
+  scene.environmentIntensity = 0.54;
+
+  // Upgrade to 1K HDRIs asynchronously in parallel without blocking initial store render
+  const storeHdriUrl = assets?.manifest?.environment?.storeHdri?.url;
+  const outdoorHdriUrl = assets?.manifest?.environment?.outdoorHdri?.url;
+  if (storeHdriUrl || outdoorHdriUrl) {
+    Promise.all([
+      storeHdriUrl ? assets.tryLoadHDRI(storeHdriUrl) : Promise.resolve(null),
+      outdoorHdriUrl ? assets.tryLoadHDRI(outdoorHdriUrl) : Promise.resolve(null),
+    ])
+      .then(([hdr, outHdr]) => {
+        if (disposed || (!hdr && !outHdr)) return;
+        const pmrem = new T.PMREMGenerator(renderer);
+        if (hdr) {
+          const nextEnv = pmrem.fromEquirectangular(hdr);
+          hdr.dispose();
+          const prevEnv = envTarget;
+          envTarget = nextEnv;
+          if (scene.environment === prevEnv.texture) {
+            scene.environment = envTarget.texture;
+          }
+          prevEnv.dispose();
+        }
+        if (outHdr) {
+          const nextOut = pmrem.fromEquirectangular(outHdr);
+          outHdr.dispose();
+          outdoorEnvTarget?.dispose();
+          outdoorEnvTarget = nextOut;
+        }
+        pmrem.dispose();
+      })
+      .catch(() => {});
   }
-  if (assets?.manifest?.environment?.outdoorHdri?.url) {
-    const outHdr = await assets.tryLoadHDRI(assets.manifest.environment.outdoorHdri.url);
-    if (outHdr) {
-      outdoorEnvTarget = pmrem.fromEquirectangular(outHdr);
-      outHdr.dispose();
-    }
-  }
-  pmrem.dispose();
-  if (!envTarget) envTarget=buildProceduralEnvMap(renderer);
-  scene.environment=envTarget.texture;
-  scene.environmentIntensity=0.54;
 
   const hemi = new T.HemisphereLight(0xf3f6fa, 0x919498, 0.54);
   scene.add(hemi);
@@ -981,6 +997,6 @@ export async function setupCinematicLighting({ renderer, scene, assets, quality 
         pendingGpuQuery = startedGpuQuery;
       }
     },
-    dispose(){composer?.dispose();envTarget.dispose();outdoorEnvTarget?.dispose();bakedMaps?.floorAO?.dispose();bakedMaps?.floorLightmap?.dispose();bakedMaps?.archAO?.dispose();bakedMaps?.archLightmap?.dispose();},
+    dispose(){disposed=true;composer?.dispose();envTarget?.dispose();outdoorEnvTarget?.dispose();bakedMaps?.floorAO?.dispose();bakedMaps?.floorLightmap?.dispose();bakedMaps?.archAO?.dispose();bakedMaps?.archLightmap?.dispose();},
   };
 }

@@ -1,8 +1,26 @@
-import React, { useEffect, useState } from "react";
+import React, { Suspense, lazy, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { setDefaultCurrency } from "./utils/currency.js";
 import { createCatalogStore } from "./stores/catalogStore.js";
-import { StoreExperience } from "./features/store/StoreExperience.jsx";
+import { recordGlobalInitStage } from "./engine/initProfiler.js";
+
+const loadStoreExperienceModule = () => import("./features/store/StoreExperience.jsx");
+const StoreExperience = lazy(() =>
+  loadStoreExperienceModule().then((m) => ({ default: m.StoreExperience })),
+);
+
+async function mapWithConcurrency(items, limit, worker) {
+  const results = new Array(items.length);
+  let cursor = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (cursor < items.length) {
+      const idx = cursor++;
+      results[idx] = await worker(items[idx], idx);
+    }
+  });
+  await Promise.all(workers);
+  return results;
+}
 
 const sharedCatalogStore = createCatalogStore();
 
@@ -107,11 +125,13 @@ function App() {
   useEffect(() => {
     const controller = new AbortController();
     setError("");
+    const tApiMeta0 = performance.now();
     Promise.all([
       sharedCatalogStore.loadStore({ signal: controller.signal }).catch(() => null),
       sharedCatalogStore.loadCategories({ signal: controller.signal }).catch(() => []),
     ])
       .then(async ([settings, tree]) => {
+        recordGlobalInitStage("apiSettingsAndCategoriesMs", performance.now() - tApiMeta0);
         if (controller.signal.aborted) return;
         if (settings?.defaultCurrency) setDefaultCurrency(settings.defaultCurrency);
         if (settings?.storeName && typeof document !== "undefined") {
@@ -123,14 +143,16 @@ function App() {
 
         let finalCatalog = EMPTY_CATALOG;
         if (safeTree.length > 0 && !settings?.isMaintenanceMode) {
+          // Prefetch the 3D StoreExperience bundle in parallel while category products load
+          loadStoreExperienceModule().catch(() => {});
           const catIds = collectFetchableCategoryIds(safeTree);
-          await Promise.all(
-            catIds.map((categoryId) =>
-              sharedCatalogStore
-                .loadCategoryProducts({ categoryId, limit: 20, signal: controller.signal })
-                .catch(() => null),
-            ),
+          const tApiProd0 = performance.now();
+          await mapWithConcurrency(catIds, 4, (categoryId) =>
+            sharedCatalogStore
+              .loadCategoryProducts({ categoryId, limit: 20, signal: controller.signal })
+              .catch(() => null),
           );
+          recordGlobalInitStage("apiCategoryProductsMs", performance.now() - tApiProd0);
           if (controller.signal.aborted) return;
           const apiCatalog = buildApiCatalog(
             safeTree,
@@ -172,11 +194,22 @@ function App() {
 
   if (catalog) {
     return (
-      <StoreExperience
-        catalog={catalog}
-        storeSettings={storeSettings}
-        categoryTree={categoryTree}
-      />
+      <Suspense
+        fallback={
+          <main className="catalogStatus">
+            <section>
+              <h1>{storeSettings?.storeName || "Loading Store"}</h1>
+              <p role="status">Preparing 3D store experience…</p>
+            </section>
+          </main>
+        }
+      >
+        <StoreExperience
+          catalog={catalog}
+          storeSettings={storeSettings}
+          categoryTree={categoryTree}
+        />
+      </Suspense>
     );
   }
 

@@ -2,6 +2,7 @@ import * as T from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { HDRLoader } from "three/examples/jsm/loaders/HDRLoader.js";
 import { resolveTextureUrl } from "../utils/url.js";
+import { disposeObject3D } from "./disposal.js";
 
 /**
  * Reusable Asset Manifest for the store foundation.
@@ -45,15 +46,27 @@ export const ASSET_MANIFEST = {
   },
 };
 
-export function createAssetManager({ dracoPath = null } = {}) {
+export function createAssetManager({
+  dracoPath = null,
+  fetchFn = typeof fetch === "function" ? fetch.bind(globalThis) : null,
+  parseGLTF = null,
+} = {}) {
   const gltfCache = new Map();
-  const gltfMetaCache = new Map();
+  const inflightGltf = new Map();
   const loadErrors = new Map();
   const texCache = new Map();
   const fallbacks = new Map();
   const gltfLoader = new GLTFLoader();
   const texLoader = new T.TextureLoader();
   texLoader.setCrossOrigin("anonymous");
+  const stats = {
+    networkRequests: 0,
+    cacheHits: 0,
+    dedupedHits: 0,
+    parseCount: 0,
+    totalParseMs: 0,
+    failedRequests: 0,
+  };
   let draco = null;
   let dracoReady = Promise.resolve();
   if (dracoPath) {
@@ -108,70 +121,131 @@ export function createAssetManager({ dracoPath = null } = {}) {
   }
 
   async function tryLoadGLB(url) {
-    try {
-      await dracoReady;
-      const res = await fetch(url, { method: "HEAD", cache: "no-cache" });
-      const contentType = res.headers.get("content-type") || "";
-      if (!res.ok || contentType.includes("text/html")) {
-        const reason = !res.ok
-          ? `HTTP ${res.status} ${res.statusText || ""}`.trim()
-          : `Unexpected content-type "${contentType}" (asset missing or SPA fallback)`;
-        loadErrors.set(url, reason);
-        gltfCache.set(url, null);
-        console.error(`[Missing GLB] ${url}: ${reason}`);
-        return null;
-      }
-
-      const sig = `${res.headers.get("etag") || ""}|${res.headers.get("last-modified") || ""}|${res.headers.get("content-length") || ""}`;
-      if (gltfCache.has(url) && gltfMetaCache.get(url) === sig) {
-        return gltfCache.get(url);
-      }
-
-      const gltf = await gltfLoader.loadAsync(url);
-      gltf.scene.traverse((obj) => {
-        if (obj.isMesh) {
-          obj.castShadow = true;
-          obj.receiveShadow = true;
-        }
-      });
-      loadErrors.delete(url);
-      gltfCache.set(url, gltf);
-      gltfMetaCache.set(url, sig);
-      return gltf;
-    } catch (err) {
-      const reason = err?.message || String(err);
-      loadErrors.set(url, reason);
-      gltfCache.set(url, null);
-      console.error(`[GLB Load Error] ${url}: ${reason}`, err);
-      return null;
+    if (!url) return null;
+    if (gltfCache.has(url)) {
+      stats.cacheHits++;
+      return gltfCache.get(url);
     }
+    if (inflightGltf.has(url)) {
+      stats.dedupedHits++;
+      return inflightGltf.get(url);
+    }
+
+    const promise = (async () => {
+      try {
+        await dracoReady;
+        if (!fetchFn) {
+          throw new Error("Fetch API unavailable for GLB loading");
+        }
+        stats.networkRequests++;
+        const res = await fetchFn(url);
+        const contentType = res.headers?.get?.("content-type") || "";
+        if (!res.ok || contentType.includes("text/html")) {
+          const reason = !res.ok
+            ? `HTTP ${res.status} ${res.statusText || ""}`.trim()
+            : `Unexpected content-type "${contentType}" (asset missing or SPA fallback)`;
+          throw new Error(reason);
+        }
+
+        const buffer = await res.arrayBuffer();
+        const slashIdx = url.lastIndexOf("/");
+        const resourcePath = slashIdx >= 0 ? url.slice(0, slashIdx + 1) : "";
+        const tParse0 = typeof performance !== "undefined" ? performance.now() : Date.now();
+        const gltf = parseGLTF
+          ? await parseGLTF(buffer, resourcePath, url)
+          : await gltfLoader.parseAsync(buffer, resourcePath);
+        const tParse1 = typeof performance !== "undefined" ? performance.now() : Date.now();
+        stats.parseCount++;
+        stats.totalParseMs += Math.max(0, tParse1 - tParse0);
+
+        if (!gltf?.scene) {
+          throw new Error("Parsed GLB does not contain a scene");
+        }
+        gltf.scene.traverse((obj) => {
+          if (obj.isMesh) {
+            obj.castShadow = true;
+            obj.receiveShadow = true;
+          }
+        });
+        loadErrors.delete(url);
+        gltfCache.set(url, gltf);
+        return gltf;
+      } catch (err) {
+        stats.failedRequests++;
+        const reason = err?.message || String(err);
+        loadErrors.set(url, reason);
+        gltfCache.delete(url);
+        console.error(`[GLB Load Error] ${url}: ${reason}`, err);
+        return null;
+      } finally {
+        inflightGltf.delete(url);
+      }
+    })();
+
+    inflightGltf.set(url, promise);
+    return promise;
   }
 
+  const hdriCache = new Map();
+  const inflightHdri = new Map();
+
   async function tryLoadHDRI(url) {
-    try {
-      const res = await fetch(url, { method: "HEAD" });
-      if (!res.ok || res.headers.get("content-type")?.includes("text/html")) return null;
-      const tex = await rgbeLoader.loadAsync(url);
-      tex.mapping = T.EquirectangularReflectionMapping;
-      return tex;
-    } catch {
-      return null;
-    }
+    if (!url) return null;
+    if (hdriCache.has(url)) return hdriCache.get(url);
+    if (inflightHdri.has(url)) return inflightHdri.get(url);
+    const p = (async () => {
+      try {
+        if (!fetchFn) return null;
+        const res = await fetchFn(url);
+        if (!res.ok || res.headers?.get?.("content-type")?.includes("text/html")) return null;
+        const buf = await res.arrayBuffer();
+        const parsed = rgbeLoader.parse(buf);
+        const tex = new T.DataTexture(
+          parsed.data,
+          parsed.width,
+          parsed.height,
+          T.RGBAFormat,
+          parsed.type,
+        );
+        tex.mapping = T.EquirectangularReflectionMapping;
+        tex.magFilter = T.LinearFilter;
+        tex.minFilter = T.LinearFilter;
+        tex.needsUpdate = true;
+        hdriCache.set(url, tex);
+        return tex;
+      } catch {
+        return null;
+      } finally {
+        inflightHdri.delete(url);
+      }
+    })();
+    inflightHdri.set(url, p);
+    return p;
   }
 
   const jsonCache = new Map();
+  const inflightJson = new Map();
 
   async function loadJSON(url) {
+    if (!url) return null;
     if (jsonCache.has(url)) return jsonCache.get(url);
-    try {
-      const res = await fetch(url);
-      if (!res.ok) return null;
-      const data = await res.json();
-      jsonCache.set(url, data);
-      return data;
-    } catch {
-      return null;
-    }
+    if (inflightJson.has(url)) return inflightJson.get(url);
+    const p = (async () => {
+      try {
+        if (!fetchFn) return null;
+        const res = await fetchFn(url);
+        if (!res.ok) return null;
+        const data = await res.json();
+        jsonCache.set(url, data);
+        return data;
+      } catch {
+        return null;
+      } finally {
+        inflightJson.delete(url);
+      }
+    })();
+    inflightJson.set(url, p);
+    return p;
   }
 
   const HIDDEN_PREFIXES = [
@@ -212,14 +286,29 @@ export function createAssetManager({ dracoPath = null } = {}) {
     return clone;
   }
 
+  function getStats() {
+    return {
+      ...stats,
+      cachedGLBs: gltfCache.size,
+      cachedTextures: texCache.size,
+    };
+  }
+
   function dispose() {
     draco?.dispose();
     for (const tex of texCache.values()) tex.dispose();
     texCache.clear();
+    for (const hdr of hdriCache.values()) hdr?.dispose?.();
+    hdriCache.clear();
+    inflightHdri.clear();
+    for (const gltf of gltfCache.values()) {
+      if (gltf?.scene) disposeObject3D(gltf.scene);
+    }
     gltfCache.clear();
-    gltfMetaCache.clear();
+    inflightGltf.clear();
     loadErrors.clear();
     jsonCache.clear();
+    inflightJson.clear();
     fallbacks.clear();
   }
 
@@ -232,6 +321,7 @@ export function createAssetManager({ dracoPath = null } = {}) {
     getFallbacks,
     getLoadError,
     getLoadErrors,
+    getStats,
     loadJSON,
     tryLoadHDRI,
     dispose,

@@ -302,6 +302,11 @@ function ShoppingSession({ catalog, storeSettings = null, categoryTree = [] }) {
                     Pick: c={renderDebug.chunkStats?.pickStats?.candidateChunks ?? 0} m={renderDebug.chunkStats?.pickStats?.candidateMeshes ?? 0} hit={renderDebug.pickDebug.hitId || "none"} d={renderDebug.pickDebug.dist ?? "—"}
                   </div>
                 )}
+                {renderDebug.initTimings && (
+                  <div style={{ borderTop: "1px solid rgba(255,255,255,0.12)", paddingTop: 4, fontSize: 10, lineHeight: 1.35 }}>
+                    Init: total={renderDebug.initTimings.totalStoreInitMs ?? "—"}ms | api={renderDebug.initTimings.apiSettingsAndCategoriesMs ?? "—"}+{renderDebug.initTimings.apiCategoryProductsMs ?? "—"}ms | shell={renderDebug.initTimings.shellAndExteriorMs ?? "—"}ms | fix={renderDebug.initTimings.fixturesLoadMs ?? "—"}+{renderDebug.initTimings.fixturesCloneAndInstanceMs ?? "—"}ms | atlas={renderDebug.initTimings.productAtlasMs ?? "—"}ms | place={renderDebug.initTimings.productPlacementMs ?? "—"}ms | glbParse={renderDebug.initTimings.glbParseMs ?? "—"}ms | frame1={renderDebug.initTimings.firstFrameRenderMs ?? "—"}ms
+                  </div>
+                )}
               </div>
             )}
           </div>

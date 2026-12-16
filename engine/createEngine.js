@@ -26,8 +26,11 @@ import { createPickupAnimator } from "../features/products/pickupAnimator.js";
 
 import { createCheckoutMonitorManager } from "../features/checkout/checkoutMonitorManager.js";
 import { createCinematicIntro } from "../features/intro/CinematicIntro.js";
+import { createInitProfiler } from "./initProfiler.js";
 
 export function createEngine(host, ui, catalog) {
+  const initProfiler = createInitProfiler("storeInit");
+  initProfiler.start("totalStoreInitMs");
   const goods = catalog.products || [];
   const assets = createAssetManager();
   const sceneMgr = createSceneManager();
@@ -53,9 +56,11 @@ export function createEngine(host, ui, catalog) {
   canvas.addEventListener("pointerdown", unlockAudioOnce, { once: true });
   window.addEventListener("keydown", unlockAudioOnce, { once: true });
 
+  initProfiler.start("lightingInitMs");
   setupCinematicLighting({ renderer, scene, assets, quality: ui.initialQuality || "auto" }).then(
     (l) => {
       lighting = l;
+      initProfiler.end("lightingInitMs");
       ui.onQuality?.(ui.initialQuality === "auto" || !ui.initialQuality ? l.activeTier : ui.initialQuality);
     },
   );
@@ -101,8 +106,10 @@ export function createEngine(host, ui, catalog) {
   };
   let trolleyStationPos = { x: 3.8, z: 9.2 };
 
+  initProfiler.start("collisionAndNavMs");
   const collision = createCollisionManager({ bounds: storeBounds, blocks, ex });
   const navigation = createNavigationManager({ collision });
+  initProfiler.end("collisionAndNavMs");
 
   const outlineBox = new T.LineSegments(
     new T.EdgesGeometry(new T.BoxGeometry(1, 1, 1)),
@@ -309,6 +316,7 @@ export function createEngine(host, ui, catalog) {
     checkouts,
     rig,
     doorController,
+    initProfiler,
     productDensity: "MEDIUM",
     layoutUrl: "/models/layout-express.json",
     storeSettings: ui.storeSettings || null,
@@ -377,6 +385,7 @@ export function createEngine(host, ui, catalog) {
       updateSpatialChunks(cam, focusedPlacementId);
       ui.setLocation?.(currentLoc);
       for (const id of ui.initialBasket || []) addTrolleyUnits(id, 1);
+      initProfiler.start("cinematicIntroStartMs");
       cinematicIntro.start({
         ex,
         ez,
@@ -384,6 +393,9 @@ export function createEngine(host, ui, catalog) {
         playerPos: rig.position,
         playerYaw: rig.rotation.y,
       });
+      initProfiler.end("cinematicIntroStartMs");
+      initProfiler.end("totalStoreInitMs");
+      initProfiler.set("glbParseMs", assets.getStats?.()?.totalParseMs || 0);
     })
     .catch((err) => {
       ui.onLoadError?.(err?.message || "Unexpected error loading compact store");
@@ -412,6 +424,7 @@ export function createEngine(host, ui, catalog) {
   const _tmpPickCamPos = new T.Vector3();
   const _tmpApproachDir = new T.Vector3();
   let frame = 0;
+  let firstFrameRecorded = false;
   let last = performance.now();
   let tabHidden = typeof document !== "undefined" ? document.hidden : false;
 
@@ -911,8 +924,16 @@ export function createEngine(host, ui, catalog) {
 
     const tSim1 = performance.now();
     const tRen0 = performance.now();
-    if (lighting) lighting.render(scene, cam);
-    else renderer.render(scene, cam);
+    if (!firstFrameRecorded) {
+      firstFrameRecorded = true;
+      initProfiler.start("firstFrameRenderMs");
+      if (lighting) lighting.render(scene, cam);
+      else renderer.render(scene, cam);
+      initProfiler.end("firstFrameRenderMs");
+    } else {
+      if (lighting) lighting.render(scene, cam);
+      else renderer.render(scene, cam);
+    }
     const tRen1 = performance.now();
 
     perfMonitor.record({
@@ -1077,11 +1098,17 @@ export function createEngine(host, ui, catalog) {
       ...perfMonitor.getSnapshot(renderer, lighting),
       chunkStats: getChunkStats(),
       pickDebug: lastPickDebug,
+      initTimings: initProfiler.snapshot(),
+      assetStats: assets.getStats?.() || null,
       stockSummary: getStockSummary(),
       fallbacks: assets.getFallbacks(),
     }),
     setRenderDebug: (params) => lighting?.setDebugParams?.(params),
-    getAssetTelemetry: () => ({ loadErrors: assets.getLoadErrors(), fallbacks: assets.getFallbacks() }),
+    getAssetTelemetry: () => ({
+      loadErrors: assets.getLoadErrors(),
+      fallbacks: assets.getFallbacks(),
+      stats: assets.getStats?.() || null,
+    }),
     dispose() {
       cancelAnimationFrame(frame);
       if (typeof document !== "undefined") {
