@@ -1081,7 +1081,11 @@ export function createEngine(host, ui, catalog) {
       fallbacks: assets.getFallbacks(),
     }),
     setRenderDebug: (params) => lighting?.setDebugParams?.(params),
-    getAssetTelemetry: () => ({ loadErrors: assets.getLoadErrors(), fallbacks: assets.getFallbacks() }),
+    getAssetTelemetry: () => ({
+      loadErrors: assets.getLoadErrors(),
+      fallbacks: assets.getFallbacks(),
+      stats: assets.getStats?.() || null,
+    }),
     dispose() {
       cancelAnimationFrame(frame);
       if (typeof document !== "undefined") {
